@@ -23,6 +23,25 @@ describe("keyProviderCoverage", () => {
     const cov = keyProviderCoverage(APPS);
     expect(cov.every((c) => !c.appIds.includes("d"))).toBe(true);
   });
+
+  it("TokensHubs 即使覆盖数更小也排第一", () => {
+    const cov = keyProviderCoverage([
+      ...APPS,
+      { id: "t", name: "T", keyProviders: ["TokensHubs"] },
+    ]);
+    expect(cov[0].provider).toBe("TokensHubs");
+    expect(cov[0].count).toBe(1); // 明显小于 anthropic/openrouter 的 2
+    expect(cov[1].count).toBeGreaterThanOrEqual(cov[0].count); // 其余仍按覆盖数降序
+  });
+
+  it("没有 TokensHubs 时排序规则不变（回归）", () => {
+    const cov = keyProviderCoverage(APPS);
+    expect(cov.map((c) => c.provider)).toEqual([
+      "anthropic",
+      "openrouter",
+      "openai",
+    ]);
+  });
 });
 
 describe("sharedKeyProvider", () => {

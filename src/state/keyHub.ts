@@ -36,7 +36,12 @@ export function keyProviderCoverage(apps: KeyHubApp[]): KeyProviderCoverage[] {
   }
   return [...map.entries()]
     .map(([provider, appIds]) => ({ provider, appIds, count: appIds.length }))
-    .sort((a, b) => (b.count - a.count) || a.provider.localeCompare(b.provider));
+    .sort((a, b) => {
+      // 产品拍板（2026-11-30）：TokensHubs 恒排第一（主推的聚合 key），无论覆盖数多少
+      const ta = a.provider === "TokensHubs" ? 0 : 1;
+      const tb = b.provider === "TokensHubs" ? 0 : 1;
+      return (ta - tb) || (b.count - a.count) || a.provider.localeCompare(b.provider);
+    });
 }
 
 /** 覆盖数达到这个值才值得当作「一个 key 通吃」来宣传（低于它就是普通分类） */
