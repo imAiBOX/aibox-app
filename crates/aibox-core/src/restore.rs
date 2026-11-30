@@ -70,11 +70,16 @@ use crate::fsops::sha256_file_pinned;
 use crate::datapaths::{self, DataPathEntry, PathKind};
 
 /// 单次还原的文件数上限（超限整体拒绝）。
-pub const MAX_RESTORE_FILES: usize = 5_000;
-/// 单次还原的总字节上限（2 GiB；超限整体拒绝）。
-pub const MAX_RESTORE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// 2026-11-30：5_000 → 50_000。真实应用的数据目录远超旧上限（mac 实测 pi
+/// `~/.pi` 含 npm 缓存 13,197 个文件），备份被截断 → failed 非空 →
+/// completeUpgradeBackup 抛错 → 批量升级队列被清（pi 每次必掉队的根因）。
+pub const MAX_RESTORE_FILES: usize = 50_000;
+/// 单次还原的总字节上限（8 GiB；超限整体拒绝）。与 FILES 同步放宽（13k 文件
+/// 的真实目录可达数百 MB~数 GiB）。
+pub const MAX_RESTORE_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 /// 单次还原的条目总数上限（含目录条目；超限整体拒绝——防止清单爆量拖死还原）。
-pub const MAX_RESTORE_ENTRIES: usize = 20_000;
+/// 与 FILES 同步（50_000 文件 + 目录层级必须 ≤ 此值，否则备份/还原不自洽）。
+pub const MAX_RESTORE_ENTRIES: usize = 100_000;
 /// 清单文件体积上限（32 MiB；超限 → 拒绝，防恶意清单爆内存）。
 pub const MAX_MANIFEST_BYTES: usize = 32 * 1024 * 1024;
 /// 备份侧上限（与还原一致：**备份出来的东西必须还原得回去**）。
