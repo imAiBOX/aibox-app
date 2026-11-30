@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { openExternal } from "./lib/openExternal";
-import { completeUpgradeBackup, createUpgradeQueue } from "./state/upgradeQueue";
+import {
+  canStartUpgradeFrom,
+  completeUpgradeBackup,
+  createUpgradeQueue,
+} from "./state/upgradeQueue";
 import { MANAGE_ERROR_KEYS } from "./state/manage";
 import { isMacPlatform } from "./platform";
 import { useTranslation } from "react-i18next";
@@ -362,6 +366,12 @@ export default function App() {
     })();
   }, [notifyPrefsLoaded, notifyPrefs.startMinimized, t, i18next.resolvedLanguage]);
 
+  /** 升级队列（批量升级：一次排队多个，装完一个自动接下一个） */
+  const [upgradeQueue] = useState(createUpgradeQueue);
+  const preparingUpgrade = useRef(false);
+  const currentStatus = useRef(state.status);
+  currentStatus.current = state.status;
+
   /**
    * **装完 10 秒后收进托盘**（可被任何操作取消）。
    *
@@ -378,6 +388,8 @@ export default function App() {
     }
     if (!notifyPrefsLoaded || !notifyPrefs.minimizeAfterInstall) return;
     if (afterInstallRef.current) return;
+    // 批量升级还在排队 → 连收托盘的 timer 都不排（避免窗口藏了、确认页没人点）
+    if (upgradeQueue.size() > 0) return;
     afterInstallRef.current = true;
     let cancelled = false;
     const cancel = () => {
@@ -387,6 +399,11 @@ export default function App() {
       window.removeEventListener("keydown", cancel);
     };
     const id = window.setTimeout(() => {
+      // 10s 后读活值：单点升级备份 >10s / 队列又有下一个 → 不收托盘，并复位让后续 DONE 重新调度
+      if (preparingUpgrade.current || upgradeQueue.size() > 0) {
+        afterInstallRef.current = false;
+        return;
+      }
       void (async () => {
         try {
           const { getCurrentWindow } = await import("@tauri-apps/api/window");
@@ -401,7 +418,7 @@ export default function App() {
     window.addEventListener("pointerdown", cancel);
     window.addEventListener("keydown", cancel);
     return cancel;
-  }, [state.status, state.tasks, notifyPrefs.minimizeAfterInstall, notifyPrefsLoaded]);
+  }, [state.status, state.tasks, notifyPrefs.minimizeAfterInstall, notifyPrefsLoaded, upgradeQueue]);
 
   /**
    * 最近安装的应用（托盘右键直接装，不用进主界面）。
@@ -618,12 +635,6 @@ export default function App() {
     [],
   );
 
-  /** 升级队列（批量升级：一次排队多个，装完一个自动接下一个） */
-  const [upgradeQueue] = useState(createUpgradeQueue);
-  const preparingUpgrade = useRef(false);
-  const currentStatus = useRef(state.status);
-  currentStatus.current = state.status;
-
   const startInstall = useCallback((appIdOverride?: string) => {
     // 防事件泄漏：底栏 `onClick: startInstall` 直传时，React 会把事件对象当第一参
     // 传进来（`??` 挡不住非 null 值）→ 曾把 Event 传给 registry_app → IPC
@@ -698,19 +709,20 @@ export default function App() {
         backupDir = await backupBeforeUpgrade(appId);
       } catch (e) {
         upgradeQueue.replace([]);
-        if (currentStatus.current === status) {
-          const key = MANAGE_ERROR_KEYS[errorCodeOf(e, "")];
-          channelToast.show(t(key ?? "s8.upgradeBackupBlocked", { appId }));
-          setOverlay("manage");
-        }
+        // toast 无条件：status 变了也要告诉用户为什么停了（否则完全静默）
+        const key = MANAGE_ERROR_KEYS[errorCodeOf(e, "")];
+        channelToast.show(t(key ?? "s8.upgradeBackupBlocked", { appId })); // 无条件
+        if (currentStatus.current === status) setOverlay("manage"); // overlay 仍仅在状态未变时开（避免打断别的流程）
         return;
       } finally {
         preparingUpgrade.current = false;
       }
-      if (currentStatus.current !== status) {
+      if (!canStartUpgradeFrom(currentStatus.current)) {
         upgradeQueue.replace([]);
+        channelToast.show(t("s8.upgradeInterrupted")); // 新 i18n key，无参数
         return;
       }
+      // currentStatus 现在必为 IDLE/DONE —— 即使与捕获值不同（RESTART 竞态）也照常继续
       if (backupDir) {
         // 记档 → 管理页能查到「上次升级前的备份在哪」（用户可自行恢复）
         void notifyStoreRef.current.saveUpgradeBackup({

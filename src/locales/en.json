@@ -518,6 +518,7 @@
     "backupDone": "Before upgrading, your data was backed up to {{path}}",
     "backupLast": "Before the last upgrade of {{appId}}, your data was backed up to {{path}} — open it if you need to restore something.",
     "upgradeBackupBlocked": "Upgrade paused for {{appId}} because the backup could not be completed. Check disk space and file permissions, then try again.",
+    "upgradeInterrupted": "Upgrade paused: another action started while backing up, so the queue was stopped. Open Manage and click Upgrade all again to continue.",
     "errRestoreNoManifest": "This backup has no restore list, so nothing was changed. Open the backup folder to pick your files back up by hand.",
     "errRestoreHomeMismatch": "This backup was made for a different user account, so nothing was changed. Open the backup folder to pick your files back up by hand.",
     "errRestoreTooLarge": "This backup is too big to restore safely, so nothing was changed. Open the backup folder to pick your files back up by hand.",
