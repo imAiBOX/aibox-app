@@ -166,7 +166,7 @@ function reuseKind(pkg: RegistryPackage, scan?: ScanReport | null): "reuse" | "i
  */
 export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
   const { arch, region = "global", home = "~", scan, netRegion } = opts;
-  // 平台名归一：darwin → macos（ScanReport 实际给 "macos"；darwin 仅作别名兕底，
+  // 平台名归一：darwin → macos（ScanReport 实际给 "macos"；darwin 仅作别名兜底，
   // 归一后 routes 键与 matchesMachine 的 platforms 比较用同一取值）
   const platform = opts.platform === "darwin" ? "macos" : opts.platform;
   const byId = new Map(manifest.packages.map((p) => [p.id, p]));
