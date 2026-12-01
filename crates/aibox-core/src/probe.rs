@@ -3,7 +3,7 @@
 //! - 跨平台 shell：unix `sh -c <cmd>`，windows `cmd /C <cmd>`（覆盖 `npm`/`openclaw` 等 .cmd 包装）
 //! - 超时默认 15s（`AIBOX_PROBE_TIMEOUT_MS` 覆盖）
 //! - expect 命中才返回版本；未命中 → `PROBE_MISMATCH` 结构化错误（附输出摘要）
-//! - 版本提取：要求完整版本串与 expect 命中重叠，且候选唯一；存在性探针单独处理。
+//! - 版本提取：要求完整版本串与 expect 命中重叠，且候选唯一；存在性探针（`installed`/`True`/`present`）单独处理。
 
 use std::time::Duration;
 
@@ -54,8 +54,13 @@ pub fn extract_version(output: &str, expect: &regex::Regex) -> Option<String> {
     Some(version.as_str().to_owned())
 }
 
-// Recognize the two legacy GUI probe forms and inspect the named path directly.
+// Recognize the existence probe forms and inspect the named path directly.
 // Shell output such as a bare `echo installed` is not evidence of presence.
+// `installed`/`True` cover GUI bundles; `present` is the third form — a CLI /
+// non-bundle app (e.g. `~/.local/bin/hermes`) whose only honest evidence is the
+// executable file itself. Only the literal `bash -lc "test -x <PATH>"` shape
+// parses ($HOME/ expands to the real home); any other cmd yields None → Err, so
+// `printf present` can never fake presence (no shell fallback).
 fn presence_path(spec: &ProbeSpec) -> Option<std::path::PathBuf> {
     let cmd = spec.cmd.trim();
     match spec.expect.trim() {
@@ -77,6 +82,17 @@ fn presence_path(spec: &ProbeSpec) -> Option<std::path::PathBuf> {
             let path = std::path::PathBuf::from(path);
             (path.starts_with("/Applications") && path.extension().is_some_and(|ext| ext == "app"))
                 .then_some(path)
+        }
+        "present" if cfg!(unix) => {
+            let path = cmd
+                .strip_prefix("bash -lc \"test -x ")?
+                .strip_suffix('"')?;
+            let path = if let Some(rel) = path.strip_prefix("$HOME/") {
+                std::path::PathBuf::from(std::env::var_os("HOME")?).join(rel)
+            } else {
+                std::path::PathBuf::from(path)
+            };
+            path.is_absolute().then_some(path)
         }
         _ => None,
     }
@@ -138,6 +154,31 @@ pub fn run_probe(spec: &ProbeSpec) -> CoreResult<ProbeResult> {
                             .any(|entry| entry.path().is_file())
                     })
             })
+        }
+        // Third existence form: `present` — presence evidence for CLI / non-bundle
+        // apps installed outside /Applications (parallel to `installed`). The file
+        // must exist and carry any execute bit; no shell runs, so a fake output
+        // like `printf present` can never satisfy it (unparsable cmd → Err).
+        // Verification loop: fresh install passes on presence alone; upgrade
+        // passes on presence + installer success; actualVersion recorded as None
+        // keeps the app out of the upgrade list (known boundary).
+        "present" => {
+            #[cfg(unix)]
+            {
+                return probe_presence(spec, |path| {
+                    use std::os::unix::fs::PermissionsExt;
+                    path.metadata().is_ok_and(|meta| {
+                        meta.is_file() && meta.permissions().mode() & 0o111 != 0
+                    })
+                });
+            }
+            #[cfg(not(unix))]
+            {
+                return Err(CoreError::new(
+                    "PROBE_MISMATCH",
+                    "Present probes are only supported on unix targets",
+                ));
+            }
         }
         _ => {}
     }
@@ -261,6 +302,63 @@ mod tests {
         })
         .unwrap();
         assert_eq!(result.version, None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn present_probe_accepts_executable_file() {
+        let r = run_probe(&spec(r#"bash -lc "test -x /bin/sh""#, "present")).unwrap();
+        assert!(r.version.is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn present_probe_rejects_missing_file() {
+        let e = run_probe(&spec(
+            r#"bash -lc "test -x /nonexistent/aibox-hermes""#,
+            "present",
+        ))
+        .unwrap_err();
+        assert_eq!(e.code, "PROBE_MISMATCH");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn present_probe_ignores_shell_output_forgery() {
+        // No shell fallback: `printf present` must not satisfy the expectation.
+        let e = run_probe(&spec(r#"bash -lc "printf present""#, "present")).unwrap_err();
+        assert_eq!(e.code, "PROBE_MISMATCH");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn present_probe_rejects_non_test_cmd_shape() {
+        let e = run_probe(&spec(r#"bash -lc "ls -d /usr""#, "present")).unwrap_err();
+        assert_eq!(e.code, "PROBE_MISMATCH");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn present_probe_expands_home_prefix() {
+        use std::os::unix::fs::PermissionsExt;
+        // Parsed path must be absolute after `$HOME/` expansion.
+        let parsed = presence_path(&spec(
+            r#"bash -lc "test -x $HOME/.local/bin/hermes""#,
+            "present",
+        ))
+        .unwrap();
+        assert!(parsed.is_absolute());
+        assert!(parsed.starts_with(std::env::var_os("HOME").unwrap()));
+        // End-to-end: a real executable under $HOME passes.
+        let file_name = format!(".aibox-present-probe-{}", std::process::id());
+        let home = std::env::var_os("HOME").unwrap();
+        let path = std::path::PathBuf::from(&home).join(&file_name);
+        std::fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let cmd = format!("bash -lc \"test -x $HOME/{file_name}\"");
+        let r = run_probe(&spec(&cmd, "present"));
+        let _ = std::fs::remove_file(&path);
+        assert!(r.unwrap().version.is_none());
     }
 
     #[cfg(unix)]
