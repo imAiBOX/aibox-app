@@ -755,6 +755,18 @@ export default function App() {
   }, [state, runUpgrade, upgradeQueue]);
 
   const execHandle = useRef<ExecuteHandle | null>(null);
+  /**
+   * PLAN_FALLBACK 竞态自愈：空队列退回 PLAN 后，计划就绪即自动补
+   * 「确认→开始安装」（用户/驱动已点过一次开始，不该让他们再点；
+   * 批量升级 AX 驱动也不会在计划页卡住）。BEGIN 时 pendingBegin 已清，不会重复触发。
+   */
+  useEffect(() => {
+    if (state.status !== "PLAN" || !state.pendingBegin) return;
+    if (!state.plan || state.tasks.length === 0) return;
+    dispatch({ type: "CONFIRM" });
+    dispatch({ type: "BEGIN" });
+  }, [state.status, state.pendingBegin, state.plan, state.tasks]);
+
   useEffect(() => {
     if (state.status !== "EXECUTE") return;
     const handle = startExecute(

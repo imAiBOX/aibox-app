@@ -358,6 +358,9 @@ describe("非法事件（当前态不接受）→ 状态不变", () => {
     { from: "EXECUTE", ev: { type: "TASK_DONE", taskId: "node" } }, // 仍生效但这里验证状态不变
     { from: "IDLE", ev: { type: "PLAN_READY", plan } },
     { from: "IDLE", ev: { type: "TASK_PHASE", taskId: "node", phase: "verify" } },
+    { from: "IDLE", ev: { type: "PLAN_FALLBACK" } },
+    { from: "PLAN", ev: { type: "PLAN_FALLBACK" } },
+    { from: "CONFIRM", ev: { type: "PLAN_FALLBACK" } },
   ];
 
   for (const { from, ev } of cases) {
@@ -407,5 +410,80 @@ describe("断点续装：不得空队列进 EXECUTE（死锁回归防护）", ()
     expect(resumed.status).toBe("EXECUTE");
     expect(resumed.tasks[0].status).toBe("done");
     expect(resumed.currentTaskIndex).toBe(1);
+  });
+});
+
+describe("TASK_TARGET_MISSING 竞态自愈：PLAN_FALLBACK + PLAN_READY 宽窗口注入", () => {
+  it("EXECUTE →(PLAN_FALLBACK)→ PLAN + pendingBegin（计划未注入，不报错）", () => {
+    const s = { ...createInitialState(), status: "EXECUTE" as const };
+    const after = reducer(s, { type: "PLAN_FALLBACK" });
+    expect(after.status).toBe("PLAN");
+    expect(after.pendingBegin).toBe(true);
+    expect(after.error).toBeNull();
+  });
+
+  it("计划已生成却无任务（真·空计划）→ PLAN_FALLBACK 报 TASK_TARGET_MISSING（保留原错误语义）", () => {
+    const emptyPlan: Plan = { ...plan, tasks: [] };
+    const s = { ...createInitialState(), status: "EXECUTE" as const, plan: emptyPlan, appId: plan.appId };
+    const after = reducer(s, { type: "PLAN_FALLBACK" });
+    expect(after.status).toBe("ERROR");
+    expect(after.error?.code).toBe("TASK_TARGET_MISSING");
+    expect(after.error?.from).toBe("EXECUTE");
+  });
+
+  it("PLAN_READY 在 CONFIRM（抢点窗口）注入计划与任务，状态不变", () => {
+    const s = { ...createInitialState(), status: "CONFIRM" as const };
+    const after = reducer(s, { type: "PLAN_READY", plan });
+    expect(after.status).toBe("CONFIRM"); // 状态机不回跳，用户点开始即带任务进 EXECUTE
+    expect(after.plan).toEqual(plan);
+    expect(after.tasks).toHaveLength(2);
+    expect(after.currentTaskIndex).toBe(0);
+  });
+
+  it("PLAN_READY 在 EXECUTE（任务队列仍空）注入；已有任务时忽略（不覆盖在跑的队列）", () => {
+    const empty = { ...createInitialState(), status: "EXECUTE" as const };
+    const injected = reducer(empty, { type: "PLAN_READY", plan });
+    expect(injected.status).toBe("EXECUTE");
+    expect(injected.tasks).toHaveLength(2);
+
+    // 已有任务的 EXECUTE：迟到的 PLAN_READY 不得覆盖（否则在跑的进度被重置）
+    const running = flowTo("EXECUTE");
+    const before = running.tasks;
+    const ignored = reducer(running, { type: "PLAN_READY", plan });
+    expect(ignored.tasks).toBe(before);
+    expect(ignored.plan).toBe(running.plan);
+  });
+
+  it("回 PLAN 后 PLAN_READY 注入 → pendingBegin 自动续跑（CONFIRM→BEGIN→EXECUTE 带任务）", () => {
+    // 竞态：PLAN_READY 未到就点进 EXECUTE → 空队列 → PLAN_FALLBACK 回 PLAN
+    let s: MachineState = { ...createInitialState(), status: "EXECUTE" };
+    s = reducer(s, { type: "PLAN_FALLBACK" });
+    expect(s.status).toBe("PLAN");
+    expect(s.pendingBegin).toBe(true);
+
+    // PLAN_READY 迟到注入（PLAN 态，原语义）
+    s = reducer(s, { type: "PLAN_READY", plan });
+    expect(s.tasks).toHaveLength(2);
+
+    // App 自动续跑（用户/驱动已点过「开始安装」，不再要求重点）
+    s = reducer(s, { type: "CONFIRM" });
+    s = reducer(s, { type: "BEGIN" });
+    expect(s.status).toBe("EXECUTE");
+    expect(s.pendingBegin).toBe(false); // BEGIN 清标记，防重复自动续跑
+    expect(s.tasks).toHaveLength(2);
+  });
+
+  it("pendingBegin 清除路径：BACK / START_INSTALL / DISMISS", () => {
+    let s: MachineState = { ...createInitialState(), status: "PLAN", pendingBegin: true };
+    s = reducer(s, { type: "BACK" });
+    expect(s.pendingBegin).toBe(false);
+
+    s = { ...createInitialState(), status: "IDLE", pendingBegin: true };
+    s = reducer(s, { type: "START_INSTALL" });
+    expect(s.pendingBegin).toBe(false);
+
+    s = { ...createInitialState(), status: "EXECUTE", pendingBegin: true };
+    s = reducer(s, { type: "DISMISS" });
+    expect(s.pendingBegin).toBe(false);
   });
 });

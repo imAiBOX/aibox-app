@@ -150,6 +150,12 @@ export interface MachineState {
   configSkipped: boolean;
   /** 升级流程：装完直接结束，不进「配置 key」步骤（升级不重新配 key） */
   upgradeMode: boolean;
+  /**
+   * 执行入口任务队列为空（PLAN_READY 竞态窗口）已回 PLAN 等待 → 计划就绪后
+   * 自动补「确认→开始安装」（用户/驱动已点过一次，不该让他们再点）。
+   * 仅由 PLAN_FALLBACK 置位；BEGIN/BACK/START_INSTALL 清除。
+   */
+  pendingBegin: boolean;
 }
 
 /** 事件契约（签名即文档） */
@@ -159,6 +165,7 @@ export type Event =
   | { type: "PLAN_READY"; plan: Plan } // PLAN 自持（数据注入）
   | { type: "CONFIRM" } // PLAN → CONFIRM
   | { type: "BEGIN" } // CONFIRM → EXECUTE
+  | { type: "PLAN_FALLBACK" } // EXECUTE(空队列) → PLAN 等 PLAN_READY（竞态自愈，不报错）
   | { type: "TASK_PHASE"; taskId: string; phase: TaskPhase } // EXECUTE 内推进
   | { type: "TASK_DONE"; taskId: string; actualVersion?: string; probeStatus?: Task["probeStatus"] }
   | { type: "TASK_PROBED"; taskId: string; actualVersion?: string; probeStatus: Task["probeStatus"] }
@@ -194,5 +201,6 @@ export function createInitialState(): MachineState {
     verifyOk: false,
     configSkipped: false,
     upgradeMode: false,
+    pendingBegin: false,
   };
 }

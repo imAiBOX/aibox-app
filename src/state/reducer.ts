@@ -96,7 +96,7 @@ export function reduce(state: MachineState, event: Event): MachineState {
   switch (event.type) {
     case "START_INSTALL":
       return state.status === "IDLE"
-        ? { ...state, status: "SCAN", error: null }
+        ? { ...state, status: "SCAN", error: null, pendingBegin: false }
         : state;
 
     case "SCAN_DONE":
@@ -104,17 +104,23 @@ export function reduce(state: MachineState, event: Event): MachineState {
         ? { ...state, status: "PLAN", scan: event.report, error: null }
         : state;
 
-    case "PLAN_READY":
-      // PLAN 态内数据注入（自转移）；任务队列以 plan.tasks 为准
-      return state.status === "PLAN"
-        ? {
-            ...state,
-            plan: event.plan,
-            appId: event.plan.appId,
-            tasks: event.plan.tasks,
-            currentTaskIndex: 0,
-          }
-        : state;
+    case "PLAN_READY": {
+      // 注入窗口：PLAN（原语义）+ 抢点竞态窗口（CONFIRM/EXECUTE 且计划尚未注入）。
+      // 为什么放宽：计划确认页的按钮不等 PLAN_READY 就能点；一旦进了 CONFIRM/EXECUTE，
+      // 迟到的 PLAN_READY 若被丢弃 → 空队列进 EXECUTE → TASK_TARGET_MISSING（批量升级首应用偶发）。
+      // 计划已注入后的重复/迟到事件一律忽略（绝不覆盖运行中的任务队列）。
+      const injectable =
+        state.status === "PLAN" ||
+        ((state.status === "CONFIRM" || state.status === "EXECUTE") && state.plan === null);
+      if (!injectable) return state;
+      return {
+        ...state,
+        plan: event.plan,
+        appId: event.plan.appId,
+        tasks: event.plan.tasks,
+        currentTaskIndex: 0,
+      };
+    }
 
     case "CONFIRM":
       return state.status === "PLAN"
@@ -123,8 +129,19 @@ export function reduce(state: MachineState, event: Event): MachineState {
 
     case "BEGIN":
       return state.status === "CONFIRM"
-        ? { ...state, status: "EXECUTE", currentTaskIndex: 0, error: null }
+        ? { ...state, status: "EXECUTE", currentTaskIndex: 0, error: null, pendingBegin: false }
         : state;
+
+    case "PLAN_FALLBACK": {
+      // 执行入口任务队列为空（PLAN_READY 竞态）：
+      // - 计划尚未注入 → 回 PLAN 等 PLAN_READY，置 pendingBegin（就绪后 App 自动续跑）；
+      // - 计划已生成却无任务 = 真·空计划（registry 无匹配包）→ 保持原错误语义。
+      if (state.status !== "EXECUTE") return state;
+      if (state.plan !== null && state.tasks.length === 0) {
+        return setError(state, "TASK_TARGET_MISSING", "err.targetMissing");
+      }
+      return { ...state, status: "PLAN", error: null, pendingBegin: true, currentTaskIndex: 0 };
+    }
 
     case "TASK_PHASE": {
       if (state.status !== "EXECUTE") return state;
@@ -258,7 +275,7 @@ export function reduce(state: MachineState, event: Event): MachineState {
         CONFIRM: "PLAN",
       };
       const prev = back[state.status];
-      return prev ? { ...state, status: prev, error: null } : state;
+      return prev ? { ...state, status: prev, error: null, pendingBegin: false } : state;
     }
 
     case "DETECT_SESSION":

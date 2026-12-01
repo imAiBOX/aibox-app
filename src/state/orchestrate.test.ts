@@ -356,6 +356,17 @@ describe("真分支四阶段推进（注入 fake api）", () => {
     expect(last(h.events)).toMatchObject({ type: "ERROR", code: "TASK_NO_SPEC" });
   });
 
+  // 批量升级首应用偶发 TASK_TARGET_MISSING 的根因：计划确认页按钮不等 PLAN_READY
+  // 就能点 → 空队列进 EXECUTE。修复：回 PLAN 等注入，不报错（reducer 自愈链见 reducer.test）。
+  it("空任务队列进 execute → 派发 PLAN_FALLBACK 回 PLAN，不报 TASK_TARGET_MISSING", async () => {
+    const h = harness({});
+    await startExecute(h.deps, { appId: "app", tasks: [] }).promise;
+    expect(h.events).toEqual([{ type: "PLAN_FALLBACK" }]);
+    expect(h.events.some((e) => e.type === "ERROR")).toBe(false);
+    expect(h.api.downloadStart).not.toHaveBeenCalled();
+    expect(h.snapshots).toHaveLength(0);
+  });
+
   it("停滞 watchdog：无事件超过 stallMs → DOWNLOAD_STALLED", async () => {
     const h = harness({ stallMs: 20 });
     h.api.downloadStart = vi.fn(async () => "t1"); // 永不发终态

@@ -438,7 +438,15 @@ export function startExecute(deps: ExecuteDeps, ctx: ExecuteContext): ExecuteHan
 
   const promise = (async (): Promise<void> => {
     const mustReprobe = (task: Task) => task.installerSucceeded || (task.role === "target" && task.status === "done" && !task.probeStatus);
-    if (ctx.tasks.length === 0 || (ctx.tasks.some((t) => t.role) && ctx.tasks.filter((t) => t.role === "target").length !== 1)) {
+    if (ctx.tasks.length === 0) {
+      // 竞态自愈：计划确认页的按钮不等 PLAN_READY 就能点 → 空队列进 EXECUTE。
+      // 不报错，回 PLAN 等注入（pendingBegin → 计划就绪后自动续跑）；
+      // 「计划已生成却无任务」的真·空计划由 reducer 在 PLAN_FALLBACK 里转原错误。
+      // （入口检查同步执行，stop() 不可能先于本分支）
+      deps.dispatch({ type: "PLAN_FALLBACK" });
+      return;
+    }
+    if (ctx.tasks.some((t) => t.role) && ctx.tasks.filter((t) => t.role === "target").length !== 1) {
       fail("TASK_TARGET_MISSING");
       return;
     }
