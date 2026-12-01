@@ -2,7 +2,7 @@
  * PLAN 构建：
  * registry app.json（裸文档）+ ScanReport → Plan（DAG 节点 + 任务队列 + 四阶段 spec）。
  *
- * - 路线：routes[region] 首条 → routePlans[route].steps 有序 package id；
+ * - 路线：平台键（windows/macos）优先 → routes[region] → routes.global 首条 → routePlans[route].steps 有序 package id；
  *   缺失/解析不到 → 回落「全部匹配 platform+arch 的 packages」。
  * - arch 变体：steps 里 `-x64` 步骤在 arm64 机器上自动换 `-arm64` 包（registry note 语义）。
  * - 差集（与 ScanReport 求差集）：node 已满足 → reuse 不入队；git 已装 → reuse 不入队。
@@ -64,8 +64,13 @@ function downloadsPath(home: string, destName: string): string {
   return `${h}/.aibox/cache/downloads/${destName}`;
 }
 
-/** 单包 → 四阶段 spec（kind 映射 + exe 绝对路径） */
-export function specOf(pkg: RegistryPackage, home: string): { spec: TaskSpec; exeArgs: string[] } | null {
+/** 单包 → 四阶段 spec（kind 映射 + exe 绝对路径）。
+ *  platform：ScanReport.os.platform（windows|macos|linux）；缺省 "windows"（registry npm-prefix 路线历史语义）。 */
+export function specOf(
+  pkg: RegistryPackage,
+  home: string,
+  platform = "windows",
+): { spec: TaskSpec; exeArgs: string[] } | null {
   const url = pkg.channels?.[0]?.url;
   // 源码归档（hashMode=content）：字节 sha 会漂移 → 用 gzip 内层内容摘要
   const hashMode = pkg.hashMode ?? "bytes";
@@ -90,9 +95,16 @@ export function specOf(pkg: RegistryPackage, home: string): { spec: TaskSpec; ex
       execArgs = ["/i", destPath, ...args];
       break;
     case "npm-prefix":
-      // Windows 上裸 "npm" 无法 CreateProcess → cmd /c npm（cwd 默认 ~/.aibox/prefix，Rust 注入）
-      exe = "cmd";
-      execArgs = ["/c", "npm", ...args];
+      if (platform === "windows") {
+        // Windows 上裸 "npm" 无法 CreateProcess → cmd /c npm（cwd 默认 ~/.aibox/prefix，Rust 注入）
+        exe = "cmd";
+        execArgs = ["/c", "npm", ...args];
+      } else {
+        // 非 Windows 没有 cmd：sh -lc 走登录 shell（Finder 启动的 GUI 进程 PATH 极简，
+        // 登录 shell 才拿得到 Homebrew/nvm 的 PATH）；前缀仍由 Rust npm_config_prefix 注入
+        exe = "sh";
+        execArgs = ["-lc", ["npm", ...args].join(" ")];
+      }
       break;
     case "pkg":
       exe = "installer";
@@ -153,11 +165,15 @@ function reuseKind(pkg: RegistryPackage, scan?: ScanReport | null): "reuse" | "i
  * 任务顺序 = 路线 steps 顺序（依赖先行）；reuse 包只入 DAG 不入任务队列。
  */
 export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
-  const { platform, arch, region = "global", home = "~", scan, netRegion } = opts;
+  const { arch, region = "global", home = "~", scan, netRegion } = opts;
+  // 平台名归一：darwin → macos（ScanReport 实际给 "macos"；darwin 仅作别名兕底，
+  // 归一后 routes 键与 matchesMachine 的 platforms 比较用同一取值）
+  const platform = opts.platform === "darwin" ? "macos" : opts.platform;
   const byId = new Map(manifest.packages.map((p) => [p.id, p]));
 
-  // 路线选择（routes[net.effective] 首条可行）
-  const routeList = manifest.routes?.[region] ?? manifest.routes?.global ?? [];
+  // 路线选择：平台键优先（registry 可为 macos 单独开路线）→ 区域键 → global。
+  const routeList =
+    manifest.routes?.[platform] ?? manifest.routes?.[region] ?? manifest.routes?.global ?? [];
   const routeName = routeList[0];
   const steps = routeName ? manifest.routePlans?.[routeName]?.steps : undefined;
 
@@ -200,7 +216,7 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
       nodes[i].children = [nodes[i + 1].id];
     }
     if (kind === "reuse") continue;
-    const built = specOf(pkg, home);
+    const built = specOf(pkg, home, platform);
     // Keep an unsupported required/target step visible and block execution at it.
     const spec: TaskSpec | undefined = built ? {
       ...built.spec,

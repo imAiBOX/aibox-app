@@ -112,6 +112,15 @@ describe("specOf", () => {
     expect(npm.spec.exec.args).toEqual(["/c", "npm", "install", "-g", "openclaw@1"]);
   });
 
+  it("npm-prefix 非 Windows → sh -lc（无 cmd；登录 shell 拿 PATH，前缀仍由 Rust 注入）", () => {
+    const npm = specOf(cli, "~", "macos")!;
+    expect(npm.spec.exec.kind).toBe("npm-prefix");
+    expect(npm.spec.exec.exe).toBe("sh");
+    expect(npm.spec.exec.args).toEqual(["-lc", "npm install -g openclaw@1"]);
+    // linux 同非 Windows 分支
+    expect(specOf(cli, "~", "linux")!.spec.exec.exe).toBe("sh");
+  });
+
   it("缺 sha256/channels/install → null（不入队）", () => {
     expect(specOf(pkg({ sha256: undefined }), "~")).toBeNull();
     expect(specOf(pkg({ channels: [] }), "~")).toBeNull();
@@ -163,6 +172,65 @@ describe("buildPlan", () => {
     expect(p.route).toBe("npm-prefix");
     // node-win-x64 步骤在 arm64 上解析为 arm64 包
     expect(p.tasks.map((t) => t.id)).toEqual(["node-win-arm64", "openclaw-cli"]);
+  });
+
+  /** 带 macos 平台路线的 manifest（mac-app 单步 + target，与 registry openclaw 同构） */
+  const macManifest = () =>
+    manifest(
+      [
+        pkg(), // node-win-x64（npm-prefix 步骤）
+        hub,
+        cli,
+        pkg({
+          id: "openclaw-mac-x64",
+          platforms: ["macos"],
+          arch: "x64",
+          install: { type: "script", args: ["bash", "-lc", "echo install"], probe: { cmd: "defaults read x", expect: "\\d+\\.\\d+\\.\\d+" } },
+        }),
+        pkg({
+          id: "openclaw-mac-arm64",
+          platforms: ["macos"],
+          arch: "arm64",
+          install: { type: "script", args: ["bash", "-lc", "echo install"], probe: { cmd: "defaults read x", expect: "\\d+\\.\\d+\\.\\d+" } },
+        }),
+      ],
+      {
+        routes: { global: ["nsis-hub"], cn: ["npm-prefix"], macos: ["mac-app"] },
+        routePlans: {
+          "nsis-hub": { steps: ["hub", "openclaw-cli"] },
+          "npm-prefix": { steps: ["node-win-x64", "openclaw-cli"] },
+          "mac-app": { steps: ["openclaw-mac-x64"], target: "openclaw-mac-x64" },
+        },
+      },
+    );
+
+  it("macos 平台键优先：routes.macos → mac-app，arm64 自动换包，target=mac 包，exe=bash script", () => {
+    const p = buildPlan(macManifest(), { platform: "macos", arch: "arm64", region: "cn", home: "/h" });
+    expect(p.route).toBe("mac-app");
+    expect(p.tasks.map((t) => t.id)).toEqual(["openclaw-mac-arm64"]);
+    expect(p.tasks[0].role).toBe("target");
+    expect(p.tasks[0].spec?.exec.exe).toBe("bash");
+    expect(p.tasks[0].spec?.exec.kind).toBe("script");
+    // x64 机器取 x64 包（区域键不干扰平台键）
+    const px = buildPlan(macManifest(), { platform: "macos", arch: "x64", region: "global", home: "/h" });
+    expect(px.route).toBe("mac-app");
+    expect(px.tasks.map((t) => t.id)).toEqual(["openclaw-mac-x64"]);
+    expect(px.tasks[0].role).toBe("target");
+  });
+
+  it("darwin 别名（platform=darwin）同样选中 macos 平台路线", () => {
+    const p = buildPlan(macManifest(), { platform: "darwin", arch: "arm64", region: "global", home: "/h" });
+    expect(p.route).toBe("mac-app");
+    expect(p.tasks.map((t) => t.id)).toEqual(["openclaw-mac-arm64"]);
+  });
+
+  it("windows 不受 macos 平台键影响：仍按区域选 nsis-hub / npm-prefix", () => {
+    const g = buildPlan(macManifest(), { platform: "windows", arch: "x64", region: "global", home: "/h" });
+    expect(g.route).toBe("nsis-hub");
+    expect(g.tasks.map((t) => t.id)).toEqual(["hub", "openclaw-cli"]);
+    const c = buildPlan(macManifest(), { platform: "windows", arch: "x64", region: "cn", home: "/h" });
+    expect(c.route).toBe("npm-prefix");
+    expect(c.tasks.map((t) => t.id)).toEqual(["node-win-x64", "openclaw-cli"]);
   });
 
   it("ScanReport 差集：node 已满足 → reuse 入 DAG 不入任务队列", () => {

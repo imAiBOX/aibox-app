@@ -3205,11 +3205,12 @@
     {
       "id": "openclaw",
       "name": "OpenClaw",
-      "version": "2026.11.6",
+      "version": "2026.11.13",
       "packages": [
         {
           "id": "node-win-x64",
           "name": "Node.js v26.13.0 (Windows x64 MSI)",
+          "kind": "runtime",
           "version": "v26.13.0",
           "platforms": [
             "windows"
@@ -3217,6 +3218,7 @@
           "arch": "x64",
           "sha256": "0e5ee99c7cbf922887f04af268e3665990748945336a44956f47cc0df695b6df",
           "sizeBytes": 36564992,
+          "hashSource": "https://nodejs.org/dist/v26.13.0/SHASUMS256.txt（本地已实测：direct 与 mirror 全量下载比对，均与 SHASUMS 一致）",
           "channels": [
             {
               "type": "direct",
@@ -3248,6 +3250,7 @@
         {
           "id": "node-win-arm64",
           "name": "Node.js v26.13.0 (Windows ARM64 MSI)",
+          "kind": "runtime",
           "version": "v26.13.0",
           "platforms": [
             "windows"
@@ -3255,6 +3258,7 @@
           "arch": "arm64",
           "sha256": "a9d7e34eaeeadd4ecbd9f0795f49f9d2c2625e63fc4e2f77709f039497f57033",
           "sizeBytes": 32624640,
+          "hashSource": "https://nodejs.org/dist/v26.13.0/SHASUMS256.txt",
           "channels": [
             {
               "type": "direct",
@@ -3286,6 +3290,7 @@
         {
           "id": "node-macos",
           "name": "Node.js v26.13.0 (macOS PKG)",
+          "kind": "runtime",
           "version": "v26.13.0",
           "platforms": [
             "macos"
@@ -3293,6 +3298,7 @@
           "arch": "universal",
           "sha256": "445b202997c959dddbd54ad8c82956371b495b03c73d56044a6f82dfb3249c46",
           "sizeBytes": 105205394,
+          "hashSource": "https://nodejs.org/dist/v26.13.0/SHASUMS256.txt",
           "channels": [
             {
               "type": "direct",
@@ -3325,25 +3331,27 @@
         {
           "id": "openclaw-cli",
           "name": "OpenClaw CLI (npm package)",
-          "version": "2026.11.6",
+          "kind": "app",
+          "version": "2026.11.13",
           "platforms": [
             "windows",
             "macos"
           ],
           "arch": "any",
-          "sha256": "0ad54c943c7365ff78cdb0c317c2cd73fd6af9df404da02c7cde9787ea3322ad",
-          "sizeBytes": 118651532,
+          "sha256": "2fae5b891a0bafa93fcd9b293d1ea09eaf282b099a44c2cfdbf0587ac169ce84",
+          "sizeBytes": 111143345,
+          "hashSource": "Full download sha256 measured 2026-12-01 UTC (source registry.npmjs.org; npm dist.integrity sha512 cross-check passed)",
           "channels": [
             {
               "type": "direct",
-              "url": "https://registry.npmjs.org/openclaw/-/openclaw-2026.11.6.tgz",
+              "url": "https://registry.npmjs.org/openclaw/-/openclaw-2026.11.13.tgz",
               "region": "global",
               "operator": "npm",
               "note": "npm 官方 registry（5.9.4 矩阵 openclaw CLI GLOBAL 主）"
             },
             {
               "type": "mirror",
-              "url": "https://registry.npmmirror.com/openclaw/-/openclaw-2026.11.6.tgz",
+              "url": "https://registry.npmmirror.com/openclaw/-/openclaw-2026.11.13.tgz",
               "region": "cn",
               "operator": "alibaba",
               "note": "阿里 npmmirror（5.9.4 矩阵 CN 主；EXECUTE 经 packageManagerOverrides 注入 --registry，不改用户 npmrc）"
@@ -3354,18 +3362,19 @@
             "args": [
               "install",
               "-g",
-              "openclaw@2026.11.3"
+              "openclaw@2026.11.13"
             ],
             "notes": "CN 序时 EXECUTE 自动追加 --registry=https://registry.npmmirror.com 与本地 prefix（~/.aibox/prefix），退出即还原，不污染用户全局 npmrc。",
             "probe": {
               "cmd": "openclaw --version",
-              "expect": "2026\\.11\\.3"
+              "expect": "2026\\.\\d+\\.\\d+"
             }
           }
         },
         {
           "id": "openclaw-hub-win-x64",
           "name": "OpenClaw Windows Hub (x64)",
+          "kind": "app",
           "version": "v2026.11.3",
           "platforms": [
             "windows"
@@ -3373,6 +3382,7 @@
           "arch": "x64",
           "sha256": "42d73eedf62dfe03228c0573f84ac353d21a08e6495e3f3485aaad60a9b123ef",
           "sizeBytes": 167779288,
+          "hashSource": "GitHub release asset digest (2026-11-17, upstream published sha256)",
           "channels": [
             {
               "type": "direct",
@@ -3411,6 +3421,7 @@
         {
           "id": "openclaw-hub-win-arm64",
           "name": "OpenClaw Windows Hub (ARM64)",
+          "kind": "app",
           "version": "v2026.11.3",
           "platforms": [
             "windows"
@@ -3418,6 +3429,7 @@
           "arch": "arm64",
           "sha256": "7e780a84cf186ffd4e60ba9868ada9cde1ab3e5534898fd68ce25a7fe381f98a",
           "sizeBytes": 151877664,
+          "hashSource": "GitHub release asset digest (2026-11-17, upstream published sha256)",
           "channels": [
             {
               "type": "direct",
@@ -3456,6 +3468,7 @@
         {
           "id": "git-win-x64",
           "name": "Git for Windows 2.56.1 (x64)",
+          "kind": "dependency",
           "version": "2.56.1",
           "platforms": [
             "windows"
@@ -3463,6 +3476,7 @@
           "arch": "x64",
           "sha256": "c330c72e10b408cc39994bfefdb63542b0d93d21699325c3e0bd874af8a5a559",
           "sizeBytes": 66870448,
+          "hashSource": "GitHub API releases/latest 资产 digest 字段（2026-11-11 实测）",
           "channels": [
             {
               "type": "direct",
@@ -3503,6 +3517,7 @@
         {
           "id": "git-win-arm64",
           "name": "Git for Windows 2.56.1 (ARM64)",
+          "kind": "dependency",
           "version": "2.56.1",
           "platforms": [
             "windows"
@@ -3510,6 +3525,7 @@
           "arch": "arm64",
           "sha256": "6fe770b534a459d1158011e6ec0cd8390a3bcf44e542bee9e9a650310e111234",
           "sizeBytes": 64405736,
+          "hashSource": "GitHub API releases/latest 资产 digest 字段（2026-11-11 实测）",
           "channels": [
             {
               "type": "direct",
@@ -3549,17 +3565,19 @@
         {
           "id": "openclaw-mac-x64",
           "name": "OpenClaw macOS dmg (x86_64)",
-          "version": "v2026.11.3",
+          "kind": "app",
+          "version": "2026.11.13",
           "platforms": [
             "macos"
           ],
           "arch": "x64",
-          "sha256": "98be9927baab3dd743f3d2b6df7dfe0c5703ba8086e7883977e6248d8f876b20",
-          "sizeBytes": 265981588,
+          "sha256": "f3eba34c0f4f3d33f091e2d7310acc98ac2b907a060b6873e0d7d4b41e05b7c3",
+          "sizeBytes": 267060093,
+          "hashSource": "GitHub API release v2026.11.13 资产 digest 字段（2026-12-01 实测）",
           "channels": [
             {
               "type": "direct",
-              "url": "https://github.com/openclaw/openclaw/releases/download/v2026.11.3/OpenClaw-2026.11.3-x86_64.dmg",
+              "url": "https://github.com/openclaw/openclaw/releases/download/v2026.11.13/OpenClaw-2026.11.13-x86_64.dmg",
               "region": "global",
               "operator": "openclaw",
               "note": "GitHub Releases 直连。"
@@ -3568,31 +3586,33 @@
           "install": {
             "type": "script",
             "args": [
-              "hdiutil",
-              "attach",
-              "-nobrowse"
+              "bash",
+              "-lc",
+              "set -e; M=$(mktemp -d); hdiutil attach -nobrowse -mountpoint \"$M\" \"$HOME/.aibox/cache/downloads/f3eba34c0f4f3d33f091e2d7310acc98ac2b907a060b6873e0d7d4b41e05b7c3.dmg\"; rm -rf /Applications/OpenClaw*.app; cp -R \"$M\"/*.app /Applications/; hdiutil detach \"$M\"; rmdir \"$M\""
             ],
-            "notes": "dmg 挂载 + 拖拽 Applications。",
+            "notes": "dmg 挂载到临时目录，把内含 .app 拷贝到 /Applications（用户可写），随后卸载并清理挂载点。",
             "probe": {
-              "cmd": "openclaw --version",
-              "expect": "2026\\.11"
+              "cmd": "defaults read \"/Applications/OpenClaw.app/Contents/Info.plist\" CFBundleShortVersionString",
+              "expect": "\\d+\\.\\d+\\.\\d+"
             }
           }
         },
         {
           "id": "openclaw-mac-arm64",
           "name": "OpenClaw macOS dmg (ARM64)",
-          "version": "v2026.11.3",
+          "kind": "app",
+          "version": "2026.11.13",
           "platforms": [
             "macos"
           ],
           "arch": "arm64",
-          "sha256": "e11a234e9d0f2ee018f20e53e17d03b1cb14639b3a6b4d5a449e1d332dd62fac",
-          "sizeBytes": 248119056,
+          "sha256": "2380afe8acac85f8796c342ef1b7988bd7438ed5b17b6c3a946151802ccac3c2",
+          "sizeBytes": 248279480,
+          "hashSource": "GitHub API release v2026.11.13 资产 digest 字段（2026-12-01 实测）",
           "channels": [
             {
               "type": "direct",
-              "url": "https://github.com/openclaw/openclaw/releases/download/v2026.11.3/OpenClaw-2026.11.3-arm64.dmg",
+              "url": "https://github.com/openclaw/openclaw/releases/download/v2026.11.13/OpenClaw-2026.11.13-arm64.dmg",
               "region": "global",
               "operator": "openclaw",
               "note": "GitHub Releases 直连。"
@@ -3601,14 +3621,14 @@
           "install": {
             "type": "script",
             "args": [
-              "hdiutil",
-              "attach",
-              "-nobrowse"
+              "bash",
+              "-lc",
+              "set -e; M=$(mktemp -d); hdiutil attach -nobrowse -mountpoint \"$M\" \"$HOME/.aibox/cache/downloads/2380afe8acac85f8796c342ef1b7988bd7438ed5b17b6c3a946151802ccac3c2.dmg\"; rm -rf /Applications/OpenClaw*.app; cp -R \"$M\"/*.app /Applications/; hdiutil detach \"$M\"; rmdir \"$M\""
             ],
             "notes": "同 x64。",
             "probe": {
-              "cmd": "openclaw --version",
-              "expect": "2026\\.11"
+              "cmd": "defaults read \"/Applications/OpenClaw.app/Contents/Info.plist\" CFBundleShortVersionString",
+              "expect": "\\d+\\.\\d+\\.\\d+"
             }
           }
         }
@@ -3619,6 +3639,9 @@
         ],
         "cn": [
           "npm-prefix"
+        ],
+        "macos": [
+          "mac-app"
         ]
       },
       "routePlans": {
@@ -3636,7 +3659,15 @@
             "node-win-x64",
             "openclaw-cli"
           ],
-          "note": "CN 序首选：Node 从 npmmirror 装本地前缀（~/.aibox/prefix）+ openclaw CLI 经 --registry=npmmirror 安装，避开 GitHub 大文件。ARM64 用 node-win-arm64；macOS 用 node-macos 替换 node 步骤。"
+          "note": "CN 序首选：Node 从 npmmirror 装本地前缀（~/.aibox/prefix）+ openclaw CLI 经 --registry=npmmirror 安装，避开 GitHub 大文件。ARM64 用 node-win-arm64；macOS 不走本路线（routes.macos → mac-app 桌面应用路线）。"
+        },
+        "mac-app": {
+          "label": "macOS desktop app (dmg → /Applications)",
+          "steps": [
+            "openclaw-mac-x64"
+          ],
+          "target": "openclaw-mac-x64",
+          "note": "macOS 专属路线：装官方 dmg 内含的 OpenClaw.app（自包含桌面应用，自带 CLI 二进制）。arm64 机器把 -x64 步骤/目标自动换成 openclaw-mac-arm64（机型过滤后末位即交付目标）。"
         }
       }
     },

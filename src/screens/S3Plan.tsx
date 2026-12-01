@@ -9,12 +9,13 @@ import type { Plan, PlanNode } from "../state";
 import type { Status } from "../state";
 import type { ScanReport } from "../net/client";
 
-/** registry 路线代号 → 人话（direct-install / proxy-install / nsis-hub / npm-prefix） */
+/** registry 路线代号 → 人话（direct-install / proxy-install / nsis-hub / npm-prefix / mac-app） */
 const ROUTE_KEYS: Record<string, string> = {
   "direct-install": "s3.routeDirect",
   "proxy-install": "s3.routeProxy",
   "nsis-hub": "s3.routeNsis",
   "npm-prefix": "s3.routeNpm",
+  "mac-app": "s3.routeMac",
 };
 
 /** 路线代号 → 人话 key；未知代号回 null（显示原值，不编造） */

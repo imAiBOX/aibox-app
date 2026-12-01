@@ -99,6 +99,7 @@
     "routeProxy": "加速安装",
     "routeNsis": "Windows 安装程序",
     "routeNpm": "Node.js 方式安装",
+    "routeMac": "macOS 桌面应用",
     "scanIssues": "开始之前先看一眼",
     "diskNeed": " —— 这个应用大约需要 {{mb}} MB 磁盘空间"
   },

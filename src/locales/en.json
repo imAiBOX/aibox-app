@@ -99,6 +99,7 @@
     "routeProxy": "Accelerated install",
     "routeNsis": "Windows installer",
     "routeNpm": "Node.js install",
+    "routeMac": "macOS desktop app",
     "scanIssues": "Before you start",
     "diskNeed": " — this app needs about {{mb}} MB of disk space"
   },
