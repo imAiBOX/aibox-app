@@ -346,9 +346,12 @@ export function startExecute(deps: ExecuteDeps, ctx: ExecuteContext): ExecuteHan
       const mismatch = actual && (!expected || actual !== expected || (ctx.upgradeMode && actual !== catalog));
       // 存在性探测（probeStatus="present"：expect 为 installed/True 的结构检查，不产版本号）
       // 在**常规安装**里就是这类应用（macOS .app 等）能给出的全部证据 → 放行；
-      // 升级模式仍必须拿到真实版本（证明换成了新版，见 upgrade 测试锁定的行为）。
-      const presenceAccepted = probeStatus === "present" && !ctx.upgradeMode;
-      if ((!actual && !presenceAccepted) || mismatch || (ctx.upgradeMode && !actual)) {
+      // 升级模式默认仍要真实版本（证明换成了新版），但 presence 类应用（goose 等）读不出版本——
+      // **下载 sha256 已验 + 安装器成功退出 + 装后存在性复证**是它们能给出的全部证据 → 同样放行，
+      // 界面按「版本待核实」如实展示（s7.versionUnavailable）。
+      const presenceAccepted =
+        probeStatus === "present" && (!ctx.upgradeMode || task.installerSucceeded);
+      if ((!actual && !presenceAccepted) || mismatch || (ctx.upgradeMode && !actual && !presenceAccepted)) {
         deps.dispatch({ type: "TASK_PROBED", taskId: task.id, actualVersion, probeStatus });
         return fail(mismatch ? "PROBE_WRONG_VERSION" : "PROBE_VERSION_UNCONFIRMED", task.id, mismatch
           ? `${task.name}: ${actualVersion} → ${ctx.upgradeMode ? task.catalogVersion ?? task.version : task.version}`

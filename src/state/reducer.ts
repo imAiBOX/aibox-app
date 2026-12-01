@@ -196,7 +196,10 @@ export function reduce(state: MachineState, event: Event): MachineState {
       }
       const target = targets[0];
       const verified = (target.probeStatus === "version" && Boolean(target.actualVersion)) || target.probeStatus === "mock";
-      if (state.upgradeMode && !verified) {
+      // 升级默认要版本证据；presence-only + 安装器成功退出（下载 sha 已验 + exec 0 + 装后存在复证）
+      // 是 goose 等无版本读取能力应用的全部可得证据 → 放行（界面「版本待核实」）。
+      const presenceProven = target.probeStatus === "present" && Boolean(target.installerSucceeded);
+      if (state.upgradeMode && !verified && !presenceProven) {
         return setError(state, "PROBE_VERSION_UNCONFIRMED", "err.versionUnconfirmed", target.id);
       }
       // Config requires a verified target; a presence-only result gets manual guidance.

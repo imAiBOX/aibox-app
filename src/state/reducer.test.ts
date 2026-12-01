@@ -136,13 +136,23 @@ describe("主流程转移表（IDLE→…→DONE）", () => {
     expect(done.tasks[0].actualVersion).toBe("1.24.4");
   });
 
-  it("presence-only install gets manual guidance without CONFIG and cannot complete an upgrade", () => {
+  it("presence-only install gets manual guidance; upgrade needs installer proof", () => {
     const base = flowTo("EXECUTE");
     const present = { ...base, tasks: [{ ...base.tasks[1], status: "done" as const, probeStatus: "present" as const }] };
     expect(reducer(present, { type: "ALL_DONE" }).status).toBe("DONE");
+    // 升级 + 无安装器成功证据 → 仍拒（不能证明换成了新版）
     const upgrade = reducer({ ...present, upgradeMode: true }, { type: "ALL_DONE" });
     expect(upgrade.status).toBe("ERROR");
     expect(upgrade.error?.code).toBe("PROBE_VERSION_UNCONFIRMED");
+    // 升级 + 安装器成功退出 + 装后存在 → 放行（presence 类应用唯一可得证据链）
+    const proven = {
+      ...present,
+      upgradeMode: true,
+      tasks: [{ ...present.tasks[0], installerSucceeded: true }],
+    };
+    const done = reducer(proven, { type: "ALL_DONE" });
+    expect(done.status).toBe("DONE");
+    expect(done.error).toBeNull();
   });
 
   it("ALL_DONE 在任务未完成时非法（不转移）", () => {

@@ -126,7 +126,6 @@ describe("真分支四阶段推进（注入 fake api）", () => {
   it.each([
     { packageVersion: "1.24.4", version: "1.24.3", error: "PROBE_WRONG_VERSION" },
     { packageVersion: "1.24.3", version: "1.24.3", error: "PROBE_WRONG_VERSION" },
-    { packageVersion: "1.24.4", version: null, error: "PROBE_VERSION_UNCONFIRMED" },
     { packageVersion: "1.24.4", version: "installed", error: "PROBE_VERSION_UNCONFIRMED" },
   ])("upgrade to 1.24.4 with $version on route $packageVersion stops", async ({ packageVersion, version, error }) => {
     const h = harness({ api: { probeRun: vi.fn(async () => ({ version })) } });
@@ -179,6 +178,21 @@ describe("真分支四阶段推进（注入 fake api）", () => {
     });
     const target: Task = { ...task(), role: "target", version: "1.30.2", catalogVersion: "1.30.2" };
     await startExecute(h.deps, { appId: "zed", tasks: [target] }).promise;
+    expect(h.events).toContainEqual({ type: "TASK_DONE", taskId: target.id, probeStatus: "present" });
+    expect(last(h.events)).toEqual({ type: "ALL_DONE" });
+  });
+
+  // 升级 + presence-only：下载 sha 已验 + 安装器成功退出 + 装后存在复证 = 可得的全部证据 →
+  // 放行（goose 等无版本读取能力应用的升级路径；界面「版本待核实」）。
+  it("upgrade with a presence-only probe completes after installer success", async () => {
+    const h = harness({ api: { probeRun: vi.fn(async () => ({ version: null })) } });
+    h.api.downloadStart = vi.fn(async () => {
+      setTimeout(() => h.emit(ok("download ok: 10 bytes")), 0);
+      return "t1";
+    });
+    const target: Task = { ...task(), role: "target", version: "1.60.2", catalogVersion: "1.60.2" };
+    await startExecute(h.deps, { appId: "goose", tasks: [target], upgradeMode: true }).promise;
+    expect(h.events).toContainEqual({ type: "TASK_INSTALLER_SUCCEEDED", taskId: target.id });
     expect(h.events).toContainEqual({ type: "TASK_DONE", taskId: target.id, probeStatus: "present" });
     expect(last(h.events)).toEqual({ type: "ALL_DONE" });
   });
