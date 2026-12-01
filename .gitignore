@@ -4,3 +4,6 @@ target/
 src-tauri/gen/
 *.local
 .DS_Store
+
+# local working dir (release scripts, archives, probes) — never commit
+/tmp/
