@@ -189,7 +189,10 @@ fn download_to_cache_in(
     }
     let mut opts = DownloadOptions::default();
     opts.digest_mode = mode;
-    opts.expected_size = mode.expected_size(spec.size_bytes);
+    // 原样传 registry sizeBytes：服务器探不到总长时（如 GitHub 归档源无
+    // Content-Length）aibox-net 以它兜底继续下载。产物分类处会再按 digest
+    // 模式过滤一次（content 模式忽略可能漂移的压缩尺寸），判定语义不变。
+    opts.expected_size = spec.size_bytes;
     // **系统代理**：用户在设置里开着「使用系统代理」→ 自动跟随（Windows 读 WinINET 注册表）。
     // 探测一次并缓存（代理很少变；每次下载都探会白等几秒）。
     if detect_proxy && crate::region::use_system_proxy() {

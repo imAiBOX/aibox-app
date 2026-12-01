@@ -1122,6 +1122,10 @@ fn build_agent(opts: &DownloadOptions) -> Result<ureq::Agent, DownloadError> {
 }
 
 /// 单通道下载（HEAD 取总长 → 分段 Range → 断点续传 → 段级重试 2 次 → 放弃通道）。
+///
+/// 探不到总长（无 CL / 无 Content-Range / HTTP 异常 / 传输错误）时回退
+/// `opts.expected_size`（registry 包级 sizeBytes）：只要还有一份大小信息就继续，
+/// 真正下载由既有 sha256 内容校验兜底；两份都没有才 fail-closed 报错。
 fn download_one(
     agent: &ureq::Agent,
     ch: &ChannelUrl,
@@ -1130,7 +1134,9 @@ fn download_one(
     progress: &mut dyn FnMut(DownloadProgress),
 ) -> Result<ChannelDone, ChannelError> {
     let segment_size = opts.segment_size.max(1);
-    let total = head_total(agent, &ch.url).map_err(ChannelError::Channel)?;
+    let total = head_total(agent, &ch.url)
+        .or_else(|e| opts.expected_size.ok_or(e))
+        .map_err(ChannelError::Channel)?;
 
     if opts.digest_mode == crate::digest::DigestMode::Content
         && total > crate::digest::MAX_GZIP_BYTES
@@ -1275,6 +1281,9 @@ fn download_one(
 }
 
 /// HEAD 取总长度；HEAD 不可用时回退 `GET Range: bytes=0-0` 解析 Content-Range。
+///
+/// 只负责「探总长」；探不到时由调用方（`download_one`）决定是否回退
+/// `DownloadOptions::expected_size` 兜底。
 fn head_total(agent: &ureq::Agent, url: &str) -> Result<u64, String> {
     let head = agent.head(url).set("Connection", "close").call();
     if let Ok(resp) = head {
@@ -2127,6 +2136,147 @@ mod tests {
             report[0]
         );
         assert_eq!(bad.get_range_starts().len(), 3, "1 + 2 次段重试");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// 服务器对 HEAD 与 Range 探测都回 200 且不带 Content-Length（GitHub
+    /// 归档源形态）→ expected_size 兜底后下载成功，产物恰好 N 字节。
+    #[test]
+    fn missing_content_length_falls_back_to_expected_size() {
+        let dir = tmp_dir("no-cl");
+        let body = deterministic_body(1000, 17);
+        let head = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+        let mut full = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+        full.extend_from_slice(&body);
+        // 3 个连接：HEAD(200 无 CL) → Range 探测(200 无 CL) → 下载 GET(200 无 CL + 全量 body)
+        let (url, server) = scripted_server(vec![head.clone(), head, full]);
+        let dest = dir.join("file.bin");
+        let receipt = download_fallback(
+            &[ChannelUrl::new(ChannelType::Direct, url)],
+            &dest,
+            &sha256_hex(&body),
+            &opts_with_size(64, Some(body.len() as u64)),
+            &mut no_progress(),
+        )
+        .expect("expected_size 兜底后应能下载");
+        assert_eq!(receipt.bytes, body.len() as u64);
+        assert_eq!(
+            fs::read(&dest).unwrap(),
+            body,
+            "产物恰好 N 字节且逐字节一致"
+        );
+        assert_eq!(
+            server.join().unwrap().len(),
+            3,
+            "HEAD + Range 探测 + 1 次下载 GET"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// 探不到总长且没有 expected_size → 保持 fail-closed（错误含 "no Content-Length"）。
+    #[test]
+    fn missing_content_length_without_expected_size_fails_closed() {
+        let dir = tmp_dir("no-cl-closed");
+        let head = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+        // 只需 2 个连接：HEAD + Range 探测（拿不到总长即止，不发下载 GET）
+        let (url, server) = scripted_server(vec![head.clone(), head]);
+        let dest = dir.join("file.bin");
+        let error = download_fallback(
+            &[ChannelUrl::new(ChannelType::Direct, url)],
+            &dest,
+            &"0".repeat(64),
+            &opts(4),
+            &mut no_progress(),
+        )
+        .unwrap_err();
+        assert!(
+            error.channel_report()[0].1.contains("no Content-Length"),
+            "fail-closed 应保留原始原因: {error}"
+        );
+        assert!(!dest.exists());
+        assert_eq!(server.join().unwrap().len(), 2);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// expected_size 偏大（服务器实际 body 更短）→ 短体干净失败，不挂死（时限保护）。
+    #[test]
+    fn oversized_expected_size_fails_cleanly_without_hanging() {
+        let dir = tmp_dir("no-cl-short");
+        let body = deterministic_body(40, 9);
+        let head = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+        let mut short = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+        short.extend_from_slice(&body);
+        // 3 个连接：HEAD + Range 探测 + 1 次下载 GET（segment_retries=0 即止）
+        let (url, server) = scripted_server(vec![head.clone(), head, short]);
+        let dest = dir.join("file.bin");
+        let options = DownloadOptions {
+            segment_retries: 0,
+            ..opts_with_size(64, Some(1000)) // 期望 1000 > 实际 40
+        };
+        let channels = [ChannelUrl::new(ChannelType::Direct, url)];
+        let expected = sha256_hex(&body);
+        let dest_in_thread = dest.clone();
+        // 时限保护：下载必须在 30s 内返回，否则判定挂死
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = download_fallback(
+                &channels,
+                &dest_in_thread,
+                &expected,
+                &options,
+                &mut no_progress(),
+            );
+            let _ = tx.send(result);
+        });
+        let result = rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("短体路径应在时限内返回，不挂死");
+        let error = result.unwrap_err();
+        assert!(
+            error.channel_report()[0].1.contains("short body"),
+            "应为短体干净失败: {error}"
+        );
+        assert!(!dest.exists());
+        assert_eq!(server.join().unwrap().len(), 3);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// 真实网络（默认忽略）：GitHub 归档源（codeload）对 HEAD 与 Range 都不回
+    /// Content-Length → expected_size 兜底后完整下载，字节数恰为 registry sizeBytes。
+    /// 运行：`cargo test -p aibox-net -- --ignored`
+    #[test]
+    #[ignore = "real network; run with --ignored"]
+    fn real_codeload_archive_without_content_length_downloads() {
+        let dir = tmp_dir("real-codeload");
+        let dest = dir.join("aidog.tar.gz");
+        let url =
+            "https://github.com/AiDog-im/AiDog/archive/7f1864f4da5689484f8ea647e74b4b508ebe7984.tar.gz";
+        let mut options = opts_with_size(8 * 1024 * 1024, Some(3_780_828));
+        options.timeout = Duration::from_secs(120);
+        options.digest_mode = crate::digest::DigestMode::Content;
+        // 无直连环境走代理（若配置了 HTTPS_PROXY 等）；有直连则为空 → 直连
+        options.proxy = crate::proxy::detect_env_proxies().into_iter().next();
+        // 修复前提：真实源确实探不到总长
+        let agent = build_agent(&options).expect("build agent");
+        let probe = head_total(&agent, url);
+        assert!(
+            probe.is_err(),
+            "归档源应探不到总长（前提失效？）: {probe:?}"
+        );
+        let receipt = download_fallback(
+            &[ChannelUrl::new(ChannelType::Direct, url)],
+            &dest,
+            "40c24ba7e2781589a8942f37dc5d1e5a037956794341c94955bfa9a18c026e80",
+            &options,
+            &mut no_progress(),
+        )
+        .expect("expected_size 兜底后应能完成真实下载");
+        assert_eq!(receipt.bytes, 3_780_828);
+        assert_eq!(
+            fs::metadata(&dest).unwrap().len(),
+            3_780_828,
+            "字节数应恰为 registry sizeBytes"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
