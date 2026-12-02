@@ -379,6 +379,60 @@ describe("python 前提（registry requires.python）", () => {
     ).toEqual({ required: ">=3.11" });
   });
 
+  // ── 候选列表（多版本机器：卡片必须反映「安装实际会用的」版本）──
+
+  /** 本机实锤形态：conda 3.14.10 全局最高、~/bin 3.11.18 满足 aider 约束、系统 3.9.6 */
+  const multiVersionScan = (over: Partial<ScanReport["python"]> = {}): ScanReport => ({
+    ...scanWith({ version: "3.14.10", ...over }),
+    pythonCandidates: [
+      { path: "/Users/u/.miniconda3/bin/python3", version: "3.14.10" },
+      { path: "/Users/u/bin/python3", version: "3.11.18" },
+      { path: "/usr/bin/python3", version: "3.9.6" },
+    ],
+  });
+
+  it("候选里有满足约束的 → 不出卡（即使全局最高不满足——exec 会用满足者）", () => {
+    // 本机全局最高 3.14.10 不满足 >=3.10,<3.13，但 3.11.18 满足 → 不该报「安装可能失败」
+    expect(pythonPrereqWarning(">=3.10,<3.13", multiVersionScan())).toBeNull();
+    // 同口径进 task 前提供失败兜底：detected = 安装实际会用的 3.11.18
+    const p = buildPlan(pyManifest(">=3.10,<3.13"), {
+      platform: "macos",
+      arch: "arm64",
+      home: "/h",
+      scan: multiVersionScan(),
+    });
+    expect(p.pythonPrereq).toBeUndefined();
+    expect(p.tasks[0].pythonPrereq).toEqual({
+      required: ">=3.10,<3.13",
+      detected: "3.11.18",
+    });
+    // exec/probe wire 带 requires 原文（Rust 按约束挑目录注入）
+    expect(p.tasks[0].spec?.exec.requiresPython).toBe(">=3.10,<3.13");
+    expect(p.tasks[0].spec?.probe?.requiresPython).toBe(">=3.10,<3.13");
+  });
+
+  it("候选里无满足约束的 → 出卡，detected = exec 回退会用的最高候选", () => {
+    const scan: ScanReport = {
+      ...scanWith({ version: "3.14.10" }),
+      pythonCandidates: [
+        { path: "/opt/conda/bin/python3", version: "3.14.10" },
+        { path: "/usr/bin/python3", version: "3.9.6" },
+      ],
+    };
+    // 没有任何候选满足 >=4 → exec 回退最高 3.14.10 → 卡片诚实报它
+    expect(pythonPrereqWarning(">=4", scan)).toEqual({
+      required: ">=4",
+      detected: "3.14.10",
+    });
+  });
+
+  it("候选列表缺省（旧 wire/mock）→ 回退 scan.python.version（现状语义）", () => {
+    expect(pythonPrereqWarning(">=3.11", scanWith({ version: "3.9.6" }))).toEqual({
+      required: ">=3.11",
+      detected: "3.9.6",
+    });
+  });
+
   /** 单包 manifest（声明 requires.python；路线单步 → target） */
   const pyManifest = (requires?: string) =>
     manifest(

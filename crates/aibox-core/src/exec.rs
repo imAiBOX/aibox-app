@@ -50,6 +50,11 @@ pub struct ExecSpec {
     pub exe: String,
     pub args: Vec<String>,
     pub cwd: Option<String>,
+    /// 本包 `requires.python`（registry 原文）——安装子进程 PATH 按约束选 python 目录；
+    /// None/空/无法识别 → 取最高可跑（现状语义）。
+    pub requires_python: Option<String>,
+    /// 本包 `requires.node`（同上，选 node 目录）。
+    pub requires_node: Option<String>,
 }
 
 /// 执行结果（`{code, out}`；`timed_out` 供日志/事件区分）。
@@ -182,8 +187,10 @@ pub fn run_cancellable(
         }
         None => std::env::current_dir().ok(),
     };
-    // 最优 python/node 目录：前置进子进程 PATH；login shell 另需写进脚本首行（见 prefix 注入）
-    let tool_dirs = crate::scan::exec_tool_dirs();
+    // 按任务 requires 约束挑 python/node 目录：前置进子进程 PATH；login shell 另需写进脚本首行
+    let py_req = spec.requires_python.as_deref().and_then(crate::scan::VersionReq::parse);
+    let node_req = spec.requires_node.as_deref().and_then(crate::scan::VersionReq::parse);
+    let tool_dirs = crate::scan::exec_tool_dirs(py_req.as_ref(), node_req.as_ref());
     let mut env = crate::scan::tool_path_env_with(&tool_dirs, &std::env::var("PATH").unwrap_or_default());
     if spec.kind == ExecKind::NpmPrefix && !args.iter().any(|a| a.starts_with("--prefix")) {
         env.push((
@@ -220,8 +227,10 @@ pub fn run_with_timeout(spec: &ExecSpec, timeout: Duration) -> CoreResult<ExecOu
         None => std::env::current_dir().ok(),
     };
 
-    // npm 前缀注入（仅当调用方没显式给 --prefix）+ 工具目录 PATH 前置
-    let tool_dirs = crate::scan::exec_tool_dirs();
+    // 按任务 requires 约束挑工具目录；npm 前缀注入（仅当调用方没显式给 --prefix）+ PATH 前置
+    let py_req = spec.requires_python.as_deref().and_then(crate::scan::VersionReq::parse);
+    let node_req = spec.requires_node.as_deref().and_then(crate::scan::VersionReq::parse);
+    let tool_dirs = crate::scan::exec_tool_dirs(py_req.as_ref(), node_req.as_ref());
     let mut env = crate::scan::tool_path_env_with(&tool_dirs, &std::env::var("PATH").unwrap_or_default());
     if spec.kind == ExecKind::NpmPrefix && !args.iter().any(|a| a.starts_with("--prefix")) {
         env.push((
@@ -411,6 +420,8 @@ mod tests {
             exe: exe.into(),
             args: args.iter().map(|s| s.to_string()).collect(),
             cwd: None,
+            requires_python: None,
+            requires_node: None,
         }
     }
 
@@ -539,6 +550,8 @@ mod cancel_tests {
                 exe: "sh".to_string(),
                 args: vec!["-c".to_string(), "exec sleep 30".to_string()],
                 cwd: None,
+                requires_python: None,
+                requires_node: None,
             },
             Duration::from_secs(30),
             Some(&flag),
@@ -560,6 +573,8 @@ mod cancel_tests {
                 exe: "sh".to_string(),
                 args: vec!["-c".to_string(), "exit 0".to_string()],
                 cwd: None,
+                requires_python: None,
+                requires_node: None,
             },
             Duration::from_secs(10),
             Some(&flag),
@@ -682,7 +697,7 @@ mod tool_path_tests {
     #[cfg(unix)]
     #[test]
     fn injected_python_is_usable_by_subprocess() {
-        let dirs = crate::scan::exec_tool_dirs();
+        let dirs = crate::scan::exec_tool_dirs(None, None);
         if dirs.is_empty() {
             return; // 本机一个 python 都没发现（不臆造）
         }

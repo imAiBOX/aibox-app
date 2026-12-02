@@ -124,15 +124,28 @@ export function specOf(
     destName,
     ...(hashMode === "content" ? { hashMode: "content" as const } : {}),
   };
+  // registry requires 原文透传到 exec/probe 层：Rust 按约束挑 python/node 目录注入 PATH
+  // （无/脏 → 取最高可跑 = 现状）。装前提卡的 role 门控在 buildPlan，这里不重复判。
+  const requiresPython = pkg.requires?.python;
+  const requiresNode = pkg.requires?.node;
+  const probe = install.probe
+    ? {
+        ...install.probe,
+        ...(requiresPython ? { requiresPython } : {}),
+        ...(requiresNode ? { requiresNode } : {}),
+      }
+    : undefined;
   const exec = {
     id: pkg.id,
     kind,
     exe,
     args: execArgs,
-    ...(install.probe ? { probe: install.probe } : {}),
+    ...(requiresPython ? { requiresPython } : {}),
+    ...(requiresNode ? { requiresNode } : {}),
+    ...(probe ? { probe } : {}),
   };
   return {
-    spec: { download, exec, probe: install.probe },
+    spec: { download, exec, probe },
     exeArgs: execArgs,
   };
 }
@@ -201,6 +214,40 @@ export function versionSatisfies(version: string | null | undefined, requirement
   return true;
 }
 
+/**
+ * 约束视角下「安装实际会用的」工具版本（多版本机器：发现取最高，但任务带 requires 时
+ * exec/probe 按约束挑目录注入 → 卡片/失败引导必须同口径，否则误导）：
+ * - 候选里有满足 `req` 的 → 取满足者中最高（exec 会用它 → 不出前提卡）；
+ * - 无满足 → 取最高候选（exec 回退语义：无满足者用最高可跑，卡片诚实报它）；
+ * - 无候选（旧 wire / mock / 发现为空）→ 兜底 `fallback`（scan 顶层 version，现状语义）。
+ */
+function effectiveToolVersion(
+  requirement: string | null | undefined,
+  candidates: { path: string; version: string }[] | undefined,
+  fallback: string | undefined,
+): string | undefined {
+  if (!requirement || !candidates || candidates.length === 0) return fallback;
+  const satisfying = candidates.filter((c) => versionSatisfies(c.version, requirement));
+  if (satisfying.length > 0) return highestVersion(satisfying);
+  return highestVersion(candidates) ?? fallback;
+}
+
+/** 列表里版本最高的（逐段数值比较；解析不出的跳过） */
+function highestVersion(list: { version: string }[]): string | undefined {
+  let best: string | undefined;
+  for (const c of list) {
+    const t = versionTuple(c.version);
+    if (!t) continue;
+    if (!best) {
+      best = c.version;
+      continue;
+    }
+    const b = versionTuple(best);
+    if (b && cmpVersion(t, b) > 0) best = c.version;
+  }
+  return best;
+}
+
 /** 装前提示结论（无要求 / 已满足 → null）；`detected` 缺省 = 本机读不出版本 */
 function prereqWarning(
   requirement: string | null | undefined,
@@ -211,13 +258,15 @@ function prereqWarning(
   return { required: requirement, ...(detected ? { detected } : {}) };
 }
 
-/** 装前 Python 提示结论（无要求 / 没扫描 / 已满足 → null） */
+/** 装前 Python 提示结论（无要求 / 没扫描 / 已满足 → null）。
+ *  `detected` 按候选+requires 取「安装实际会用的」版本（见 `effectiveToolVersion`）。 */
 export function pythonPrereqWarning(
   requirement: string | null | undefined,
   scan?: ScanReport | null,
 ): { required: string; detected?: string } | null {
   if (!scan) return null;
-  return prereqWarning(requirement, scan.python?.version);
+  const detected = effectiveToolVersion(requirement, scan.pythonCandidates, scan.python?.version);
+  return prereqWarning(requirement, detected);
 }
 
 /** 装前 VS Code 提示结论（无要求 / 没扫描 / 已满足 → null） */
@@ -229,16 +278,19 @@ export function vscodePrereqWarning(
   return prereqWarning(requirement, scan.vscode?.version);
 }
 
-/** 装前提示结论（无要求 / 没扫描 / 已满足 → null）——node 与 python/vscode 同一套比较 */
+/** 装前提示结论（无要求 / 没扫描 / 已满足 → null）——node 与 python/vscode 同一套比较，
+ *  `detected` 同样按候选+requires 取「安装实际会用的」版本。 */
 export function nodePrereqWarning(
   requirement: string | null | undefined,
   scan?: ScanReport | null,
 ): { required: string; detected?: string } | null {
   if (!scan) return null;
-  return prereqWarning(requirement, scan.node?.version);
+  const detected = effectiveToolVersion(requirement, scan.nodeCandidates, scan.node?.version);
+  return prereqWarning(requirement, detected);
 }
 
-/** 单包的 Python 前提（只 target/required 计；**已满足也带上**，失败时要用） */
+/** 单包的 Python 前提（只 target/required 计；**已满足也带上**，失败时要用）。
+ *  `detected` = 安装实际会用的版本（候选+requires 同口径，见 `effectiveToolVersion`）。 */
 function taskPythonPrereq(
   pkg: RegistryPackage,
   role: "target" | "required" | "optional",
@@ -246,7 +298,7 @@ function taskPythonPrereq(
 ): { required: string; detected?: string } | undefined {
   const required = pkg.requires?.python;
   if (!required || (role !== "target" && role !== "required")) return undefined;
-  const detected = scan?.python?.version;
+  const detected = effectiveToolVersion(required, scan?.pythonCandidates, scan?.python?.version);
   return { required, ...(detected ? { detected } : {}) };
 }
 
@@ -262,7 +314,7 @@ function taskVscodePrereq(
   return { required, ...(detected ? { detected } : {}) };
 }
 
-/** 单包的 Node 前提（只 target/required 计；**已满足也带上**，失败时要用） */
+/** 单包的 Node 前提（只 target/required 计；**已满足也带上**，失败时要用）。`detected` 同口径。 */
 function taskNodePrereq(
   pkg: RegistryPackage,
   role: "target" | "required" | "optional",
@@ -270,7 +322,7 @@ function taskNodePrereq(
 ): { required: string; detected?: string } | undefined {
   const required = pkg.requires?.node;
   if (!required || (role !== "target" && role !== "required")) return undefined;
-  const detected = scan?.node?.version;
+  const detected = effectiveToolVersion(required, scan?.nodeCandidates, scan?.node?.version);
   return { required, ...(detected ? { detected } : {}) };
 }
 

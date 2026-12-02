@@ -35,11 +35,18 @@ pub struct ScanReport {
     /// 主机 Python（unix: `python3`→`python`；windows: `python`→`py -3`）。
     /// 只报「有没有 / 什么版本」，**不判 ok** —— 满不满足取决于目标应用的 requires.python。
     pub python: ToolInfo,
+    /// 用户级 python 可跑候选（版本降序、前 5；PLAN 按 `requires.python` 挑
+    /// 「安装实际会用的」——满足 → 不出前提卡；无满足 → exec 回退最高，卡片同口径）。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub python_candidates: Vec<ToolCandidateInfo>,
     /// 主机 VS Code CLI（unix `code --version`；windows `cmd /C code --version`，覆盖 `code.cmd` 包装）。
     /// 只报「有没有 / 什么版本」，**不判 ok** —— 满不满足取决于目标应用的 requires.vscode。
     /// 装了 VS Code 但没把 `code` 装进 PATH（macOS 未跑 shell command）→ installed=false，
     /// 由 PLAN 提示文案解释（不阻断）。
     pub vscode: ToolInfo,
+    /// 用户级 node 可跑候选（同 `python_candidates`，按 `requires.node`）。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub node_candidates: Vec<ToolCandidateInfo>,
     pub wsl: WslInfo,
     pub installed_apps: Vec<InstalledApp>,
     pub port18789: PortInfo,
@@ -65,6 +72,15 @@ pub struct ToolInfo {
     pub ok: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+}
+
+/// 发现候选（wire）：可跑的用户级安装位 + 实测版本 —— PLAN 按 requires 挑
+/// 「安装实际会用的那个」（与 exec 注入同口径）。
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolCandidateInfo {
+    pub path: String,
+    pub version: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -555,11 +571,13 @@ fn python_probe(program: &str, args: &[&str]) -> ToolInfo {
 /// 主机 Python 探测（不判 ok：满不满足取决于目标应用的 requires.python）。
 /// 先走「用户工具发现」（安装位候选 + 实跑验证 + 最高版本），一个都没有再回退到系统
 /// PATH 上的裸命令（unix `python3`→`python`；windows `python`→`py -3`）。
-fn python_info() -> ToolInfo {
-    if let Some(found) = discover_tool("python") {
+/// `found` = 一轮发现的全部可跑候选（降序）——scan 同轮派生 ToolInfo 与 `pythonCandidates`，
+/// 不跑两遍发现（预算/一致性）。
+fn python_info_from(found: &[DiscoveredTool]) -> ToolInfo {
+    if let Some(best) = found.first() {
         return ToolInfo {
             installed: true,
-            version: Some(found.version),
+            version: Some(best.version.clone()),
             ok: None,
             note: None,
         };
@@ -651,6 +669,17 @@ fn run_version(program: &Path, args: &[String]) -> Option<(String, String)> {
     Some((out, err))
 }
 
+/// 逐段数值比较（缺段补 0）。
+fn cmp_padded(a: &[u64], b: &[u64]) -> std::cmp::Ordering {
+    for i in 0..a.len().max(b.len()) {
+        match a.get(i).copied().unwrap_or(0).cmp(&b.get(i).copied().unwrap_or(0)) {
+            std::cmp::Ordering::Equal => {}
+            ord => return ord,
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
 /// 版本号逐段数值比较（`v` 前缀忽略、缺段补 0）：a<b → Less / 相等 → Equal / a>b → Greater。
 fn version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     fn nums(v: &str) -> Vec<u64> {
@@ -660,16 +689,99 @@ fn version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
             .map(|p| p.parse::<u64>().unwrap_or(0))
             .collect()
     }
-    let (a, b) = (nums(a), nums(b));
-    let n = a.len().max(b.len());
-    for i in 0..n {
-        let x = a.get(i).copied().unwrap_or(0);
-        let y = b.get(i).copied().unwrap_or(0);
-        if x != y {
-            return x.cmp(&y);
+    cmp_padded(&nums(a), &nums(b))
+}
+
+/// 严格版本元组（对齐 TS `versionTuple`：去一个前导 `v`/`V`；每段必须纯数字，否则 None）。
+fn version_tuple(v: &str) -> Option<Vec<u64>> {
+    let v = v.trim();
+    let v = v
+        .strip_prefix('v')
+        .or_else(|| v.strip_prefix('V'))
+        .unwrap_or(v);
+    let mut nums = Vec::new();
+    for seg in v.split('.') {
+        if seg.is_empty() || !seg.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        nums.push(seg.parse::<u64>().unwrap_or(0));
+    }
+    Some(nums)
+}
+
+/// 版本要求子句比较符（对齐 TS `versionSatisfies`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReqOp {
+    Ge,
+    Le,
+    Gt,
+    Lt,
+    Eq,
+}
+
+impl ReqOp {
+    fn satisfied_by(self, have: &[u64], want: &[u64]) -> bool {
+        let c = cmp_padded(have, want);
+        match self {
+            ReqOp::Ge => c != std::cmp::Ordering::Less,
+            ReqOp::Le => c != std::cmp::Ordering::Greater,
+            ReqOp::Gt => c == std::cmp::Ordering::Greater,
+            ReqOp::Lt => c == std::cmp::Ordering::Less,
+            ReqOp::Eq => c == std::cmp::Ordering::Equal,
         }
     }
-    std::cmp::Ordering::Equal
+}
+
+/// registry `requires.*` 版本要求（对齐 TS `versionSatisfies`：逗号分隔多条件 **AND**；
+/// 子句形如 `>=3.10` / `<3.13`；**无法识别的子句跳过** —— 脏要求不拦用户）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VersionReq {
+    clauses: Vec<(ReqOp, Vec<u64>)>,
+}
+
+impl VersionReq {
+    /// 解析 `>=3.10,<3.13` / `>=18,<25`；空白或全部子句无法识别 → None（= 无约束，
+    /// 与 TS「脏要求恒真」一致 —— 发现侧表现为取最高可跑）。
+    pub fn parse(s: &str) -> Option<VersionReq> {
+        let re = regex::Regex::new(r"^(>=|<=|>|<|=)\s*(\d+(?:\.\d+)*)$").ok()?;
+        let mut clauses = Vec::new();
+        for clause in s.split(',') {
+            let clause = clause.trim();
+            if clause.is_empty() {
+                continue;
+            }
+            let Some(caps) = re.captures(clause) else {
+                continue; // 无法识别的子句跳过（对齐 TS versionSatisfies）
+            };
+            let op = match &caps[1] {
+                ">=" => ReqOp::Ge,
+                "<=" => ReqOp::Le,
+                ">" => ReqOp::Gt,
+                "<" => ReqOp::Lt,
+                _ => ReqOp::Eq,
+            };
+            let want = caps[2]
+                .split('.')
+                .map(|p| p.parse::<u64>().unwrap_or(0))
+                .collect();
+            clauses.push((op, want));
+        }
+        if clauses.is_empty() {
+            None
+        } else {
+            Some(VersionReq { clauses })
+        }
+    }
+
+    /// 版本是否满足全部子句（版本读不出 → false，与 TS 一致）。
+    pub fn matches(&self, version: &str) -> bool {
+        let Some(have) = version_tuple(version) else {
+            return false;
+        };
+        self.clauses
+            .iter()
+            .all(|(op, want)| op.satisfied_by(&have, want))
+    }
 }
 
 /// 目录名里的版本段（`3.11` → [3,11]；`Python311` → [311]；`py311` → [311]；无数字 → 空）。
@@ -853,12 +965,12 @@ pub fn tool_candidates(tool: &str) -> Vec<ToolCandidate> {
     out
 }
 
-/// 在给定候选里挑「能跑 + 版本最高」的（候选由调用方给 → 单测可注入临时目录）。
-/// 每个候选用 `--version` 实跑验证；总预算 6s（超了就用已找到的最好结果——发现发生在
+/// 在给定候选里挑出**全部能跑的**，按版本降序（稳定排序 → 并列取候选顺序靠前者）。
+/// 每个候选用 `--version` 实跑验证；总预算 6s（超了就用已找到的结果——发现发生在
 /// exec/probe 启动之前，不计入它们的超时，但也不能让一个挂死的候选把用户晾着）。
-pub fn discover_from(tool: &str, candidates: &[ToolCandidate]) -> Option<DiscoveredTool> {
+pub fn discover_runnable_from(tool: &str, candidates: &[ToolCandidate]) -> Vec<DiscoveredTool> {
     let started = Instant::now();
-    let mut best: Option<DiscoveredTool> = None;
+    let mut found: Vec<DiscoveredTool> = Vec::new();
     for (i, cand) in candidates.iter().enumerate() {
         if i > 0 && started.elapsed() > Duration::from_secs(6) {
             break;
@@ -874,40 +986,69 @@ pub fn discover_from(tool: &str, candidates: &[ToolCandidate]) -> Option<Discove
         let Some(version) = version else {
             continue;
         };
-        let better = best
-            .as_ref()
-            .map(|b| version_cmp(&version, &b.version) == std::cmp::Ordering::Greater)
-            .unwrap_or(true);
-        if better {
-            let dir = cand
-                .program
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_default();
-            best = Some(DiscoveredTool {
-                path: cand.program.clone(),
-                dir,
-                version,
-            });
+        let dir = cand
+            .program
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        found.push(DiscoveredTool {
+            path: cand.program.clone(),
+            dir,
+            version,
+        });
+    }
+    // 降序（稳定排序：版本并列保持候选顺序 → 靠前者胜，与旧「严格更大才替换」一致）
+    found.sort_by(|a, b| version_cmp(&b.version, &a.version));
+    found
+}
+
+/// 从**已降序**的可跑候选里按约束挑：满足 `req` 的最高者；无满足者 → 最高可跑
+/// （回退现状语义 —— 卡片/执行都用它，诚实报「检测到 X 不满足」）；空列表 → None。
+fn select_discovered(all: &[DiscoveredTool], req: Option<&VersionReq>) -> Option<DiscoveredTool> {
+    let best = all.first()?;
+    match req {
+        None => Some(best.clone()),
+        Some(r) => Some(
+            all.iter()
+                .find(|d| r.matches(&d.version))
+                .cloned()
+                .unwrap_or_else(|| best.clone()),
+        ),
+    }
+}
+
+/// 在给定候选里按约束挑「能跑的那个」（候选由调用方给 → 单测可注入临时目录）。
+/// 无 `req` → 最高可跑（现状）；有 `req` → 满足约束的最高，无满足 → 回退最高可跑。
+pub fn discover_from(
+    tool: &str,
+    candidates: &[ToolCandidate],
+    req: Option<&VersionReq>,
+) -> Option<DiscoveredTool> {
+    select_discovered(&discover_runnable_from(tool, candidates), req)
+}
+
+/// 全部可跑候选（版本降序）；scan 据此产出 `pythonCandidates`/`nodeCandidates` wire 字段。
+pub fn discover_runnable(tool: &str) -> Vec<DiscoveredTool> {
+    discover_runnable_from(tool, &tool_candidates(tool))
+}
+
+/// 用户工具发现（`tool` = `python` / `node`）：候选清单 + 实跑验证 + 按约束挑选。
+pub fn discover_tool(tool: &str, req: Option<&VersionReq>) -> Option<DiscoveredTool> {
+    discover_from(tool, &tool_candidates(tool), req)
+}
+
+/// 子进程 PATH 前置用：按各自 `requires` 约束挑的 python + node 所在目录
+/// （去重；某侧无 req → 现状取最高；没发现就不加）。
+pub fn exec_tool_dirs(python_req: Option<&VersionReq>, node_req: Option<&VersionReq>) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(found) = discover_tool("python", python_req) {
+        if !dirs.contains(&found.dir) {
+            dirs.push(found.dir);
         }
     }
-    best
-}
-
-/// 用户工具发现（`tool` = `python` / `node`）：候选清单 + 实跑验证 + 最高版本。
-pub fn discover_tool(tool: &str) -> Option<DiscoveredTool> {
-    let candidates = tool_candidates(tool);
-    discover_from(tool, &candidates)
-}
-
-/// 子进程 PATH 前置用：最优 python + 最优 node 所在目录（去重；没发现就不加）。
-pub fn exec_tool_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    for tool in ["python", "node"] {
-        if let Some(found) = discover_tool(tool) {
-            if !dirs.contains(&found.dir) {
-                dirs.push(found.dir);
-            }
+    if let Some(found) = discover_tool("node", node_req) {
+        if !dirs.contains(&found.dir) {
+            dirs.push(found.dir);
         }
     }
     dirs
@@ -932,9 +1073,9 @@ pub fn tool_path_env_with(dirs: &[PathBuf], base: &str) -> Vec<(String, String)>
     vec![("PATH".to_string(), path)]
 }
 
-/// 子进程 env：最优 python/node 目录前置进 PATH（exec/probe 共用）。
-pub fn exec_path_env() -> Vec<(String, String)> {
-    let dirs = exec_tool_dirs();
+/// 子进程 env：按约束挑选的 python/node 目录前置进 PATH（exec/probe 共用）。
+pub fn exec_path_env(python_req: Option<&VersionReq>, node_req: Option<&VersionReq>) -> Vec<(String, String)> {
+    let dirs = exec_tool_dirs(python_req, node_req);
     let base = std::env::var("PATH").unwrap_or_default();
     tool_path_env_with(&dirs, &base)
 }
@@ -966,11 +1107,12 @@ fn vscode_probe(program: &str, args: &[&str]) -> ToolInfo {
 
 /// 主机 Node 探测（先用户工具发现，回退系统 PATH 裸 `node --version`）。
 /// `ok`/`note` 语义不变：满足 OpenClaw runtime 才 ok，否则带 `scan.node.unsupported`。
-fn node_info() -> ToolInfo {
-    let mut node = match discover_tool("node") {
-        Some(found) => ToolInfo {
+/// `found` = 一轮发现的可跑候选（降序，见 `python_info_from`）。
+fn node_info_from(found: &[DiscoveredTool]) -> ToolInfo {
+    let mut node = match found.first() {
+        Some(best) => ToolInfo {
             installed: true,
-            version: Some(found.version),
+            version: Some(best.version.clone()),
             ok: None,
             note: None,
         },
@@ -1325,10 +1467,13 @@ pub fn scan_system() -> ScanReport {
     let disk_free_gb = to_gb(disk_free_bytes());
     let mem_total_gb = to_gb(mem_total_bytes());
 
-    let node = node_info();
+    // 每工具一轮发现：ToolInfo 与候选列表同源（不跑两遍发现——预算/一致性）。
+    let node_found = discover_runnable("node");
+    let node = node_info_from(&node_found);
 
     let git = tool_info("git", &["--version"]);
-    let python = python_info();
+    let python_found = discover_runnable("python");
+    let python = python_info_from(&python_found);
     let vscode = vscode_info();
     let wsl = wsl_info();
     let apps = installed_apps();
@@ -1352,12 +1497,27 @@ pub fn scan_system() -> ScanReport {
         node,
         git,
         python,
+        python_candidates: candidate_infos(&python_found),
         vscode,
+        node_candidates: candidate_infos(&node_found),
         wsl,
         installed_apps: apps,
         port18789: port,
         checks,
     }
+}
+
+/// 可跑候选 → wire（版本降序已排好；限量前 5 —— 足够 PLAN 按 requires 挑，
+/// 不把多版本机器的整张清单塞进每次体检的 JSON）。
+fn candidate_infos(found: &[DiscoveredTool]) -> Vec<ToolCandidateInfo> {
+    found
+        .iter()
+        .take(5)
+        .map(|d| ToolCandidateInfo {
+            path: d.path.to_string_lossy().into_owned(),
+            version: d.version.clone(),
+        })
+        .collect()
 }
 
 /// 供诊断包引用（只读快照）。
@@ -1428,7 +1588,7 @@ mod tests {
         assert!(garbage.installed, "有输出 = 命令存在");
         assert!(garbage.version.is_none(), "解析不了 → version=None");
 
-        let real = python_info();
+        let real = python_info_from(&discover_runnable("python"));
         if real.installed {
             assert!(real.version.is_some(), "能跑的 python 必须能解析出版本");
         }
@@ -1763,7 +1923,7 @@ mod tests {
         let dir = tmp_tool_dir("broken");
         std::os::unix::fs::symlink(dir.join("no-such-target"), dir.join("python3")).unwrap();
         write_script(&dir, "python", "#!/bin/sh\nexit 127\n");
-        let found = discover_from("python", &[cand(&dir, "python3"), cand(&dir, "python")]);
+        let found = discover_from("python", &[cand(&dir, "python3"), cand(&dir, "python")], None);
         assert!(found.is_none(), "坏软链/非零退出一律淘汰: {found:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1781,14 +1941,14 @@ mod tests {
         write_script(&tie, "python3", "#!/bin/sh\necho 'Python 3.11.18'\n");
         write_script(&errout, "python3", "#!/bin/sh\necho 'Python 3.13.2' 1>&2\n");
 
-        let found = discover_from("python", &[cand(&old, "python3"), cand(&new, "python3")]).unwrap();
+        let found = discover_from("python", &[cand(&old, "python3"), cand(&new, "python3")], None).unwrap();
         assert_eq!(found.version, "3.11.18", "高版本胜出");
         assert_eq!(found.dir, new);
 
-        let found = discover_from("python", &[cand(&tie, "python3"), cand(&new, "python3")]).unwrap();
+        let found = discover_from("python", &[cand(&tie, "python3"), cand(&new, "python3")], None).unwrap();
         assert_eq!(found.dir, tie, "并列取候选顺序靠前者");
 
-        let found = discover_from("python", &[cand(&errout, "python3")]).unwrap();
+        let found = discover_from("python", &[cand(&errout, "python3")], None).unwrap();
         assert_eq!(found.version, "3.13.2", "stderr 版本（老 python 形态）也要认");
         assert_eq!(found.path, errout.join("python3"));
 
@@ -1802,7 +1962,7 @@ mod tests {
     fn discovery_reads_node_version_with_v_prefix() {
         let dir = tmp_tool_dir("node");
         write_script(&dir, "node", "#!/bin/sh\necho 'v22.19.0'\n");
-        let found = discover_from("node", &[cand(&dir, "node")]).unwrap();
+        let found = discover_from("node", &[cand(&dir, "node")], None).unwrap();
         assert_eq!(found.version, "v22.19.0");
         assert_eq!(found.dir, dir);
         assert_eq!(version_cmp("v22.19.0", "v20.15.0"), std::cmp::Ordering::Greater);
@@ -1814,14 +1974,110 @@ mod tests {
     /// 无候选 → None（调用方回退系统 PATH 裸命令）。
     #[test]
     fn discovery_without_candidates_is_none() {
-        assert!(discover_from("python", &[]).is_none());
-        assert!(discover_from("node", &[]).is_none());
+        assert!(discover_from("python", &[], None).is_none());
+        assert!(discover_from("node", &[], None).is_none());
         // 候选清单里的程序必须真实存在（PATH 里有就收）
         for tool in ["python", "node"] {
             for c in tool_candidates(tool).iter().take(3) {
                 assert!(c.program.exists(), "候选必须存在: {:?}", c.program);
             }
         }
+    }
+
+    // ── 需求感知发现（requirement-aware discovery）──
+
+    /// VersionReq 解析/匹配对齐 TS `versionSatisfies`：逗号多条件 AND、单段、v 前缀、脏子句跳过。
+    #[test]
+    fn version_req_matches_ts_semantics() {
+        let req = VersionReq::parse(">=3.10,<3.13").unwrap();
+        assert!(req.matches("3.11.18"));
+        assert!(req.matches("3.10.0"));
+        assert!(!req.matches("3.14.10"), "上界也要卡");
+        assert!(!req.matches("3.9.6"), "下界也要卡");
+        assert!(!req.matches("garbage"), "读不出版本 → 不算满足");
+
+        // 单段 + v 前缀（node `>=18,<25` 形态）
+        let node = VersionReq::parse(">=18,<25").unwrap();
+        assert!(node.matches("v22.19.0"));
+        assert!(!node.matches("v16.20.2"));
+        assert!(!node.matches("v26.1.0"));
+
+        // 等值 / 缺段补 0
+        assert!(VersionReq::parse("=3.11.18").unwrap().matches("3.11.18"));
+        assert!(VersionReq::parse(">=3.11").unwrap().matches("3.11"));
+
+        // 脏要求不拦用户：无可识别子句 → None（= 无约束，发现侧取最高，与 TS 恒真一致）
+        assert!(VersionReq::parse("not-a-requirement").is_none());
+        assert!(VersionReq::parse("").is_none());
+        // 混合：可识别子句保留，脏子句跳过（TS 同款 continue）
+        let mixed = VersionReq::parse(">=3.10,garbage").unwrap();
+        assert!(!mixed.matches("3.9.6"));
+        assert!(mixed.matches("3.11.0"));
+    }
+
+    /// 有约束 → 在可跑候选里选满足约束的最高版本（不是全局最高）；
+    /// 无满足 → 回退最高可跑；无约束 → 现状（最高）。坏链在带约束时仍淘汰。
+    #[cfg(unix)]
+    #[test]
+    fn discovery_is_requirement_aware() {
+        let old = tmp_tool_dir("req-old");
+        let mid = tmp_tool_dir("req-mid");
+        let new = tmp_tool_dir("req-new");
+        let broken = tmp_tool_dir("req-broken");
+        write_script(&old, "python3", "#!/bin/sh\necho 'Python 3.9.6'\n");
+        write_script(&mid, "python3", "#!/bin/sh\necho 'Python 3.11.18'\n");
+        write_script(&new, "python3", "#!/bin/sh\necho 'Python 3.14.10'\n");
+        std::os::unix::fs::symlink(broken.join("no-such"), broken.join("python3")).unwrap();
+        let cands = [
+            cand(&old, "python3"),
+            cand(&mid, "python3"),
+            cand(&new, "python3"),
+            cand(&broken, "python3"),
+        ];
+
+        // aider 形态：`>=3.10,<3.13` → 选 3.11.18（全局最高 3.14.10 不满足）
+        let req = VersionReq::parse(">=3.10,<3.13").unwrap();
+        let found = discover_from("python", &cands, Some(&req)).unwrap();
+        assert_eq!(found.version, "3.11.18", "必须选满足约束的版本而非全局最高");
+        assert_eq!(found.dir, mid, "注入 dir 必须指向满足约束的那个安装位");
+
+        // 无满足者 → 回退最高可跑（3.14.10），卡片据此诚实报「检测到 X 不满足」
+        let none = VersionReq::parse(">=99").unwrap();
+        let found = discover_from("python", &cands, Some(&none)).unwrap();
+        assert_eq!(found.version, "3.14.10");
+        assert_eq!(found.dir, new);
+
+        // 无约束 → 现状（最高可跑）
+        let found = discover_from("python", &cands, None).unwrap();
+        assert_eq!(found.version, "3.14.10");
+
+        // 带约束时坏链同样淘汰（found 已从上面三次返回值验证：无一来自 broken）
+        for d in [old, mid, new, broken] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    /// 注入链：满足约束的候选 dir → PATH 头部就是它（exec/probe 同一条 tool_path_env 链路）。
+    #[cfg(unix)]
+    #[test]
+    fn satisfying_candidate_dir_lands_in_path_head() {
+        let mid = tmp_tool_dir("head-mid");
+        let new = tmp_tool_dir("head-new");
+        write_script(&mid, "python3", "#!/bin/sh\necho 'Python 3.11.18'\n");
+        write_script(&new, "python3", "#!/bin/sh\necho 'Python 3.14.10'\n");
+        let req = VersionReq::parse(">=3.10,<3.13").unwrap();
+        let found = discover_from(
+            "python",
+            &[cand(&mid, "python3"), cand(&new, "python3")],
+            Some(&req),
+        )
+        .unwrap();
+        let env = tool_path_env_with(&[found.dir.clone()], "/usr/bin:/bin");
+        let sep = if cfg!(windows) { ';' } else { ':' };
+        let head = env[0].1.split(sep).next().unwrap();
+        assert_eq!(Path::new(head), mid, "PATH 头部必须是满足约束的 dir");
+        let _ = std::fs::remove_dir_all(mid);
+        let _ = std::fs::remove_dir_all(new);
     }
 
     /// PATH 前置是纯函数：只加给定目录，不重写全量 PATH。
@@ -1842,8 +2098,8 @@ mod tests {
     /// （CI 实测），那是降级而非错误——单轮结果自洽才是契约（纯函数侧见 tool_path_env_with）。
     #[test]
     fn exec_path_env_puts_discovered_dirs_first() {
-        let env = exec_path_env();
-        let dirs = exec_tool_dirs();
+        let env = exec_path_env(None, None);
+        let dirs = exec_tool_dirs(None, None);
         assert_eq!(env.is_empty(), dirs.is_empty(), "没发现就不动 PATH");
         if let Some((key, path)) = env.first() {
             assert_eq!(key, "PATH");
@@ -1868,10 +2124,10 @@ mod tests {
     #[test]
     fn discovery_on_this_machine_is_bounded() {
         let started = Instant::now();
-        let python = discover_tool("python");
+        let python = discover_tool("python", None);
         let python_elapsed = started.elapsed();
         let started = Instant::now();
-        let node = discover_tool("node");
+        let node = discover_tool("node", None);
         let node_elapsed = started.elapsed();
         // 单轮预算 6s（+单个候选 2s 超时的尾差）——超了说明发现失控
         assert!(
@@ -1889,11 +2145,11 @@ mod tests {
         }
         // scan 字段同源：发现到了 → 对应 ToolInfo 必然 installed（不比对版本号：
         // python_info 内部是另一轮发现，负载下可能截断在不同候选）
-        if discover_tool("python").is_some() {
-            assert!(python_info().installed);
+        if discover_tool("python", None).is_some() {
+            assert!(python_info_from(&discover_runnable("python")).installed);
         }
-        if discover_tool("node").is_some() {
-            assert!(node_info().installed);
+        if discover_tool("node", None).is_some() {
+            assert!(node_info_from(&discover_runnable("node")).installed);
         }
     }
 }

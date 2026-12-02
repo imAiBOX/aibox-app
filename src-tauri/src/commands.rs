@@ -564,6 +564,8 @@ pub async fn exec_install(
     cwd: Option<String>,
     probe: Option<ProbeSpec>,
     app_id: Option<String>,
+    requires_python: Option<String>,
+    requires_node: Option<String>,
 ) -> Cmd<Value> {
     let _ = probe; // probe 阶段由 TS 调 probe_run（四阶段之一，不在 install 内联执行）
     let kind = ExecKind::parse(&kind).map_err(CommandError::from)?;
@@ -573,6 +575,8 @@ pub async fn exec_install(
         exe,
         args,
         cwd,
+        requires_python,
+        requires_node,
     };
     let log_app = app_id.unwrap_or_else(|| "aibox".to_string());
     let log_task = id.clone();
@@ -639,8 +643,21 @@ pub async fn exec_install(
 }
 
 #[tauri::command]
-pub async fn probe_run(cmd: String, expect: String) -> Cmd<probe::ProbeResult> {
-    blocking(move || probe::run_probe(&ProbeSpec { cmd, expect })).await
+pub async fn probe_run(
+    cmd: String,
+    expect: String,
+    requires_python: Option<String>,
+    requires_node: Option<String>,
+) -> Cmd<probe::ProbeResult> {
+    blocking(move || {
+        probe::run_probe(&ProbeSpec {
+            cmd,
+            expect,
+            requires_python,
+            requires_node,
+        })
+    })
+    .await
 }
 
 // ── CONFIG / VERIFY ──────────────────────────────────────────────────

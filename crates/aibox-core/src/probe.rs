@@ -13,11 +13,17 @@ use crate::err::{CoreError, CoreResult};
 use crate::exec::{run_command, truncate_utf8, CommandSpec};
 use crate::redact::scan_and_mask;
 
-/// 探测参数（ProbeSpec）。
+/// 探测参数（ProbeSpec）。`requires_*` = 本包 registry requires 原文：探测子进程的
+/// PATH 注入与 exec 同口径按约束选目录；None/空/无法识别 → 取最高可跑（现状）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProbeSpec {
     pub cmd: String,
     pub expect: String,
+    #[serde(default)]
+    pub requires_python: Option<String>,
+    #[serde(default)]
+    pub requires_node: Option<String>,
 }
 
 /// `probe_run` 返回（`{version}`）。
@@ -196,8 +202,16 @@ pub fn run_probe(spec: &ProbeSpec) -> CoreResult<ProbeResult> {
         args = vec!["-c".to_string(), spec.cmd.clone()];
     }
 
-    // 最优 python/node 目录前置进 PATH（probe 走 `sh -c`，非 login shell → env 原样生效）
-    let env = crate::scan::exec_path_env();
+    // 按任务 requires 约束挑 python/node 目录前置进 PATH（probe 走 `sh -c`，非 login shell → env 原样生效）
+    let py_req = spec
+        .requires_python
+        .as_deref()
+        .and_then(crate::scan::VersionReq::parse);
+    let node_req = spec
+        .requires_node
+        .as_deref()
+        .and_then(crate::scan::VersionReq::parse);
+    let env = crate::scan::exec_path_env(py_req.as_ref(), node_req.as_ref());
 
     let outcome = run_command(&CommandSpec {
         program: &program,
@@ -240,6 +254,8 @@ mod tests {
         ProbeSpec {
             cmd: cmd.into(),
             expect: expect.into(),
+            requires_python: None,
+            requires_node: None,
         }
     }
 

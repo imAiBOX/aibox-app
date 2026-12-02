@@ -90,8 +90,16 @@ export interface ScanReport {
   git: { installed: boolean; version?: string };
   /** 主机 Python（unix: python3→python；windows: python→py -3）。只报有没有/什么版本，不判 ok */
   python: { installed: boolean; version?: string; ok?: boolean; note?: string };
+  /**
+   * 用户级 python 可跑候选（版本降序、前 5；Rust 单轮发现与 `python` 同源）。
+   * PLAN 按目标应用 `requires.python` 挑「安装实际会用的」：满足 → 不出前提卡；
+   * 无满足 → exec 回退最高，卡片同口径报「检测到 X」。缺省（旧 wire/mock）→ 用 `python.version`。
+   */
+  pythonCandidates?: { path: string; version: string }[];
   /** 主机 VS Code CLI（`code --version`；windows 走 cmd /C）。只报有没有/什么版本，不判 ok */
   vscode: { installed: boolean; version?: string; ok?: boolean; note?: string };
+  /** 用户级 node 可跑候选（同 `pythonCandidates`，按 `requires.node`） */
+  nodeCandidates?: { path: string; version: string }[];
   wsl: { installed: boolean; distros?: string[] };
   installedApps: { id: string; version?: string; path?: string }[];
   port18789: { occupied: boolean; process?: string };
@@ -323,11 +331,17 @@ export interface ExecTask {
   cwd?: string;
   probe?: ProbeSpec;
   appId?: string;
+  /** 本包 registry `requires.python` 原文 → Rust 按约束挑 python 目录注入 PATH（无/脏 → 取最高可跑） */
+  requiresPython?: string;
+  /** 本包 registry `requires.node` 原文（同上，挑 node 目录） */
+  requiresNode?: string;
 }
-/** ProbeSpec（probe_run payload） */
+/** ProbeSpec（probe_run payload；requires 同 ExecTask，探测子进程 PATH 同口径注入） */
 export interface ProbeSpec {
   cmd: string;
   expect: string;
+  requiresPython?: string;
+  requiresNode?: string;
 }
 /** net_probe 行（Rust NetProbeRow，camelCase） */
 export interface NetProbeRow {
