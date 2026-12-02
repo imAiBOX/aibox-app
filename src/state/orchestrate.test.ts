@@ -9,6 +9,7 @@ import {
   canSwitchSource,
   errorCodeOf,
   errorHumanOf,
+  nodeGuidanceOf,
   pythonGuidanceOf,
   vscodeGuidanceOf,
   type ExecuteApi,
@@ -784,5 +785,68 @@ describe("vscode 前提失败的人话兜底", () => {
     const human = errorHumanOf(new Error(out), { required: ">=3.11" }, prereq);
     expect(human).toContain("Python");
     expect(human).not.toContain("PATH");
+  });
+});
+
+describe("node 前提失败的人话兜底", () => {
+  const prereq = { required: ">=18,<25", detected: "v22.19.0" };
+
+  it("npm 不在 PATH → 复用装前提示文案（带要求与检测到的版本）", () => {
+    const human = nodeGuidanceOf("bash: npm: command not found", prereq);
+    expect(human).toContain(">=18,<25");
+    expect(human).toContain("v22.19.0");
+  });
+
+  it("node 不在 PATH（Windows 形态）→ 人话", () => {
+    const human = nodeGuidanceOf(
+      "'node' is not recognized as an internal or external command",
+      prereq,
+    );
+    expect(human).toContain("Node.js");
+    expect(human).toContain("v22.19.0");
+  });
+
+  it("npx 不存在（sh 形态）→ 人话", () => {
+    expect(nodeGuidanceOf("sh: npx: not found", prereq)).toContain("Node.js");
+  });
+
+  it("npm engine 不支持 → 人话", () => {
+    const human = nodeGuidanceOf(
+      'npm ERR! engine Unsupported Required: {"node":">=18"}',
+      prereq,
+    );
+    expect(human).toContain(">=18,<25");
+  });
+
+  it("体检没扫到版本 → missing 文案（不编造版本）", () => {
+    const human = nodeGuidanceOf("sh: npm: command not found", { required: ">=18" });
+    expect(human).toContain(">=18");
+    expect(human).not.toContain("v22.19.0");
+  });
+
+  it("任务没声明 requires.node → 不猜（别的失败不说成 Node 问题）", () => {
+    expect(nodeGuidanceOf("bash: npm: command not found", undefined)).toBeNull();
+    expect(nodeGuidanceOf("bash: npm: command not found", null)).toBeNull();
+  });
+
+  it("无关输出 → null（不硬凑人话）", () => {
+    expect(nodeGuidanceOf("ERROR: net::ERR_CONNECTION_REFUSED", prereq)).toBeNull();
+    expect(
+      nodeGuidanceOf("requires a different Python: 3.9.6 not in '>=3.11'", prereq),
+    ).toBeNull();
+  });
+
+  it("errorHumanOf：python 先判、vscode 次之、node 兜底（只出一句人话）", () => {
+    const e = new Error("bash: npm: command not found");
+    expect(errorHumanOf(e, undefined, undefined, prereq)).toContain("Node.js");
+    expect(errorHumanOf("not an object", undefined, undefined, prereq)).toBeNull();
+    const both = errorHumanOf(
+      new Error("python3 not found; bash: npm: command not found"),
+      { required: ">=3.11" },
+      undefined,
+      prereq,
+    );
+    expect(both).toContain("Python");
+    expect(both).not.toContain("Node.js");
   });
 });

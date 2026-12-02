@@ -425,7 +425,7 @@ export function startExecute(deps: ExecuteDeps, ctx: ExecuteContext): ExecuteHan
       );
       exit = r;
     } catch (e) {
-      return fail(errCode(e, "EXEC_SPAWN_FAILED"), task.id, errorHumanOf(e, task.pythonPrereq, task.vscodePrereq));
+      return fail(errCode(e, "EXEC_SPAWN_FAILED"), task.id, errorHumanOf(e, task.pythonPrereq, task.vscodePrereq, task.nodePrereq));
     }
     state.taskId = null;
     // 后端确认「是被取消的」→ 不是失败，是用户取消（前端已停编排）
@@ -433,7 +433,9 @@ export function startExecute(deps: ExecuteDeps, ctx: ExecuteContext): ExecuteHan
     if (exit.code !== 0) {
       // 安装输出里的前提失败（Python / VS Code CLI）→ 人话 + 下一步（原始报错仍完整留在任务日志）
       const human =
-        pythonGuidanceOf(exit.out, task.pythonPrereq) ?? vscodeGuidanceOf(exit.out, task.vscodePrereq);
+        pythonGuidanceOf(exit.out, task.pythonPrereq) ??
+        vscodeGuidanceOf(exit.out, task.vscodePrereq) ??
+        nodeGuidanceOf(exit.out, task.nodePrereq);
       return fail(`EXEC_EXIT_${exit.code}`, task.id, human);
     }
 
@@ -570,14 +572,43 @@ export function vscodeGuidanceOf(out: string, prereq?: VscodePrereq | null): str
   return null;
 }
 
+/** Node 前提上下文（PLAN 注入 `task.nodePrereq`：registry requires.node + 本机 scan.node） */
+export interface NodePrereq {
+  required: string;
+  detected?: string;
+}
+
+/** 安装输出里的 Node 前提失败模式（`node`/`npm`/`npx` 不在 PATH、npm engine 不支持） */
+const NODE_NOT_FOUND =
+  /\b(?:node|npm|npx)\b[^\n]{0,48}\b(?:not found|is not recognized|No such file or directory)\b/i;
+const NODE_ENGINE = /npm ERR!?\s*engine\s+Unsupported|EBADENGINE/i;
+
+/**
+ * 安装失败输出 → **复用装前提示同一条 i18n 文案**（人话 + 下一步）。
+ *
+ * - 不吞证据：原始报错完整留在任务日志，这里只在错误弹层补一句人话；
+ * - 只在任务声明了 `requires.node` 时兜底（否则会把别的失败说成 Node 问题）；
+ * - 最常见的一类：node/npm 装在用户级安装位（`~/.local/bin`），而 GUI 的 launchd PATH
+ *   读不到 → `command not found`。体检扫到过版本就带上检测到的版本，让用户看到机器上
+ *   到底有什么，而不是笼统地说「没装」。
+ */
+export function nodeGuidanceOf(out: string, prereq?: NodePrereq | null): string | null {
+  if (!prereq) return null;
+  if (!NODE_NOT_FOUND.test(out) && !NODE_ENGINE.test(out)) return null;
+  return prereq.detected
+    ? i18n.t("node.need", { req: prereq.required, det: prereq.detected })
+    : i18n.t("node.missing", { req: prereq.required });
+}
+
 /**
  * 取 Rust `CommandError.human`（人话原因）；非结构化错误 → null。
- * 没有 Rust 人话时按已知失败模式给「下一步」（Python / VS Code 前提类，见 `pythonGuidanceOf`）。
+ * 没有 Rust 人话时按已知失败模式给「下一步」（Python / VS Code / Node 前提类，见 `pythonGuidanceOf`）。
  */
 export function errorHumanOf(
   e: unknown,
   pythonPrereq?: PythonPrereq | null,
   vscodePrereq?: VscodePrereq | null,
+  nodePrereq?: NodePrereq | null,
 ): string | null {
   if (e && typeof e === "object" && "human" in e && typeof (e as { human: unknown }).human === "string") {
     return (e as { human: string }).human;
@@ -586,7 +617,11 @@ export function errorHumanOf(
     e && typeof e === "object" && "message" in e && typeof (e as { message: unknown }).message === "string"
       ? (e as { message: string }).message
       : "";
-  return pythonGuidanceOf(msg, pythonPrereq) ?? vscodeGuidanceOf(msg, vscodePrereq);
+  return (
+    pythonGuidanceOf(msg, pythonPrereq) ??
+    vscodeGuidanceOf(msg, vscodePrereq) ??
+    nodeGuidanceOf(msg, nodePrereq)
+  );
 }
 
 /**

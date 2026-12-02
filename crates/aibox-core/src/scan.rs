@@ -11,9 +11,11 @@
 //! 按目标应用的 `package.requires.python` / `package.requires.vscode` 判定并给人话提示
 //! （不阻断：PATH 里没有 ≠ 用户没有）。
 
+use std::io::Read;
 use std::net::{TcpStream, ToSocketAddrs};
-use std::process::Command;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -551,7 +553,17 @@ fn python_probe(program: &str, args: &[&str]) -> ToolInfo {
 }
 
 /// 主机 Python 探测（不判 ok：满不满足取决于目标应用的 requires.python）。
+/// 先走「用户工具发现」（安装位候选 + 实跑验证 + 最高版本），一个都没有再回退到系统
+/// PATH 上的裸命令（unix `python3`→`python`；windows `python`→`py -3`）。
 fn python_info() -> ToolInfo {
+    if let Some(found) = discover_tool("python") {
+        return ToolInfo {
+            installed: true,
+            version: Some(found.version),
+            ok: None,
+            note: None,
+        };
+    }
     for (program, args) in python_candidates() {
         let info = python_probe(program, args);
         if info.installed {
@@ -564,6 +576,356 @@ fn python_info() -> ToolInfo {
         ok: None,
         note: None,
     }
+}
+
+// ── 用户工具发现（python / node）──────────────────────────────────────────────
+//
+// AiBOX GUI（launchd PATH = `/usr/bin:/bin:/usr/sbin:/sbin`）与 SSH 非交互 shell 都读不到
+// 用户级安装位：官方安装器的 python（`/Library/Frameworks/Python.framework/Versions/*`）、
+// 用户态 node（`~/.local/lib/node/bin` → `~/.local/bin/node`）都不在 PATH 里 → 体检报
+// 「没装 / 检测到 3.9.6」，装机子进程也找不到 → python 前提卡死循环（装完还是 3.9.6）。
+//
+// 这里枚举**用户级安装位**候选，逐个实跑 `--version` 验证（2s 超时）：不存在 / 坏软链 /
+// 非零退出 / 解析不出版本一律淘汰（mac `~/.local/bin/python3` 就是坏软链，rc=137），
+// 取**版本最高且能跑**的那个（并列取候选顺序靠前者），产出 {path, dir, version}。
+
+/// 一个可执行候选（完整路径 + `--version` 参数）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolCandidate {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+}
+
+/// 发现结果：能跑 + 版本最高的那个候选。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoveredTool {
+    pub path: PathBuf,
+    /// 所在目录（子进程 PATH 前置用）。
+    pub dir: PathBuf,
+    pub version: String,
+}
+
+/// 单个候选的 `--version` 实跑验证：(stdout, stderr)；启动失败 / 超时 2s → None。
+///
+/// 退出码非 0 一律淘汰（坏软链在 mac 上是 rc=137 SIGKILL；Store 占位 python 也是非 0）。
+/// `--version` 输出很小（≪64KB 管道缓冲），先等退出再读不会死锁。
+fn run_version(program: &Path, args: &[String]) -> Option<(String, String)> {
+    let mut cmd = Command::new(program);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // 0x08000000 = CREATE_NO_WINDOW（0 终端红线）
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd.spawn().ok()?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+            Err(_) => return None,
+        }
+    };
+    if !status.success() {
+        return None;
+    }
+    let mut out = String::new();
+    if let Some(mut pipe) = stdout {
+        let _ = pipe.read_to_string(&mut out);
+    }
+    let mut err = String::new();
+    if let Some(mut pipe) = stderr {
+        let _ = pipe.read_to_string(&mut err);
+    }
+    Some((out, err))
+}
+
+/// 版本号逐段数值比较（`v` 前缀忽略、缺段补 0）：a<b → Less / 相等 → Equal / a>b → Greater。
+fn version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    fn nums(v: &str) -> Vec<u64> {
+        v.trim()
+            .trim_start_matches(['v', 'V'])
+            .split('.')
+            .map(|p| p.parse::<u64>().unwrap_or(0))
+            .collect()
+    }
+    let (a, b) = (nums(a), nums(b));
+    let n = a.len().max(b.len());
+    for i in 0..n {
+        let x = a.get(i).copied().unwrap_or(0);
+        let y = b.get(i).copied().unwrap_or(0);
+        if x != y {
+            return x.cmp(&y);
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+/// 目录名里的版本段（`3.11` → [3,11]；`Python311` → [311]；`py311` → [311]；无数字 → 空）。
+fn name_sort_key(name: &str) -> Vec<u64> {
+    name.split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse::<u64>().ok())
+        .collect()
+}
+
+/// `<parent>/<名>/bin` 形式的安装位（`~/Library/Python/*`、`Python.framework/Versions/*`、
+/// `~/.nvm/versions/node/*`、conda `envs/*`）：按目录名里的版本号**降序**返回（最高版本优先）。
+fn versioned_bin_dirs(parent: &Path, bin: &str) -> Vec<PathBuf> {
+    let Ok(rd) = std::fs::read_dir(parent) else {
+        return Vec::new();
+    };
+    let mut dirs: Vec<PathBuf> = rd
+        .filter_map(Result::ok)
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.path())
+        .collect();
+    dirs.sort_by(|a, b| {
+        let (ka, kb) = (
+            name_sort_key(&a.file_name().unwrap_or_default().to_string_lossy()),
+            name_sort_key(&b.file_name().unwrap_or_default().to_string_lossy()),
+        );
+        kb.cmp(&ka).then_with(|| b.cmp(a))
+    });
+    dirs.into_iter()
+        .map(|d| if bin.is_empty() { d } else { d.join(bin) })
+        .filter(|d| d.is_dir())
+        .collect()
+}
+
+/// 当前进程 PATH 里的目录（存在的才收；保持顺序）。
+fn path_dirs() -> Vec<PathBuf> {
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    std::env::var("PATH")
+        .unwrap_or_default()
+        .split(sep)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .filter(|d| d.is_dir())
+        .collect()
+}
+
+/// 去重（保持首个出现的位置）。
+fn dedup_dirs(dirs: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    for d in dirs {
+        if !out.contains(&d) {
+            out.push(d);
+        }
+    }
+    out
+}
+
+/// 用户级安装位候选目录（按优先级；不存在的目录直接滤掉）。
+#[cfg(not(windows))]
+fn candidate_dirs(tool: &str, home: &Path) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = vec![home.join("bin"), home.join(".local/bin")];
+    if tool == "node" {
+        dirs.push(home.join(".local/lib/nodejs/bin"));
+    }
+    dirs.push(PathBuf::from("/opt/homebrew/bin"));
+    dirs.push(PathBuf::from("/usr/local/bin"));
+    if tool == "python" {
+        // 官方安装器（py.org pkg / python.org dmg）与用户级 pip --user 脚本位
+        dirs.extend(versioned_bin_dirs(&home.join("Library/Python"), "bin"));
+        dirs.extend(versioned_bin_dirs(
+            Path::new("/Library/Frameworks/Python.framework/Versions"),
+            "bin",
+        ));
+        // conda 系（base + 各 env）
+        for base in [".miniconda3", "miniconda3", "anaconda3"] {
+            let root = home.join(base);
+            dirs.push(root.join("bin"));
+            dirs.extend(versioned_bin_dirs(&root.join("envs"), "bin"));
+        }
+        dirs.push(home.join(".pyenv/shims"));
+    } else {
+        // nvm / 手动解压的 node tarball（mac 实测 `~/.local/lib/node/node-v22.19.0-*/bin`）
+        dirs.extend(versioned_bin_dirs(&home.join(".nvm/versions/node"), "bin"));
+        dirs.extend(versioned_bin_dirs(&home.join(".local/lib/node"), "bin"));
+    }
+    dirs.extend(path_dirs());
+    dedup_dirs(dirs.into_iter().filter(|d| d.is_dir()).collect())
+}
+
+/// 用户级安装位候选目录（Windows：注册表之外的常见安装位，能做多少做多少）。
+#[cfg(windows)]
+fn candidate_dirs(tool: &str, home: &Path) -> Vec<PathBuf> {
+    fn env_dir(name: &str) -> Option<PathBuf> {
+        std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_dir())
+    }
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(local) = env_dir("LOCALAPPDATA") {
+        // python.org / Store 版用户级安装：`%LOCALAPPDATA%\Programs\Python\Python311`
+        if tool == "python" {
+            dirs.extend(versioned_bin_dirs(&local.join("Programs/Python"), ""));
+        } else {
+            dirs.push(local.join("Programs/nodejs"));
+            dirs.push(local.join("nvm"));
+        }
+    }
+    if let Some(pf) = env_dir("ProgramFiles") {
+        if tool == "python" {
+            dirs.extend(versioned_bin_dirs(&pf, "").into_iter().filter(|d| {
+                d.file_name()
+                    .map(|n| n.to_string_lossy().starts_with("Python"))
+                    .unwrap_or(false)
+            }));
+        } else {
+            dirs.push(pf.join("nodejs"));
+        }
+    }
+    if let Some(appdata) = env_dir("APPDATA") {
+        if tool == "node" {
+            dirs.push(appdata.join("npm"));
+            dirs.push(appdata.join("nvm"));
+        }
+    }
+    dirs.push(home.join("scoop/shims"));
+    dirs.extend(path_dirs());
+    dedup_dirs(dirs.into_iter().filter(|d| d.is_dir()).collect())
+}
+
+/// 目录里的程序名（按平台；同目录里先试更通用的那个）。
+#[cfg(not(windows))]
+fn program_names(tool: &str) -> &'static [&'static str] {
+    if tool == "node" {
+        &["node"]
+    } else {
+        &["python3", "python"]
+    }
+}
+
+#[cfg(windows)]
+fn program_names(tool: &str) -> &'static [&'static str] {
+    if tool == "node" {
+        &["node.exe"]
+    } else {
+        &["python.exe"]
+    }
+}
+
+/// 候选清单：目录 × 程序名（存在的才入列）。
+pub fn tool_candidates(tool: &str) -> Vec<ToolCandidate> {
+    let home = paths::home_dir();
+    let mut out: Vec<ToolCandidate> = Vec::new();
+    for dir in candidate_dirs(tool, &home) {
+        for name in program_names(tool) {
+            let program = dir.join(name);
+            if program.is_file() {
+                out.push(ToolCandidate {
+                    program,
+                    args: vec!["--version".to_string()],
+                });
+            }
+        }
+    }
+    #[cfg(windows)]
+    if tool == "python" {
+        // py launcher：不在安装目录里，直接走 PATH（GUI 的 System32 在 PATH 上）
+        out.push(ToolCandidate {
+            program: PathBuf::from("py"),
+            args: vec!["-3".to_string(), "--version".to_string()],
+        });
+    }
+    out
+}
+
+/// 在给定候选里挑「能跑 + 版本最高」的（候选由调用方给 → 单测可注入临时目录）。
+/// 每个候选用 `--version` 实跑验证；总预算 3s（超了就用已找到的最好结果——体检/探测
+/// 都在这里拿 PATH，不能让一个挂死的候选把 15s probe 预算吃光）。
+pub fn discover_from(tool: &str, candidates: &[ToolCandidate]) -> Option<DiscoveredTool> {
+    let started = Instant::now();
+    let mut best: Option<DiscoveredTool> = None;
+    for (i, cand) in candidates.iter().enumerate() {
+        if i > 0 && started.elapsed() > Duration::from_secs(3) {
+            break;
+        }
+        let Some((out, err)) = run_version(&cand.program, &cand.args) else {
+            continue;
+        };
+        let version = if tool == "node" {
+            parse_node_version(&out).or_else(|| parse_node_version(&err))
+        } else {
+            parse_python_version(&out).or_else(|| parse_python_version(&err))
+        };
+        let Some(version) = version else {
+            continue;
+        };
+        let better = best
+            .as_ref()
+            .map(|b| version_cmp(&version, &b.version) == std::cmp::Ordering::Greater)
+            .unwrap_or(true);
+        if better {
+            let dir = cand
+                .program
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_default();
+            best = Some(DiscoveredTool {
+                path: cand.program.clone(),
+                dir,
+                version,
+            });
+        }
+    }
+    best
+}
+
+/// 用户工具发现（`tool` = `python` / `node`）：候选清单 + 实跑验证 + 最高版本。
+pub fn discover_tool(tool: &str) -> Option<DiscoveredTool> {
+    let candidates = tool_candidates(tool);
+    discover_from(tool, &candidates)
+}
+
+/// 子进程 PATH 前置用：最优 python + 最优 node 所在目录（去重；没发现就不加）。
+pub fn exec_tool_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for tool in ["python", "node"] {
+        if let Some(found) = discover_tool(tool) {
+            if !dirs.contains(&found.dir) {
+                dirs.push(found.dir);
+            }
+        }
+    }
+    dirs
+}
+
+/// 把工具目录**前置**进给定 base PATH（纯函数；只加这两个 dir，不重写全量 PATH）。
+pub fn tool_path_env_with(dirs: &[PathBuf], base: &str) -> Vec<(String, String)> {
+    if dirs.is_empty() {
+        return Vec::new();
+    }
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    let prefix = dirs
+        .iter()
+        .map(|d| d.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join(&sep.to_string());
+    let path = if base.is_empty() {
+        prefix
+    } else {
+        format!("{prefix}{sep}{base}")
+    };
+    vec![("PATH".to_string(), path)]
+}
+
+/// 子进程 env：最优 python/node 目录前置进 PATH（exec/probe 共用）。
+pub fn exec_path_env() -> Vec<(String, String)> {
+    let dirs = exec_tool_dirs();
+    let base = std::env::var("PATH").unwrap_or_default();
+    tool_path_env_with(&dirs, &base)
 }
 
 /// 单个 `code` CLI 命令探测：**只看 stdout** —— 命令不存在时错误在 stderr
@@ -589,6 +951,28 @@ fn vscode_probe(program: &str, args: &[&str]) -> ToolInfo {
         ok: None,
         note: None,
     }
+}
+
+/// 主机 Node 探测（先用户工具发现，回退系统 PATH 裸 `node --version`）。
+/// `ok`/`note` 语义不变：满足 OpenClaw runtime 才 ok，否则带 `scan.node.unsupported`。
+fn node_info() -> ToolInfo {
+    let mut node = match discover_tool("node") {
+        Some(found) => ToolInfo {
+            installed: true,
+            version: Some(found.version),
+            ok: None,
+            note: None,
+        },
+        None => tool_info("node", &["--version"]),
+    };
+    if node.installed {
+        let raw = node.version.clone().unwrap_or_default();
+        node.ok = Some(node_ok(&raw));
+        if !node.ok.unwrap_or(false) {
+            node.note = Some("scan.node.unsupported".into());
+        }
+    }
+    node
 }
 
 /// 主机 VS Code CLI 探测（不判 ok：满不满足取决于目标应用的 requires.vscode）。
@@ -930,14 +1314,7 @@ pub fn scan_system() -> ScanReport {
     let disk_free_gb = to_gb(disk_free_bytes());
     let mem_total_gb = to_gb(mem_total_bytes());
 
-    let mut node = tool_info("node", &["--version"]);
-    if node.installed {
-        let raw = node.version.clone().unwrap_or_default();
-        node.ok = Some(node_ok(&raw));
-        if !node.ok.unwrap_or(false) {
-            node.note = Some("scan.node.unsupported".into());
-        }
-    }
+    let node = node_info();
 
     let git = tool_info("git", &["--version"]);
     let python = python_info();
@@ -1341,5 +1718,147 @@ mod tests {
         assert!(v.get("port18789").is_some());
         assert!(v.get("installedApps").is_some());
         assert!(v["checks"][0].get("human").is_some());
+    }
+
+    // ── 用户工具发现（python / node）──
+
+    fn tmp_tool_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("aibox-discover-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[cfg(unix)]
+    fn write_script(dir: &Path, name: &str, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let p = dir.join(name);
+        std::fs::write(&p, body).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[cfg(unix)]
+    fn cand(dir: &Path, name: &str) -> ToolCandidate {
+        ToolCandidate {
+            program: dir.join(name),
+            args: vec!["--version".to_string()],
+        }
+    }
+
+    /// 坏软链 / 非零退出必须淘汰（mac `~/.local/bin/python3` 就是 rc=137 的坏链）。
+    #[cfg(unix)]
+    #[test]
+    fn discovery_rejects_broken_symlink_and_nonzero_exit() {
+        let dir = tmp_tool_dir("broken");
+        std::os::unix::fs::symlink(dir.join("no-such-target"), dir.join("python3")).unwrap();
+        write_script(&dir, "python", "#!/bin/sh\nexit 127\n");
+        let found = discover_from("python", &[cand(&dir, "python3"), cand(&dir, "python")]);
+        assert!(found.is_none(), "坏软链/非零退出一律淘汰: {found:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 版本最高者胜（候选顺序只用于并列）；stdout / stderr 两种 `--version` 形态都认。
+    #[cfg(unix)]
+    #[test]
+    fn discovery_picks_highest_version_and_tie_prefers_first() {
+        let old = tmp_tool_dir("old");
+        let new = tmp_tool_dir("new");
+        let tie = tmp_tool_dir("tie");
+        let errout = tmp_tool_dir("errout");
+        write_script(&old, "python3", "#!/bin/sh\necho 'Python 3.9.6'\n");
+        write_script(&new, "python3", "#!/bin/sh\necho 'Python 3.11.18'\n");
+        write_script(&tie, "python3", "#!/bin/sh\necho 'Python 3.11.18'\n");
+        write_script(&errout, "python3", "#!/bin/sh\necho 'Python 3.13.2' 1>&2\n");
+
+        let found = discover_from("python", &[cand(&old, "python3"), cand(&new, "python3")]).unwrap();
+        assert_eq!(found.version, "3.11.18", "高版本胜出");
+        assert_eq!(found.dir, new);
+
+        let found = discover_from("python", &[cand(&tie, "python3"), cand(&new, "python3")]).unwrap();
+        assert_eq!(found.dir, tie, "并列取候选顺序靠前者");
+
+        let found = discover_from("python", &[cand(&errout, "python3")]).unwrap();
+        assert_eq!(found.version, "3.13.2", "stderr 版本（老 python 形态）也要认");
+        assert_eq!(found.path, errout.join("python3"));
+
+        for d in [old, new, tie, errout] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn discovery_reads_node_version_with_v_prefix() {
+        let dir = tmp_tool_dir("node");
+        write_script(&dir, "node", "#!/bin/sh\necho 'v22.19.0'\n");
+        let found = discover_from("node", &[cand(&dir, "node")]).unwrap();
+        assert_eq!(found.version, "v22.19.0");
+        assert_eq!(found.dir, dir);
+        assert_eq!(version_cmp("v22.19.0", "v20.15.0"), std::cmp::Ordering::Greater);
+        assert_eq!(version_cmp("3.9", "3.11.0"), std::cmp::Ordering::Less);
+        assert_eq!(version_cmp("3.11", "3.11.0"), std::cmp::Ordering::Equal);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// 无候选 → None（调用方回退系统 PATH 裸命令）。
+    #[test]
+    fn discovery_without_candidates_is_none() {
+        assert!(discover_from("python", &[]).is_none());
+        assert!(discover_from("node", &[]).is_none());
+        // 候选清单里的程序必须真实存在（PATH 里有就收）
+        for tool in ["python", "node"] {
+            for c in tool_candidates(tool).iter().take(3) {
+                assert!(c.program.exists(), "候选必须存在: {:?}", c.program);
+            }
+        }
+    }
+
+    /// PATH 前置是纯函数：只加给定目录，不重写全量 PATH。
+    #[test]
+    fn tool_path_env_prepends_only_the_given_dirs() {
+        let dirs = vec![PathBuf::from("/a/bin"), PathBuf::from("/b/bin")];
+        let env = tool_path_env_with(&dirs, "/usr/bin:/bin");
+        assert_eq!(env.len(), 1);
+        assert_eq!(env[0].0, "PATH");
+        let sep = if cfg!(windows) { ';' } else { ':' };
+        assert_eq!(env[0].1, format!("/a/bin{sep}/b/bin{sep}/usr/bin:/bin"));
+        assert!(tool_path_env_with(&[], "/usr/bin").is_empty(), "没发现就不动 PATH");
+    }
+
+    /// exec/probe 拿到的 env：发现的目录确实排在原 PATH 之前。
+    #[test]
+    fn exec_path_env_puts_discovered_dirs_first() {
+        let env = exec_path_env();
+        let dirs = exec_tool_dirs();
+        assert_eq!(env.is_empty(), dirs.is_empty());
+        if let Some((key, path)) = env.first() {
+            assert_eq!(key, "PATH");
+            for d in &dirs {
+                let head = path.strip_prefix(&d.to_string_lossy().to_string());
+                assert!(head.is_some(), "注入目录必须在 PATH 最前: {path} (缺少 {d:?})");
+            }
+        }
+    }
+
+    /// 真机发现冒烟：能跑就必有版本；整轮不能拖体检（预算护栏）。
+    #[test]
+    fn discovery_on_this_machine_is_bounded() {
+        let started = Instant::now();
+        let python = discover_tool("python");
+        let node = discover_tool("node");
+        let elapsed = started.elapsed();
+        assert!(elapsed < Duration::from_secs(6), "发现不能拖体检: {elapsed:?}");
+        for found in [python, node].into_iter().flatten() {
+            assert!(!found.dir.as_os_str().is_empty());
+            assert!(!found.version.is_empty());
+            assert!(found.path.is_file());
+        }
+        // scan 字段与发现结果一致（python_info/node_info 同源）
+        if let Some(found) = discover_tool("python") {
+            assert_eq!(python_info().version.as_deref(), Some(found.version.as_str()));
+        }
+        if let Some(found) = discover_tool("node") {
+            assert_eq!(node_info().version.as_deref(), Some(found.version.as_str()));
+        }
     }
 }

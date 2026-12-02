@@ -9,6 +9,7 @@ import {
   destNameOf,
   KIND_MAP,
   matchesMachine,
+  nodePrereqWarning,
   pythonPrereqWarning,
   versionSatisfies,
   specOf,
@@ -356,6 +357,10 @@ describe("python 前提（registry requires.python）", () => {
     expect(versionSatisfies(undefined, ">=3.10"), "读不出版本 → 不算满足").toBe(false);
     expect(versionSatisfies("3.11", ">=3.11"), "缺段补 0").toBe(true);
     expect(versionSatisfies("3.11.9", "not-a-requirement"), "脏要求不拦用户").toBe(true);
+    // 单段要求（node 的 `>=18` 形态）：以前被 versionTuple 的「至少两段」拦掉 → 恒 true（不告警）
+    expect(versionSatisfies("16.20.2", ">=18"), "单段要求必须能判").toBe(false);
+    expect(versionSatisfies("20.1.0", ">=18")).toBe(true);
+    expect(versionSatisfies("v26.1.0", ">=18,<25"), "v 前缀 + 单段上下界").toBe(false);
   });
 
   it("pythonPrereqWarning：无要求 / 没扫描 / 已满足 → null", () => {
@@ -507,5 +512,95 @@ describe("vscode 前提（registry requires.vscode）", () => {
     expect(p.vscodePrereq).toBeUndefined();
     const p2 = buildPlan(vsManifest(">=1.70.0"), { platform: "macos", arch: "arm64", home: "/h" });
     expect(p2.vscodePrereq).toBeUndefined();
+  });
+});
+
+describe("node 前提（registry requires.node）", () => {
+  const scanWith = (over: Partial<ScanReport["node"]> = {}): ScanReport => ({
+    os: { platform: "macos", version: "26", arch: "arm64" },
+    diskFreeGb: 100,
+    memTotalGb: 16,
+    node: { installed: true, version: "v22.19.0", ok: true, ...over },
+    git: { installed: false },
+    python: { installed: false },
+    vscode: { installed: false },
+    wsl: { installed: false },
+    installedApps: [],
+    port18789: { occupied: false },
+    checks: [],
+  });
+
+  it("versionSatisfies 认 node 的 v 前缀（scan.node.version 形如 v22.19.0）", () => {
+    expect(versionSatisfies("v22.19.0", ">=18,<25")).toBe(true);
+    expect(versionSatisfies("v16.20.2", ">=18,<25"), "低于下界").toBe(false);
+    expect(versionSatisfies("v26.1.0", ">=18,<25"), "高于上界").toBe(false);
+    expect(versionSatisfies("v18.0.0", ">=18")).toBe(true);
+  });
+
+  it("nodePrereqWarning：无要求 / 没扫描 / 已满足 → null", () => {
+    expect(nodePrereqWarning(undefined, scanWith())).toBeNull();
+    expect(nodePrereqWarning(">=18", null)).toBeNull();
+    expect(nodePrereqWarning(">=18,<25", scanWith({ version: "v22.19.0" }))).toBeNull();
+  });
+
+  it("nodePrereqWarning：不满足 → 带 detected；未装 → 不带 detected", () => {
+    expect(nodePrereqWarning(">=18,<25", scanWith({ version: "v16.20.2" }))).toEqual({
+      required: ">=18,<25",
+      detected: "v16.20.2",
+    });
+    expect(
+      nodePrereqWarning(">=18,<25", scanWith({ installed: false, version: undefined, ok: false })),
+    ).toEqual({ required: ">=18,<25" });
+  });
+
+  /** 单包 manifest（声明 requires.node；路线单步 → target） */
+  const nodeManifest = (requires?: string) =>
+    manifest(
+      [
+        pkg({
+          id: "st-app",
+          name: "StApp",
+          platforms: ["macos"],
+          arch: "any",
+          install: { type: "script", args: ["sh", "-c", "echo hi"], probe: { cmd: "x --version", expect: "1" } },
+          ...(requires ? { requires: { node: requires } } : {}),
+        }),
+      ],
+      { routes: { global: ["one"], cn: ["one"] }, routePlans: { one: { steps: ["st-app"] } } },
+    );
+
+  it("buildPlan：声明且本机不满足 → plan.nodePrereq（计划页出一次）", () => {
+    const p = buildPlan(nodeManifest(">=18,<25"), {
+      platform: "macos",
+      arch: "arm64",
+      home: "/h",
+      scan: scanWith({ version: "v16.20.2" }),
+    });
+    expect(p.nodePrereq).toEqual({ required: ">=18,<25", detected: "v16.20.2" });
+    // 失败兜底上下文注入 target 任务（提示本身只在计划页，不逐 task 重复展示）
+    expect(p.tasks[0].nodePrereq).toEqual({ required: ">=18,<25", detected: "v16.20.2" });
+  });
+
+  it("buildPlan：已满足 → 不出提示（task 仍带前提供失败兜底）", () => {
+    const p = buildPlan(nodeManifest(">=18,<25"), {
+      platform: "macos",
+      arch: "arm64",
+      home: "/h",
+      scan: scanWith({ version: "v22.19.0" }),
+    });
+    expect(p.nodePrereq).toBeUndefined();
+    expect(p.tasks[0].nodePrereq).toEqual({ required: ">=18,<25", detected: "v22.19.0" });
+  });
+
+  it("buildPlan：无 requires → 不提示；没 scan → 不提示（不臆造）", () => {
+    const p = buildPlan(nodeManifest(undefined), {
+      platform: "macos",
+      arch: "arm64",
+      home: "/h",
+      scan: scanWith(),
+    });
+    expect(p.nodePrereq).toBeUndefined();
+    const p2 = buildPlan(nodeManifest(">=18"), { platform: "macos", arch: "arm64", home: "/h" });
+    expect(p2.nodePrereq).toBeUndefined();
   });
 });

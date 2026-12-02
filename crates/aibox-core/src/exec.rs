@@ -62,6 +62,45 @@ pub struct ExecOutcome {
     pub cancelled: bool,
 }
 
+/// login shell 判定（`bash -lc` / `zsh -l -c` / `--login`）：脚本文本是最后一个参数，
+/// shell 开关在它之前。
+fn is_login_shell(program: &str, args: &[String]) -> bool {
+    if args.len() < 2 {
+        return false;
+    }
+    let shell = std::path::Path::new(program)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("");
+    if !matches!(shell, "bash" | "sh" | "zsh" | "dash" | "ksh") {
+        return false;
+    }
+    args[..args.len() - 1].iter().any(|a| {
+        (a.starts_with('-') && !a.starts_with("--") && a.contains('l')) || a == "--login"
+    })
+}
+
+/// 把最优 python/node 目录写进 login shell 脚本的**首行**（纯参数变换，单测锁语义）。
+///
+/// 为什么不能只靠 env PATH：macOS `/etc/profile` 的 path_helper 与用户 profile（uv 的
+/// `~/.local/bin/env`）会**重排** PATH —— 实测注入目录被挤到末尾，`python3` 仍解析到
+/// `~/.local/bin` 的坏软链（rc=137）。首行 export 在 profile 之后执行 → 仍然最前；
+/// 非 login shell 不需要（env PATH 原样生效，见 `scan::tool_path_env_with`）。
+pub fn inject_login_shell_prefix(args: &mut [String], program: &str, dirs: &[std::path::PathBuf]) {
+    if dirs.is_empty() || !is_login_shell(program, args) {
+        return;
+    }
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    let prefix = dirs
+        .iter()
+        .map(|d| d.to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join(&sep.to_string());
+    if let Some(script) = args.last_mut() {
+        *script = format!("export PATH=\"{prefix}:$PATH\"\n{script}");
+    }
+}
+
 /// 按 kind 计算最终参数（纯函数，单测锁语义）。
 /// - nsis-silent：确保含 `/S`（NSIS 静默安装，不弹 UI）
 /// - npm-prefix：保留原参数（`--prefix` 注入在 env 层，避免与显式参数冲突）
@@ -133,7 +172,7 @@ pub fn run_cancellable(
     timeout: Duration,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> CoreResult<ExecOutcome> {
-    let args = build_args(spec.kind, &spec.args);
+    let mut args = build_args(spec.kind, &spec.args);
     let cwd = match &spec.cwd {
         Some(c) => Some(paths::expand(c)),
         None if spec.kind == ExecKind::NpmPrefix => {
@@ -143,13 +182,16 @@ pub fn run_cancellable(
         }
         None => std::env::current_dir().ok(),
     };
-    let mut env: Vec<(String, String)> = Vec::new();
+    // 最优 python/node 目录：前置进子进程 PATH；login shell 另需写进脚本首行（见 prefix 注入）
+    let tool_dirs = crate::scan::exec_tool_dirs();
+    let mut env = crate::scan::tool_path_env_with(&tool_dirs, &std::env::var("PATH").unwrap_or_default());
     if spec.kind == ExecKind::NpmPrefix && !args.iter().any(|a| a.starts_with("--prefix")) {
         env.push((
             "npm_config_prefix".into(),
             npm_prefix_dir().to_string_lossy().into_owned(),
         ));
     }
+    inject_login_shell_prefix(&mut args, &spec.exe, &tool_dirs);
     run_command_cancellable(
         &CommandSpec {
             program: &spec.exe,
@@ -178,14 +220,17 @@ pub fn run_with_timeout(spec: &ExecSpec, timeout: Duration) -> CoreResult<ExecOu
         None => std::env::current_dir().ok(),
     };
 
-    // npm 前缀注入（仅当调用方没显式给 --prefix）
-    let mut env: Vec<(String, String)> = Vec::new();
+    // npm 前缀注入（仅当调用方没显式给 --prefix）+ 工具目录 PATH 前置
+    let tool_dirs = crate::scan::exec_tool_dirs();
+    let mut env = crate::scan::tool_path_env_with(&tool_dirs, &std::env::var("PATH").unwrap_or_default());
     if spec.kind == ExecKind::NpmPrefix && !args.iter().any(|a| a.starts_with("--prefix")) {
         env.push((
             "npm_config_prefix".into(),
             npm_prefix_dir().to_string_lossy().into_owned(),
         ));
     }
+    let mut args = args;
+    inject_login_shell_prefix(&mut args, &spec.exe, &tool_dirs);
 
     let outcome = run_command(&CommandSpec {
         program: &spec.exe,
@@ -522,5 +567,144 @@ mod cancel_tests {
         .unwrap();
         assert!(!out.cancelled);
         assert_eq!(out.code, 0);
+    }
+}
+
+/// 用户工具发现 → 子进程 PATH 注入（exec 侧）。
+#[cfg(test)]
+mod tool_path_tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn tmp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("aibox-exectool-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[cfg(unix)]
+    fn write_exe(dir: &PathBuf, name: &str, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let p = dir.join(name);
+        std::fs::write(&p, body).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// login shell 判定：`bash -lc` 认，`sh -c` 不认，非 shell 不认，没目录不注入。
+    #[test]
+    fn login_shell_prefix_only_for_login_shells() {
+        let dirs = vec![PathBuf::from("/opt/tools/bin")];
+
+        let mut a = vec!["-lc".to_string(), "echo hi".to_string()];
+        inject_login_shell_prefix(&mut a, "bash", &dirs);
+        assert_eq!(
+            a[1],
+            "export PATH=\"/opt/tools/bin:$PATH\"\necho hi",
+            "login shell 脚本首行注入"
+        );
+
+        let mut b = vec!["-c".to_string(), "echo hi".to_string()];
+        inject_login_shell_prefix(&mut b, "sh", &dirs);
+        assert_eq!(b[1], "echo hi", "非 login shell 走 env PATH，不动脚本");
+
+        let mut c = vec!["-l".to_string(), "-c".to_string(), "echo hi".to_string()];
+        inject_login_shell_prefix(&mut c, "/bin/zsh", &dirs);
+        assert!(c[2].starts_with("export PATH="), "`zsh -l -c` 也算 login shell");
+
+        let mut d = vec!["/S".to_string()];
+        inject_login_shell_prefix(&mut d, "setup.exe", &dirs);
+        assert_eq!(d[0], "/S", "非 shell 不动");
+
+        let mut e = vec!["-lc".to_string(), "echo hi".to_string()];
+        inject_login_shell_prefix(&mut e, "bash", &[]);
+        assert_eq!(e[1], "echo hi", "没发现工具目录就不注入");
+    }
+
+    /// 注入的目录必须**在 profile 之后仍然最前**：mac `bash -lc` 会经 path_helper 重排 PATH，
+    /// 只靠 env 会被挤到末尾（实测 `python3` 仍解析到 `~/.local/bin` 的坏软链）。
+    #[cfg(unix)]
+    #[test]
+    fn login_shell_prefix_survives_profile_reorder() {
+        let dir = tmp_dir("loginsh");
+        write_exe(&dir, "aibox-fake-tool", "#!/bin/sh\necho injected\n");
+        let mut args = vec![
+            "-lc".to_string(),
+            "command -v aibox-fake-tool || echo missing".to_string(),
+        ];
+        inject_login_shell_prefix(&mut args, "bash", &[dir.clone()]);
+        let out = run_command(&CommandSpec {
+            program: "bash",
+            args: &args,
+            cwd: None,
+            env: &crate::scan::tool_path_env_with(
+                &[dir.clone()],
+                &std::env::var("PATH").unwrap_or_default(),
+            ),
+            timeout: Duration::from_secs(10),
+            elevation_guard: false,
+        })
+        .unwrap();
+        assert_eq!(out.code, 0, "{}", out.out);
+        assert!(out.out.contains("aibox-fake-tool"), "login shell 要用上注入目录: {}", out.out);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// 非 login shell：env PATH 前置直接生效（子进程能解析到注入目录里的程序）。
+    #[cfg(unix)]
+    #[test]
+    fn env_injection_reaches_subprocess() {
+        let dir = tmp_dir("envinj");
+        write_exe(&dir, "aibox-fake-py", "#!/bin/sh\necho ok\n");
+        let env = crate::scan::tool_path_env_with(
+            &[dir.clone()],
+            &std::env::var("PATH").unwrap_or_default(),
+        );
+        let out = run_command(&CommandSpec {
+            program: "sh",
+            args: &["-c".to_string(), "command -v aibox-fake-py".to_string()],
+            cwd: None,
+            env: &env,
+            timeout: Duration::from_secs(10),
+            elevation_guard: false,
+        })
+        .unwrap();
+        assert_eq!(out.code, 0, "{}", out.out);
+        assert!(out.out.contains("aibox-fake-py"), "{}", out.out);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// 真实安装路径端到端：`python3 -c ...` 在注入后的子进程里能跑（本机有 python 才断言）。
+    #[cfg(unix)]
+    #[test]
+    fn injected_python_is_usable_by_subprocess() {
+        let dirs = crate::scan::exec_tool_dirs();
+        if dirs.is_empty() {
+            return; // 本机一个 python 都没发现（不臆造）
+        }
+        let out = run_command(&CommandSpec {
+            program: "sh",
+            args: &[
+                "-c".to_string(),
+                "python3 -c 'import sys; print(sys.executable)'".to_string(),
+            ],
+            cwd: None,
+            env: &crate::scan::tool_path_env_with(
+                &dirs,
+                &std::env::var("PATH").unwrap_or_default(),
+            ),
+            timeout: Duration::from_secs(10),
+            elevation_guard: false,
+        })
+        .unwrap();
+        assert_eq!(out.code, 0, "注入后 python3 必须能跑: {}", out.out);
+        let exe = out.out.trim();
+        assert!(exe.starts_with('/'), "sys.executable: {exe}");
+        // 跑起来的那个必须住在我们注入的目录里
+        let parent = std::path::Path::new(exe)
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_default();
+        assert!(dirs.contains(&parent), "python3 来自注入目录 {parent:?}（候选 {dirs:?}）");
     }
 }

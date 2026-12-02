@@ -378,6 +378,11 @@
     "need": "This app needs Python {{req}}, but this computer has Python {{det}}. Installation may fail — install the required Python version first, then try again.",
     "missing": "This app needs Python {{req}}, but no Python was detected on this computer. Installation may fail — install Python {{req}} first, then try again."
   },
+  "node": {
+    "title": "Before installing",
+    "need": "This app needs Node.js {{req}}, but this computer has Node.js {{det}}. Installation may fail — install the required Node.js version first, then try again.",
+    "missing": "This app needs Node.js {{req}}, but no Node.js was detected on this computer. Installation may fail — install Node.js {{req}} first, then try again."
+  },
   "vscode": {
     "title": "Before installing",
     "need": "This app needs VS Code {{req}} and its command-line tool (the `code` command), but this computer reports VS Code {{det}}. Installation may fail — upgrade VS Code to {{req}}, then try again.",

@@ -196,11 +196,14 @@ pub fn run_probe(spec: &ProbeSpec) -> CoreResult<ProbeResult> {
         args = vec!["-c".to_string(), spec.cmd.clone()];
     }
 
+    // 最优 python/node 目录前置进 PATH（probe 走 `sh -c`，非 login shell → env 原样生效）
+    let env = crate::scan::exec_path_env();
+
     let outcome = run_command(&CommandSpec {
         program: &program,
         args: &args,
         cwd: None,
-        env: &[],
+        env: &env,
         timeout: probe_timeout(),
         elevation_guard: false,
     })?;

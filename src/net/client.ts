@@ -159,7 +159,7 @@ export interface RegistryPackage {
   channels: RegistryChannel[];
   install?: RegistryInstall;
   /** 机器前置要求（registry `package.requires`；PLAN 据此在下载前给人话提示，**不阻断**） */
-  requires?: { python?: string; vscode?: string };
+  requires?: { python?: string; vscode?: string; node?: string };
 }
 export interface RoutePlan {
   label?: string;

@@ -153,10 +153,11 @@ function resolveStepId(id: string, arch: string, byId: Map<string, RegistryPacka
   return id;
 }
 
-/** 版本号 → 数字组（至少两段、每段纯数字；否则 null） */
+/** 版本号 → 数字组（每段纯数字；单段如 `>=18` 也要能比，缺段补 0 交给 cmpVersion；否则 null）。
+ * node 的 `v22.19.0` 先去 v 前缀。 */
 function versionTuple(v: string): number[] | null {
-  const parts = v.trim().split(".");
-  if (parts.length < 2) return null;
+  const parts = v.trim().replace(/^v/i, "").split(".");
+  if (parts.length < 1) return null;
   const nums: number[] = [];
   for (const p of parts) {
     if (!/^\d+$/.test(p)) return null;
@@ -177,9 +178,10 @@ function cmpVersion(a: number[], b: number[]): number {
 }
 
 /**
- * registry `requires.python` / `requires.vscode` 是否被本机版本满足
- * （两者同为「比较符+版本号」形态，共用这一套比较）。
- * 要求格式 `>=3.10` / `>=3.10,<3.13`（逗号分隔多条件，**全部**满足才算满足）；
+ * registry `requires.python` / `requires.vscode` / `requires.node` 是否被本机版本满足
+ * （三者同为「比较符+版本号」形态，共用这一套比较；node 的 `v22.19.0` 自动去 v 前缀）。
+ * 要求格式 `>=3.10` / `>=3.10,<3.13` / `>=18,<25`（逗号分隔多条件，**全部**满足才算满足；
+ * 单段如 `18` 同样可比）；
  * 版本未知（未装/读不出）→ false —— 调用方据此出「未检测到」提示，而不是静默放行。
  * 无法识别的子句跳过（脏数据不该反过来拦住用户）。
  */
@@ -227,6 +229,15 @@ export function vscodePrereqWarning(
   return prereqWarning(requirement, scan.vscode?.version);
 }
 
+/** 装前提示结论（无要求 / 没扫描 / 已满足 → null）——node 与 python/vscode 同一套比较 */
+export function nodePrereqWarning(
+  requirement: string | null | undefined,
+  scan?: ScanReport | null,
+): { required: string; detected?: string } | null {
+  if (!scan) return null;
+  return prereqWarning(requirement, scan.node?.version);
+}
+
 /** 单包的 Python 前提（只 target/required 计；**已满足也带上**，失败时要用） */
 function taskPythonPrereq(
   pkg: RegistryPackage,
@@ -248,6 +259,18 @@ function taskVscodePrereq(
   const required = pkg.requires?.vscode;
   if (!required || (role !== "target" && role !== "required")) return undefined;
   const detected = scan?.vscode?.version;
+  return { required, ...(detected ? { detected } : {}) };
+}
+
+/** 单包的 Node 前提（只 target/required 计；**已满足也带上**，失败时要用） */
+function taskNodePrereq(
+  pkg: RegistryPackage,
+  role: "target" | "required" | "optional",
+  scan?: ScanReport | null,
+): { required: string; detected?: string } | undefined {
+  const required = pkg.requires?.node;
+  if (!required || (role !== "target" && role !== "required")) return undefined;
+  const detected = scan?.node?.version;
   return { required, ...(detected ? { detected } : {}) };
 }
 
@@ -288,9 +311,10 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
   }
 
   const tasks: Task[] = [];
-  /** 应用级装前提示：target/required 包里第一个声明的 requires.python / requires.vscode */
+  /** 应用级装前提示：target/required 包里第一个声明的 requires.python / requires.vscode / requires.node */
   let declaredPython: string | undefined;
   let declaredVscode: string | undefined;
+  let declaredNode: string | undefined;
   const routePlan = routeName ? manifest.routePlans?.[routeName] : undefined;
   // Both legacy OpenClaw routes deliver the CLI. The Hub/Node steps are prerequisites.
   const declared = routePlan?.target ?? (manifest.id === "openclaw" ? "openclaw-cli" : undefined);
@@ -307,8 +331,10 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
     const role = pkg.id === targetId ? "target" : optionalIds.has(pkg.id) ? "optional" : "required";
     const prereq = taskPythonPrereq(pkg, role, scan);
     const vscodePrereq = taskVscodePrereq(pkg, role, scan);
+    const nodePrereq = taskNodePrereq(pkg, role, scan);
     if (prereq && !declaredPython) declaredPython = prereq.required;
     if (vscodePrereq && !declaredVscode) declaredVscode = vscodePrereq.required;
+    if (nodePrereq && !declaredNode) declaredNode = nodePrereq.required;
     const kind = role === "target" ? "install" : reuseKind(pkg, scan);
     nodes.push({
       id: pkg.id,
@@ -343,6 +369,7 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
       spec,
       ...(prereq ? { pythonPrereq: prereq } : {}),
       ...(vscodePrereq ? { vscodePrereq } : {}),
+      ...(nodePrereq ? { nodePrereq } : {}),
     });
     sizeSum += pkg.sizeBytes ?? 0;
   }
@@ -361,6 +388,7 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
   // 装前前提提示（已满足/没扫描 → null → 不带字段；只在计划页出一次，不逐 task 重复）
   const pythonPrereq = pythonPrereqWarning(declaredPython, scan);
   const vscodeWarning = vscodePrereqWarning(declaredVscode, scan);
+  const nodeWarning = nodePrereqWarning(declaredNode, scan);
   return {
     appId: manifest.id,
     nodes,
@@ -372,5 +400,6 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
     ...(netRegion ? { netRegion } : {}),
     ...(pythonPrereq ? { pythonPrereq } : {}),
     ...(vscodeWarning ? { vscodePrereq: vscodeWarning } : {}),
+    ...(nodeWarning ? { nodePrereq: nodeWarning } : {}),
   };
 }

@@ -58,7 +58,7 @@ function PrereqCard({
   ns,
   prereq,
 }: {
-  ns: "python" | "vscode";
+  ns: "python" | "vscode" | "node";
   prereq: { required: string; detected?: string };
 }) {
   const { t } = useTranslation();
@@ -130,6 +130,7 @@ export default function S3Plan({
           {/* 装前前提提示（不阻断：PATH 里没有 ≠ 用户没有 —— conda/shims、mac 未跑 shell command 的用户可继续） */}
           {plan.pythonPrereq && <PrereqCard ns="python" prereq={plan.pythonPrereq} />}
           {plan.vscodePrereq && <PrereqCard ns="vscode" prereq={plan.vscodePrereq} />}
+          {plan.nodePrereq && <PrereqCard ns="node" prereq={plan.nodePrereq} />}
           <h2 className="mb-2 font-display text-sm font-semibold text-aibox-cream">
             {t("s3.confirmTitle")}
           </h2>
