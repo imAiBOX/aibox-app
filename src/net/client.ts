@@ -78,6 +78,7 @@ export const isMock = (): boolean => {
 export interface ScanCheck {
   id: string;
   level: "ok" | "warn" | "fail";
+  /** i18n key（`scan.<id>`，渲染前必须过 t()；不是已翻译文案） */
   human: string;
 }
 /** `scan_system` 返回（Rust aibox_core::scan::ScanReport，camelCase） */

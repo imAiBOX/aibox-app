@@ -161,7 +161,8 @@ export default function S3Plan({
               <ul className="flex flex-col gap-1">
                 {badChecks.map((c) => (
                   <li key={c.id} className="text-[11px] leading-relaxed text-aibox-text2">
-                    {c.human}
+                    {/* Rust 侧 human 是 i18n key（scan.<id>）；缺失时 i18next 回落原样 key */}
+                    {t(c.human)}
                     {c.id === "disk" && plan.diskMb > 0 && (
                       <span className="text-aibox-text1">
                         {t("s3.diskNeed", { mb: plan.diskMb })}

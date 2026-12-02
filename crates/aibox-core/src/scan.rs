@@ -2,7 +2,9 @@
 //! 已装应用/端口 18789 占用。**cfg(windows) 与 cfg(unix) 双实现**；解析器为纯函数可单测。
 //!
 //! `checks[].human` = i18n key（`scan.<id>`，TS 侧翻译；id 清单：
-//! os/arch/disk/mem/node/git/wsl/port/installed —— 与 src/locales 既有 key 对齐）。
+//! os/arch/disk/mem/node/git/port/installed —— 与 src/locales 既有 key 对齐；
+//! `wsl` 仅 Windows 产出：WSL 是 Windows-only 概念，非 Windows 平台不产出该项，
+//! 否则每个 mac 用户的体检表/确认页都会多一条恒 Warn 的「WSL」）。
 //!
 //! Python 与 VS Code 只进顶层 `python` / `vscode` 字段（**不进 checks[]**）：它们不是
 //! 机器体检项，而是「装 Python 类 / VS Code 扩展类应用前」的前置提示数据源 —— 由 PLAN 页
@@ -904,17 +906,22 @@ fn build_checks(
         Level::Ok
     };
 
-    vec![
+    let mut checks = vec![
         check("os", os_level),
         check("arch", if arch_ok { Level::Ok } else { Level::Warn }),
         check("disk", disk_level),
         check("mem", mem_level),
         check("node", node_level),
         check("git", git_level),
-        check("wsl", wsl_level),
-        check("port", port_level),
-        check("installed", Level::Ok),
-    ]
+    ];
+    // WSL 是 Windows-only 概念：非 Windows 平台不产出 wsl 检查项（mac 真机实见
+    // 每个用户都多一条恒 Warn 的「WSL」）。Windows 侧行为不变：缺 WSL 仍是 Warn。
+    if os.platform == "windows" {
+        checks.push(check("wsl", wsl_level));
+    }
+    checks.push(check("port", port_level));
+    checks.push(check("installed", Level::Ok));
+    checks
 }
 
 /// 执行系统体检（同步；调用方放入 spawn_blocking）。
@@ -1232,19 +1239,14 @@ mod tests {
             process: None,
         };
         let checks = build_checks(&os, 100.0, 16.0, &node, &git, &wsl, &port, &[]);
-        assert_eq!(checks.len(), 9);
+        // 非 Windows（linux/macos）：不产出 wsl 检查项 → 8 项
+        assert_eq!(checks.len(), 8);
+        assert!(!checks.iter().any(|c| c.id == "wsl"), "非 Windows 不产出 wsl");
         for c in &checks {
             assert_eq!(c.human, format!("scan.{}", c.id));
         }
         assert!(checks.iter().all(|c| c.level == Level::Ok));
-        // WSL 缺失 → warn（安抚文案，非阻断）
-        let no_wsl = WslInfo {
-            installed: false,
-            distros: None,
-        };
-        let checks_w = build_checks(&os, 100.0, 16.0, &node, &git, &no_wsl, &port, &[]);
-        assert_eq!(checks_w[6].level, Level::Warn, "wsl missing → warn");
-        // 低磁盘 + 端口占用 → warn/fail 分级
+        // 低磁盘 + 端口占用 → warn/fail 分级（序：os/arch/disk/mem/node/git/port/installed）
         let checks2 = build_checks(&os, 3.0, 16.0, &node, &git, &wsl, &port, &[]);
         assert_eq!(checks2[2].level, Level::Warn, "disk 3GB → warn");
         let checks3 = build_checks(&os, 1.0, 16.0, &node, &git, &wsl, &port, &[]);
@@ -1254,7 +1256,60 @@ mod tests {
             process: Some("node".into()),
         };
         let checks4 = build_checks(&os, 100.0, 16.0, &node, &git, &wsl, &busy, &[]);
-        assert_eq!(checks4[6 + 1].level, Level::Warn, "port occupied → warn");
+        assert_eq!(checks4[6].level, Level::Warn, "port occupied → warn");
+    }
+
+    /// wsl 检查项只在 Windows 产出；Windows 既有行为（缺 WSL → Warn）不变。
+    #[test]
+    fn wsl_check_only_on_windows() {
+        let node = ToolInfo {
+            installed: true,
+            version: Some("v26.13.0".into()),
+            ok: Some(true),
+            note: None,
+        };
+        let git = ToolInfo {
+            installed: true,
+            version: Some("2.56.0".into()),
+            ok: None,
+            note: None,
+        };
+        let port = PortInfo {
+            occupied: false,
+            process: None,
+        };
+        let no_wsl = WslInfo {
+            installed: false,
+            distros: None,
+        };
+        // Windows：9 项，缺 WSL → warn（安抚文案，非阻断，既有行为）
+        let win = OsInfo {
+            platform: "windows".into(),
+            version: "10.0.26100".into(),
+            arch: "x64".into(),
+        };
+        let checks = build_checks(&win, 100.0, 16.0, &node, &git, &no_wsl, &port, &[]);
+        assert_eq!(checks.len(), 9);
+        let wsl_row = checks.iter().find(|c| c.id == "wsl").expect("Windows 必须有 wsl 检查项");
+        assert_eq!(wsl_row.level, Level::Warn, "Windows 缺 WSL → warn");
+        assert_eq!(wsl_row.human, "scan.wsl");
+        let with_wsl = WslInfo {
+            installed: true,
+            distros: Some(vec!["Ubuntu".into()]),
+        };
+        let ok = build_checks(&win, 100.0, 16.0, &node, &git, &with_wsl, &port, &[]);
+        assert_eq!(ok.iter().find(|c| c.id == "wsl").unwrap().level, Level::Ok);
+        // macOS / Linux：不产出 wsl 项（8 项），即使 WSL 探测结果存在也忽略
+        for platform in ["macos", "linux"] {
+            let os = OsInfo {
+                platform: platform.into(),
+                version: "26.5.2".into(),
+                arch: "arm64".into(),
+            };
+            let c = build_checks(&os, 100.0, 16.0, &node, &git, &with_wsl, &port, &[]);
+            assert_eq!(c.len(), 8, "{platform} 不产出 wsl 检查项");
+            assert!(!c.iter().any(|x| x.id == "wsl"), "{platform} 无 wsl 行");
+        }
     }
 
     /// 真实本机扫描冒烟（Linux CI 可跑；只断言结构不依赖具体机器状态）。
@@ -1264,7 +1319,16 @@ mod tests {
         assert_eq!(r.os.platform, std::env::consts::OS);
         assert!(r.disk_free_gb >= 0.0);
         assert!(r.mem_total_gb > 0.0, "mem must be readable on Linux");
+        // 非 Windows 不产出 wsl 检查项（Windows 9 项 / 其余 8 项）
+        #[cfg(windows)]
         assert_eq!(r.checks.len(), 9);
+        #[cfg(not(windows))]
+        assert_eq!(r.checks.len(), 8);
+        assert_eq!(
+            r.checks.iter().any(|c| c.id == "wsl"),
+            cfg!(windows),
+            "wsl 检查项只在 Windows 出现"
+        );
         assert!(r.checks.iter().any(|c| c.human == "scan.node"));
         // 序列化为 camelCase
         let v = serde_json::to_value(&r).unwrap();
