@@ -373,6 +373,11 @@
     },
     "node.unsupported": "This Node version isn't supported by the target app — we'll install a new one next to it, without touching yours."
   },
+  "python": {
+    "title": "Before installing",
+    "need": "This app needs Python {{req}}, but this computer has Python {{det}}. Installation may fail — install the required Python version first, then try again.",
+    "missing": "This app needs Python {{req}}, but no Python was detected on this computer. Installation may fail — install Python {{req}} first, then try again."
+  },
   "config": {
     "key": {
       "empty": "Paste your key first",

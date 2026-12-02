@@ -86,6 +86,8 @@ export function mockScanSystem(): ScanReport {
     // node 未装/不满足 runtime（可信常态：SCAN 提示需另装）
     node: { installed: false },
     git: { installed: true, version: "2.56.0" },
+    // mock 主机自带 Python 3.11（满足 registry 大多数 requires.python，演示不弹提示）
+    python: { installed: true, version: "3.11.9" },
     wsl: { installed: false },
     installedApps: [],
     port18789: portOk

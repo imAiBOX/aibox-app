@@ -8,6 +8,8 @@ import {
   messageKeyForCode,
   canSwitchSource,
   errorCodeOf,
+  errorHumanOf,
+  pythonGuidanceOf,
   type ExecuteApi,
   type ExecuteDeps,
 } from "./orchestrate";
@@ -672,5 +674,56 @@ describe("阶段看门狗只提示，不取消后端或开放并发重试", () =
     handle.stop(); reject({ code: "VERIFY_FAILED" });
     await handle.promise;
     expect(h.events.some((e) => e.type === "ERROR")).toBe(false);
+  });
+});
+
+describe("python 前提失败的人话兜底", () => {
+  const prereq = { required: ">=3.11", detected: "3.9.6" };
+
+  it("pip 版本报错 → 复用装前提示文案（带报错自带的版本与要求）", () => {
+    const out =
+      "ERROR: Package 'nanobot-ai' requires a different Python: 3.9.6 not in '>=3.11'";
+    const human = pythonGuidanceOf(out, prereq);
+    expect(human).toContain(">=3.11");
+    expect(human).toContain("3.9.6");
+  });
+
+  it("安装脚本 preflight（python3 >= 3.10 required）→ 人话", () => {
+    const human = pythonGuidanceOf("[install] FAIL: python3 >= 3.10 required", {
+      required: ">=3.10",
+      detected: "3.9.6",
+    });
+    expect(human).toContain(">=3.10");
+    expect(human).toContain("3.9.6");
+  });
+
+  it("python3 not found → 人话说没检测到", () => {
+    const human = pythonGuidanceOf("[install] FAIL: python3 not found", {
+      required: ">=3.10",
+    });
+    expect(human).toContain(">=3.10");
+  });
+
+  it("No matching distribution：只在本机确实不满足时兜底（避免把网络问题说成版本问题）", () => {
+    const out = "ERROR: No matching distribution found for jsonschema==4.26.0";
+    expect(pythonGuidanceOf(out, prereq)).toContain(">=3.11");
+    expect(pythonGuidanceOf(out, { required: ">=3.10", detected: "3.12.0" })).toBeNull();
+    // 任务没声明 requires.python → 不猜
+    expect(pythonGuidanceOf(out, undefined)).toBeNull();
+  });
+
+  it("无关输出 / 没有前提 → null（不硬凑人话）", () => {
+    expect(pythonGuidanceOf("sh: code: command not found", prereq)).toBeNull();
+    expect(pythonGuidanceOf("requires a different Python: 3.9.6 not in '>=3.11'", null)).toBeNull();
+  });
+
+  it("errorHumanOf：Rust human 优先；没有 human 时按失败模式给下一步", () => {
+    expect(errorHumanOf({ human: "This step needs administrator rights" })).toBe(
+      "This step needs administrator rights",
+    );
+    const e = new Error("No matching distribution found for jsonschema==4.26.0");
+    expect(errorHumanOf(e, prereq)).toContain(">=3.11");
+    expect(errorHumanOf(e)).toBeNull();
+    expect(errorHumanOf("not an object")).toBeNull();
   });
 });

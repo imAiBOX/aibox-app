@@ -153,6 +153,74 @@ function resolveStepId(id: string, arch: string, byId: Map<string, RegistryPacka
   return id;
 }
 
+/** 版本号 → 数字组（至少两段、每段纯数字；否则 null） */
+function versionTuple(v: string): number[] | null {
+  const parts = v.trim().split(".");
+  if (parts.length < 2) return null;
+  const nums: number[] = [];
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null;
+    nums.push(Number(p));
+  }
+  return nums;
+}
+
+/** 两版本逐段比较（缺段补 0）：a<b → -1 / a==b → 0 / a>b → 1 */
+function cmpVersion(a: number[], b: number[]): number {
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * registry `requires.python` 是否被本机版本满足。
+ * 要求格式 `>=3.10` / `>=3.10,<3.13`（逗号分隔多条件，**全部**满足才算满足）；
+ * 版本未知（未装/读不出）→ false —— 调用方据此出「未检测到」提示，而不是静默放行。
+ * 无法识别的子句跳过（脏数据不该反过来拦住用户）。
+ */
+export function pythonSatisfies(version: string | null | undefined, requirement: string): boolean {
+  const have = version ? versionTuple(version) : null;
+  if (!have) return false;
+  for (const clause of requirement.split(",")) {
+    const m = clause.trim().match(/^(>=|<=|>|<|=)\s*(\d+(?:\.\d+)*)$/);
+    if (!m) continue;
+    const want = versionTuple(m[2]);
+    if (!want) continue;
+    const c = cmpVersion(have, want);
+    const ok =
+      m[1] === ">=" ? c >= 0 : m[1] === ">" ? c > 0 : m[1] === "<=" ? c <= 0 : m[1] === "<" ? c < 0 : c === 0;
+    if (!ok) return false;
+  }
+  return true;
+}
+
+/** 装前提示结论（无要求 / 没扫描 / 已满足 → null）；`detected` 缺省 = 本机读不出版本 */
+export function pythonPrereqWarning(
+  requirement: string | null | undefined,
+  scan?: ScanReport | null,
+): { required: string; detected?: string } | null {
+  if (!requirement || !scan) return null;
+  const detected = scan.python?.version;
+  if (detected && pythonSatisfies(detected, requirement)) return null;
+  return { required: requirement, ...(detected ? { detected } : {}) };
+}
+
+/** 单包的 Python 前提（只 target/required 计；**已满足也带上**，失败时要用） */
+function taskPythonPrereq(
+  pkg: RegistryPackage,
+  role: "target" | "required" | "optional",
+  scan?: ScanReport | null,
+): { required: string; detected?: string } | undefined {
+  const required = pkg.requires?.python;
+  if (!required || (role !== "target" && role !== "required")) return undefined;
+  const detected = scan?.python?.version;
+  return { required, ...(detected ? { detected } : {}) };
+}
+
 /** 差集：已满足的组件标记 reuse（node 满足 runtime / git 已装） */
 function reuseKind(pkg: RegistryPackage, scan?: ScanReport | null): "reuse" | "install" {
   if (scan && pkg.id.startsWith("node-") && scan.node?.ok) return "reuse";
@@ -190,6 +258,8 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
   }
 
   const tasks: Task[] = [];
+  /** 应用级装前提示：target/required 包里第一个声明的 requires.python */
+  let declaredPython: string | undefined;
   const routePlan = routeName ? manifest.routePlans?.[routeName] : undefined;
   // Both legacy OpenClaw routes deliver the CLI. The Hub/Node steps are prerequisites.
   const declared = routePlan?.target ?? (manifest.id === "openclaw" ? "openclaw-cli" : undefined);
@@ -204,6 +274,8 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
   let sizeSum = 0;
   for (const pkg of selected) {
     const role = pkg.id === targetId ? "target" : optionalIds.has(pkg.id) ? "optional" : "required";
+    const prereq = taskPythonPrereq(pkg, role, scan);
+    if (prereq && !declaredPython) declaredPython = prereq.required;
     const kind = role === "target" ? "install" : reuseKind(pkg, scan);
     nodes.push({
       id: pkg.id,
@@ -236,6 +308,7 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
       phase: "download",
       status: "pending",
       spec,
+      ...(prereq ? { pythonPrereq: prereq } : {}),
     });
     sizeSum += pkg.sizeBytes ?? 0;
   }
@@ -251,6 +324,8 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
   }
 
   const diskMb = sizeSum > 0 ? Math.round(sizeSum / 1e6) : 760;
+  // 装前 Python 提示（已满足/没扫描 → null → 不带字段；只在计划页出一次，不逐 task 重复）
+  const pythonPrereq = pythonPrereqWarning(declaredPython, scan);
   return {
     appId: manifest.id,
     nodes,
@@ -260,5 +335,6 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
     diskMb,
     estMinutes: Math.max(2, Math.round(diskMb / 120)),
     ...(netRegion ? { netRegion } : {}),
+    ...(pythonPrereq ? { pythonPrereq } : {}),
   };
 }

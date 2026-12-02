@@ -66,6 +66,12 @@ export interface Task {
   installerSucceeded?: boolean;
   /** 四阶段执行载荷（PLAN 构建时注入；纯 reducer 测试可缺省） */
   spec?: TaskSpec;
+  /**
+   * 本包声明的 Python 前提（registry `package.requires.python` + 本机 scan.python）。
+   * PLAN 注入 target/required 任务；**只用于提示不用于阻断**（PATH 里没有 ≠ 用户没有）。
+   * 失败时（pip/preflight 报 python 类错）据此给「下一步」人话。
+   */
+  pythonPrereq?: { required: string; detected?: string };
 }
 
 /** 体检报告左列行（由 ScanReport.checks + 顶层字段派生，S2/S1 侧栏共用） */
@@ -103,6 +109,11 @@ export interface Plan {
   estMinutes: number;
   /** 区域判定来源（诊断：last-plan.json 里一眼可见当时生效判定） */
   netRegion?: { source: string; effective: "cn" | "global" };
+  /**
+   * 装前 Python 前提提示（已满足 → 不带此字段）。
+   * 计划页一次/应用展示，不在每个 task 重复。
+   */
+  pythonPrereq?: { required: string; detected?: string };
 }
 
 /** 任意态 → ERROR 携带的人话错误码 */

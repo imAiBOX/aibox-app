@@ -1,8 +1,12 @@
-//! `scan_system`（SCAN / ScanReport）：OS/磁盘/内存/Node/Git/WSL/
+//! `scan_system`（SCAN / ScanReport）：OS/磁盘/内存/Node/Git/WSL/Python/
 //! 已装应用/端口 18789 占用。**cfg(windows) 与 cfg(unix) 双实现**；解析器为纯函数可单测。
 //!
 //! `checks[].human` = i18n key（`scan.<id>`，TS 侧翻译；id 清单：
 //! os/arch/disk/mem/node/git/wsl/port/installed —— 与 src/locales 既有 key 对齐）。
+//!
+//! Python 只进顶层 `python` 字段（**不进 checks[]**）：它不是机器体检项，而是
+//! 「装 Python 类应用前」的前置提示数据源 —— 由 PLAN 页按目标应用的
+//! `package.requires.python` 判定并给人话提示（不阻断：PATH 里没有 ≠ 用户没有）。
 
 use std::net::{TcpStream, ToSocketAddrs};
 use std::process::Command;
@@ -23,6 +27,9 @@ pub struct ScanReport {
     pub mem_total_gb: f64,
     pub node: ToolInfo,
     pub git: ToolInfo,
+    /// 主机 Python（unix: `python3`→`python`；windows: `python`→`py -3`）。
+    /// 只报「有没有 / 什么版本」，**不判 ok** —— 满不满足取决于目标应用的 requires.python。
+    pub python: ToolInfo,
     pub wsl: WslInfo,
     pub installed_apps: Vec<InstalledApp>,
     pub port18789: PortInfo,
@@ -155,6 +162,27 @@ pub fn parse_node_version(out: &str) -> Option<String> {
 pub fn parse_git_version(out: &str) -> Option<String> {
     let v = out.trim().lines().last()?.trim();
     v.strip_prefix("git version ").map(|s| s.to_string())
+}
+
+/// `python3 --version` → `3.9.6`（`Python 3.11.2` / `Python 3.13.0rc1` → `3.13.0`）。
+/// 输出里找不到 `Python X.Y…` / 版本段不合法 → None（调用方仍记 installed=true）。
+pub fn parse_python_version(out: &str) -> Option<String> {
+    let line = out
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("Python "))?;
+    let rest = &line["Python ".len()..];
+    // 取前导 数字/点（容忍 `3.13.0rc1` 这类预发布后缀）；至少 X.Y 两段才认
+    let ver: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    let ver = ver.trim_end_matches('.');
+    let parts: Vec<&str> = ver.split('.').collect();
+    if parts.len() < 2 || parts.iter().any(|p| p.is_empty()) {
+        return None;
+    }
+    Some(ver.to_string())
 }
 
 /// Node 版本是否满足 OpenClaw runtime（≥24.22.1 <25 / ≥26.12.1 / ≥27）。
@@ -453,6 +481,63 @@ fn tool_info(program: &str, args: &[&str]) -> ToolInfo {
             ok: None,
             note: None,
         },
+    }
+}
+
+/// python 候选命令（按平台）：unix 先 `python3` 再 `python`；windows 先 `python` 再 `py -3`。
+#[cfg(windows)]
+fn python_candidates() -> [(&'static str, &'static [&'static str]); 2] {
+    [("python", &["--version"]), ("py", &["-3", "--version"])]
+}
+
+#[cfg(not(windows))]
+fn python_candidates() -> [(&'static str, &'static [&'static str]); 2] {
+    [("python3", &["--version"]), ("python", &["--version"])]
+}
+
+/// 单个 python 候选命令探测。
+/// - 命令不存在 → `installed=false`；
+/// - 有输出但解析不出版本 → `installed=true` + `version=None`（**不臆造**版本）；
+/// - stdout 空则读 stderr（老版本 python 把 `--version` 打到 stderr）；
+///   两边都空（如 Windows 的 Microsoft Store 占位 python）→ 当作没装，继续试下一个候选。
+fn python_probe(program: &str, args: &[&str]) -> ToolInfo {
+    let absent = ToolInfo {
+        installed: false,
+        version: None,
+        ok: None,
+        note: None,
+    };
+    let Ok(out) = Command::new(program).args(args).output() else {
+        return absent;
+    };
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    if text.trim().is_empty() {
+        text = String::from_utf8_lossy(&out.stderr).into_owned();
+    }
+    if text.trim().is_empty() {
+        return absent;
+    }
+    ToolInfo {
+        installed: true,
+        version: parse_python_version(&text),
+        ok: None,
+        note: None,
+    }
+}
+
+/// 主机 Python 探测（不判 ok：满不满足取决于目标应用的 requires.python）。
+fn python_info() -> ToolInfo {
+    for (program, args) in python_candidates() {
+        let info = python_probe(program, args);
+        if info.installed {
+            return info;
+        }
+    }
+    ToolInfo {
+        installed: false,
+        version: None,
+        ok: None,
+        note: None,
     }
 }
 
@@ -787,6 +872,7 @@ pub fn scan_system() -> ScanReport {
     }
 
     let git = tool_info("git", &["--version"]);
+    let python = python_info();
     let wsl = wsl_info();
     let apps = installed_apps();
     let port = port_info();
@@ -808,6 +894,7 @@ pub fn scan_system() -> ScanReport {
         mem_total_gb,
         node,
         git,
+        python,
         wsl,
         installed_apps: apps,
         port18789: port,
@@ -849,6 +936,44 @@ mod tests {
             parse_git_version("git version 2.56.0.windows.4").as_deref(),
             Some("2.56.0.windows.4")
         );
+    }
+
+    #[test]
+    fn python_version_parser() {
+        assert_eq!(parse_python_version("Python 3.9.6\n").as_deref(), Some("3.9.6"));
+        assert_eq!(parse_python_version("Python 3.11.2").as_deref(), Some("3.11.2"));
+        assert_eq!(
+            parse_python_version("Python 3.13.0rc1\n").as_deref(),
+            Some("3.13.0"),
+            "预发布后缀截掉"
+        );
+        // 非法输出 → None（不臆造版本）
+        assert_eq!(parse_python_version("not a version"), None);
+        assert_eq!(parse_python_version(""), None);
+        assert_eq!(parse_python_version("Python 3"), None, "单段不认");
+        // 多行输出里找 Python 行
+        assert_eq!(
+            parse_python_version("warning: noise\nPython 3.11.2\n").as_deref(),
+            Some("3.11.2")
+        );
+    }
+
+    /// 探测分流：命令不存在 / 有输出但解析不出 / 真实 python。
+    #[cfg(unix)]
+    #[test]
+    fn python_probe_missing_garbage_and_real() {
+        let missing = python_probe("definitely-not-a-real-binary-aibox", &["--version"]);
+        assert!(!missing.installed);
+        assert!(missing.version.is_none());
+
+        let garbage = python_probe("sh", &["-c", "echo hello world"]);
+        assert!(garbage.installed, "有输出 = 命令存在");
+        assert!(garbage.version.is_none(), "解析不了 → version=None");
+
+        let real = python_info();
+        if real.installed {
+            assert!(real.version.is_some(), "能跑的 python 必须能解析出版本");
+        }
     }
 
     #[test]
@@ -1039,6 +1164,8 @@ mod tests {
         // 序列化为 camelCase
         let v = serde_json::to_value(&r).unwrap();
         assert!(v.get("diskFreeGb").is_some());
+        assert!(v.get("python").is_some(), "python 前置字段进 wire 契约");
+        assert!(v["python"].get("installed").is_some());
         assert!(v.get("memTotalGb").is_some());
         assert!(v.get("port18789").is_some());
         assert!(v.get("installedApps").is_some());

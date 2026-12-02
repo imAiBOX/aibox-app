@@ -373,6 +373,11 @@
     },
     "node.unsupported": "当前 Node 版本不受目标应用支持——我们会在旁边另装一个新版，不动你现有的。"
   },
+  "python": {
+    "title": "安装前提提示",
+    "need": "此应用需要 Python {{req}}，本机检测到 {{det}}。安装可能失败——建议先安装对应版本的 Python 后重试。",
+    "missing": "此应用需要 Python {{req}}，本机未检测到 Python。安装可能失败——建议先安装 Python {{req}} 后重试。"
+  },
   "config": {
     "key": {
       "empty": "先把 key 粘进来",

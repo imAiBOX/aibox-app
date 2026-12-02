@@ -3,7 +3,16 @@
  * kind 映射（registry 5 种 → Rust ExecKind 3 种）、destName/spec 展开。
  */
 import { describe, expect, it } from "vitest";
-import { buildPlan, cacheFileName, destNameOf, KIND_MAP, matchesMachine, specOf } from "./plan";
+import {
+  buildPlan,
+  cacheFileName,
+  destNameOf,
+  KIND_MAP,
+  matchesMachine,
+  pythonPrereqWarning,
+  pythonSatisfies,
+  specOf,
+} from "./plan";
 import type { AppManifest, RegistryPackage, ScanReport } from "../net/client";
 
 const SHA = "a".repeat(64);
@@ -136,6 +145,7 @@ describe("buildPlan", () => {
     memTotalGb: 16,
     node: { installed: false },
     git: { installed: false },
+    python: { installed: true, version: "3.11.9" },
     wsl: { installed: false },
     installedApps: [],
     port18789: { occupied: false },
@@ -317,5 +327,98 @@ describe("plan 携带诊断与任务扩展字段", () => {
     const nosizeTask = p.tasks.find((t) => t.id === "nosize");
     expect(nosizeTask?.spec?.download.appId).toBe("openclaw");
     expect("sizeBytes" in (nosizeTask?.spec?.download ?? {})).toBe(false);
+  });
+});
+
+describe("python 前提（registry requires.python）", () => {
+  const scanWith = (over: Partial<ScanReport["python"]> = {}): ScanReport => ({
+    os: { platform: "windows", version: "11", arch: "x64" },
+    diskFreeGb: 100,
+    memTotalGb: 16,
+    node: { installed: false },
+    git: { installed: false },
+    python: { installed: true, version: "3.9.6", ...over },
+    wsl: { installed: false },
+    installedApps: [],
+    port18789: { occupied: false },
+    checks: [],
+  });
+
+  it("pythonSatisfies：>= / 逗号多条件 / 未知版本 / 缺段补 0", () => {
+    expect(pythonSatisfies("3.11.2", ">=3.11")).toBe(true);
+    expect(pythonSatisfies("3.9.6", ">=3.11")).toBe(false);
+    expect(pythonSatisfies("3.12.1", ">=3.10,<3.13")).toBe(true);
+    expect(pythonSatisfies("3.13.0", ">=3.10,<3.13")).toBe(false);
+    expect(pythonSatisfies("3.9.6", ">=3.10,<3.13")).toBe(false);
+    expect(pythonSatisfies(undefined, ">=3.10"), "读不出版本 → 不算满足").toBe(false);
+    expect(pythonSatisfies("3.11", ">=3.11"), "缺段补 0").toBe(true);
+    expect(pythonSatisfies("3.11.9", "not-a-requirement"), "脏要求不拦用户").toBe(true);
+  });
+
+  it("pythonPrereqWarning：无要求 / 没扫描 / 已满足 → null", () => {
+    expect(pythonPrereqWarning(undefined, scanWith())).toBeNull();
+    expect(pythonPrereqWarning(">=3.11", null)).toBeNull();
+    expect(pythonPrereqWarning(">=3.9", scanWith({ version: "3.11.9" }))).toBeNull();
+  });
+
+  it("pythonPrereqWarning：不满足 → 带 detected；未装 → 不带 detected", () => {
+    expect(pythonPrereqWarning(">=3.11", scanWith({ version: "3.9.6" }))).toEqual({
+      required: ">=3.11",
+      detected: "3.9.6",
+    });
+    expect(
+      pythonPrereqWarning(">=3.11", scanWith({ installed: false, version: undefined })),
+    ).toEqual({ required: ">=3.11" });
+  });
+
+  /** 单包 manifest（声明 requires.python；路线单步 → target） */
+  const pyManifest = (requires?: string) =>
+    manifest(
+      [
+        pkg({
+          id: "py-app",
+          name: "PyApp",
+          platforms: ["windows", "macos"],
+          arch: "any",
+          install: { type: "script", args: ["sh", "-c", "echo hi"], probe: { cmd: "x --version", expect: "1" } },
+          ...(requires ? { requires: { python: requires } } : {}),
+        }),
+      ],
+      { routes: { global: ["one"], cn: ["one"] }, routePlans: { one: { steps: ["py-app"] } } },
+    );
+
+  it("buildPlan：声明且本机不满足 → plan.pythonPrereq（计划页出一次）", () => {
+    const p = buildPlan(pyManifest(">=3.11"), {
+      platform: "windows",
+      arch: "x64",
+      home: "/h",
+      scan: scanWith({ version: "3.9.6" }),
+    });
+    expect(p.pythonPrereq).toEqual({ required: ">=3.11", detected: "3.9.6" });
+    // 失败兜底上下文注入 target 任务（提示本身只在计划页，不逐 task 重复展示）
+    expect(p.tasks[0].pythonPrereq).toEqual({ required: ">=3.11", detected: "3.9.6" });
+  });
+
+  it("buildPlan：已满足 → 不出提示（task 仍带前提供失败兜底）", () => {
+    const p = buildPlan(pyManifest(">=3.11"), {
+      platform: "windows",
+      arch: "x64",
+      home: "/h",
+      scan: scanWith({ version: "3.12.0" }),
+    });
+    expect(p.pythonPrereq).toBeUndefined();
+    expect(p.tasks[0].pythonPrereq).toEqual({ required: ">=3.11", detected: "3.12.0" });
+  });
+
+  it("buildPlan：无 requires → 不提示；没 scan → 不提示（不臆造）", () => {
+    const p = buildPlan(pyManifest(undefined), {
+      platform: "windows",
+      arch: "x64",
+      home: "/h",
+      scan: scanWith(),
+    });
+    expect(p.pythonPrereq).toBeUndefined();
+    const p2 = buildPlan(pyManifest(">=3.11"), { platform: "windows", arch: "x64", home: "/h" });
+    expect(p2.pythonPrereq).toBeUndefined();
   });
 });

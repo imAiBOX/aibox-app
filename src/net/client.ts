@@ -87,6 +87,8 @@ export interface ScanReport {
   memTotalGb: number;
   node: { installed: boolean; version?: string; ok?: boolean; note?: string };
   git: { installed: boolean; version?: string };
+  /** 主机 Python（unix: python3→python；windows: python→py -3）。只报有没有/什么版本，不判 ok */
+  python: { installed: boolean; version?: string; ok?: boolean; note?: string };
   wsl: { installed: boolean; distros?: string[] };
   installedApps: { id: string; version?: string; path?: string }[];
   port18789: { occupied: boolean; process?: string };
@@ -153,6 +155,8 @@ export interface RegistryPackage {
   contentSha256?: string;
   channels: RegistryChannel[];
   install?: RegistryInstall;
+  /** 机器前置要求（registry `package.requires`；PLAN 据此在下载前给人话提示，**不阻断**） */
+  requires?: { python?: string };
 }
 export interface RoutePlan {
   label?: string;

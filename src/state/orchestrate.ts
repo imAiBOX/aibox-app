@@ -9,7 +9,8 @@
  *   stop() 中止循环并取消在途下载（不派发 ERROR，由调用方决定）。
  */
 import { isMock, type AiboxEvent, type DownloadTask, type ExecTask, type ProbeSpec } from "../net/client";
-import { cacheFileName } from "./plan";
+import i18n from "../i18n";
+import { cacheFileName, pythonSatisfies } from "./plan";
 import type { Event, SessionSnapshot, Task } from "./types";
 
 /* ── 错误码 → 人话 i18n key（ErrorOverlay t(messageKey)） ── */
@@ -424,12 +425,15 @@ export function startExecute(deps: ExecuteDeps, ctx: ExecuteContext): ExecuteHan
       );
       exit = r;
     } catch (e) {
-      return fail(errCode(e, "EXEC_SPAWN_FAILED"), task.id, errorHumanOf(e));
+      return fail(errCode(e, "EXEC_SPAWN_FAILED"), task.id, errorHumanOf(e, task.pythonPrereq));
     }
     state.taskId = null;
     // 后端确认「是被取消的」→ 不是失败，是用户取消（前端已停编排）
     if (exit.cancelled) return "stopped";
-    if (exit.code !== 0) return fail(`EXEC_EXIT_${exit.code}`, task.id);
+    if (exit.code !== 0) {
+      // 安装输出里的 Python 前提失败 → 人话 + 下一步（原始报错仍完整留在任务日志）
+      return fail(`EXEC_EXIT_${exit.code}`, task.id, pythonGuidanceOf(exit.out, task.pythonPrereq));
+    }
 
     // Durable boundary: installer succeeded. Persist before probing so probe-only retry
     // survives both an error transition and application restart without repeating exec.
@@ -486,18 +490,72 @@ function errCode(e: unknown, fallback: string): string {
   return errorCodeOf(e, fallback);
 }
 
+/** Python 前提上下文（PLAN 注入 `task.pythonPrereq`：registry requires.python + 本机检测） */
+export interface PythonPrereq {
+  required: string;
+  detected?: string;
+}
+
+/** 安装输出里的 Python 前提失败模式（pip / 安装脚本 preflight / 命令不存在） */
+const PY_DIFFERENT = /requires a different Python:\s*([0-9][0-9.]*)\s*not in\s*'([^']+)'/;
+const PY_PREFLIGHT = /python3?\s*(?:>=|>)\s*([0-9][0-9.]*)\s*required/i;
+const PY_NOT_FOUND = /python3?\s+(?:not found|is not recognized)/i;
+const PY_NO_DIST = /No matching distribution found/i;
+
+/**
+ * 安装失败输出 → **复用装前提示同一条 i18n 文案**（人话 + 下一步）。
+ *
+ * - 不吞证据：原始报错完整留在任务日志，这里只是在错误弹层补一句人话；
+ * - 只在任务声明了 `requires.python` 时兜底：`No matching distribution` 自己
+ *   不带版本信息，不声明就无从判断，乱猜会误导用户；
+ * - 版本明明满足还报「找不到发行版」→ 多半是网络/平台原因，不硬说成版本问题。
+ */
+export function pythonGuidanceOf(out: string, prereq?: PythonPrereq | null): string | null {
+  if (!prereq) return null;
+  let required: string | undefined;
+  let detected: string | undefined;
+
+  const different = out.match(PY_DIFFERENT);
+  if (different) {
+    detected = different[1]; // 报错自带实际版本（工具说的比我们扫的准）
+    required = different[2];
+  }
+  if (!required) {
+    const preflight = out.match(PY_PREFLIGHT);
+    if (preflight) required = `>=${preflight[1]}`;
+  }
+  if (!required && PY_NOT_FOUND.test(out)) required = prereq.required;
+  if (!required && PY_NO_DIST.test(out)) {
+    if (prereq.detected && pythonSatisfies(prereq.detected, prereq.required)) return null;
+    required = prereq.required;
+  }
+  if (!required) return null;
+  if (!detected) detected = prereq.detected;
+
+  return detected
+    ? i18n.t("python.need", { req: required, det: detected })
+    : i18n.t("python.missing", { req: required });
+}
+
+/**
+ * 取 Rust `CommandError.human`（人话原因）；非结构化错误 → null。
+ * 没有 Rust 人话时按已知失败模式给「下一步」（Python 前提类，见 `pythonGuidanceOf`）。
+ */
+export function errorHumanOf(e: unknown, pythonPrereq?: PythonPrereq | null): string | null {
+  if (e && typeof e === "object" && "human" in e && typeof (e as { human: unknown }).human === "string") {
+    return (e as { human: string }).human;
+  }
+  const msg =
+    e && typeof e === "object" && "message" in e && typeof (e as { message: unknown }).message === "string"
+      ? (e as { message: string }).message
+      : "";
+  return pythonGuidanceOf(msg, pythonPrereq);
+}
+
 /**
  * 取 Rust `CommandError.code`；非结构化错误 → null（**不臆造** fallback）。
  * 需要「有没有 code」而不是「缺省是什么」时用这个。
  */
-/** 取 Rust `CommandError.human`（人话原因）；非结构化错误 → null */
-export function errorHumanOf(e: unknown): string | null {
-  if (e && typeof e === "object" && "human" in e && typeof (e as { human: unknown }).human === "string") {
-    return (e as { human: string }).human;
-  }
-  return null;
-}
-
 export function errorCodeOrNull(e: unknown): string | null {
   if (e && typeof e === "object" && "code" in e && typeof (e as { code: unknown }).code === "string") {
     return (e as { code: string }).code;

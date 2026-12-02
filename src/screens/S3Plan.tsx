@@ -100,6 +100,25 @@ export default function S3Plan({
       {/* CONFIRM：计划确认信息 + 开始安装 */}
       {status === "CONFIRM" && (
         <section className="rounded-[6px] border border-aibox-line bg-aibox-raised p-4">
+          {/* 装前 Python 前提提示（不阻断：PATH 里没有 ≠ 用户没有，conda/shims 用户可继续） */}
+          {plan.pythonPrereq && (
+            <div
+              data-testid="python-prereq"
+              className="mb-3 rounded-[4px] border border-aibox-danger/60 bg-aibox-danger/10 p-3"
+            >
+              <p className="mb-1 text-xs font-semibold text-aibox-danger">
+                {t("python.title")}
+              </p>
+              <p className="text-[11px] leading-relaxed text-aibox-text1">
+                {plan.pythonPrereq.detected
+                  ? t("python.need", {
+                      req: plan.pythonPrereq.required,
+                      det: plan.pythonPrereq.detected,
+                    })
+                  : t("python.missing", { req: plan.pythonPrereq.required })}
+              </p>
+            </div>
+          )}
           <h2 className="mb-2 font-display text-sm font-semibold text-aibox-cream">
             {t("s3.confirmTitle")}
           </h2>
