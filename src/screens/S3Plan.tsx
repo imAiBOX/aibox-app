@@ -50,6 +50,33 @@ function Node({ node, target }: { node: PlanNode; target: boolean }) {
   );
 }
 
+/**
+ * 装前前提提示卡（python / vscode 共用一张样式）：一次/应用、**不阻断**继续安装。
+ * `ns` 选 i18n 前缀（`python.*` / `vscode.*`）与 `data-testid`（`<ns>-prereq`）。
+ */
+function PrereqCard({
+  ns,
+  prereq,
+}: {
+  ns: "python" | "vscode";
+  prereq: { required: string; detected?: string };
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      data-testid={`${ns}-prereq`}
+      className="mb-3 rounded-[4px] border border-aibox-danger/60 bg-aibox-danger/10 p-3"
+    >
+      <p className="mb-1 text-xs font-semibold text-aibox-danger">{t(`${ns}.title`)}</p>
+      <p className="text-[11px] leading-relaxed text-aibox-text1">
+        {prereq.detected
+          ? t(`${ns}.need`, { req: prereq.required, det: prereq.detected })
+          : t(`${ns}.missing`, { req: prereq.required })}
+      </p>
+    </div>
+  );
+}
+
 export default function S3Plan({
   plan,
   status,
@@ -100,25 +127,9 @@ export default function S3Plan({
       {/* CONFIRM：计划确认信息 + 开始安装 */}
       {status === "CONFIRM" && (
         <section className="rounded-[6px] border border-aibox-line bg-aibox-raised p-4">
-          {/* 装前 Python 前提提示（不阻断：PATH 里没有 ≠ 用户没有，conda/shims 用户可继续） */}
-          {plan.pythonPrereq && (
-            <div
-              data-testid="python-prereq"
-              className="mb-3 rounded-[4px] border border-aibox-danger/60 bg-aibox-danger/10 p-3"
-            >
-              <p className="mb-1 text-xs font-semibold text-aibox-danger">
-                {t("python.title")}
-              </p>
-              <p className="text-[11px] leading-relaxed text-aibox-text1">
-                {plan.pythonPrereq.detected
-                  ? t("python.need", {
-                      req: plan.pythonPrereq.required,
-                      det: plan.pythonPrereq.detected,
-                    })
-                  : t("python.missing", { req: plan.pythonPrereq.required })}
-              </p>
-            </div>
-          )}
+          {/* 装前前提提示（不阻断：PATH 里没有 ≠ 用户没有 —— conda/shims、mac 未跑 shell command 的用户可继续） */}
+          {plan.pythonPrereq && <PrereqCard ns="python" prereq={plan.pythonPrereq} />}
+          {plan.vscodePrereq && <PrereqCard ns="vscode" prereq={plan.vscodePrereq} />}
           <h2 className="mb-2 font-display text-sm font-semibold text-aibox-cream">
             {t("s3.confirmTitle")}
           </h2>

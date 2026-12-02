@@ -10,8 +10,9 @@ import {
   KIND_MAP,
   matchesMachine,
   pythonPrereqWarning,
-  pythonSatisfies,
+  versionSatisfies,
   specOf,
+  vscodePrereqWarning,
 } from "./plan";
 import type { AppManifest, RegistryPackage, ScanReport } from "../net/client";
 
@@ -146,6 +147,7 @@ describe("buildPlan", () => {
     node: { installed: false },
     git: { installed: false },
     python: { installed: true, version: "3.11.9" },
+    vscode: { installed: true, version: "1.101.2" },
     wsl: { installed: false },
     installedApps: [],
     port18789: { occupied: false },
@@ -338,21 +340,22 @@ describe("python 前提（registry requires.python）", () => {
     node: { installed: false },
     git: { installed: false },
     python: { installed: true, version: "3.9.6", ...over },
+    vscode: { installed: true, version: "1.101.2" },
     wsl: { installed: false },
     installedApps: [],
     port18789: { occupied: false },
     checks: [],
   });
 
-  it("pythonSatisfies：>= / 逗号多条件 / 未知版本 / 缺段补 0", () => {
-    expect(pythonSatisfies("3.11.2", ">=3.11")).toBe(true);
-    expect(pythonSatisfies("3.9.6", ">=3.11")).toBe(false);
-    expect(pythonSatisfies("3.12.1", ">=3.10,<3.13")).toBe(true);
-    expect(pythonSatisfies("3.13.0", ">=3.10,<3.13")).toBe(false);
-    expect(pythonSatisfies("3.9.6", ">=3.10,<3.13")).toBe(false);
-    expect(pythonSatisfies(undefined, ">=3.10"), "读不出版本 → 不算满足").toBe(false);
-    expect(pythonSatisfies("3.11", ">=3.11"), "缺段补 0").toBe(true);
-    expect(pythonSatisfies("3.11.9", "not-a-requirement"), "脏要求不拦用户").toBe(true);
+  it("versionSatisfies：>= / 逗号多条件 / 未知版本 / 缺段补 0", () => {
+    expect(versionSatisfies("3.11.2", ">=3.11")).toBe(true);
+    expect(versionSatisfies("3.9.6", ">=3.11")).toBe(false);
+    expect(versionSatisfies("3.12.1", ">=3.10,<3.13")).toBe(true);
+    expect(versionSatisfies("3.13.0", ">=3.10,<3.13")).toBe(false);
+    expect(versionSatisfies("3.9.6", ">=3.10,<3.13")).toBe(false);
+    expect(versionSatisfies(undefined, ">=3.10"), "读不出版本 → 不算满足").toBe(false);
+    expect(versionSatisfies("3.11", ">=3.11"), "缺段补 0").toBe(true);
+    expect(versionSatisfies("3.11.9", "not-a-requirement"), "脏要求不拦用户").toBe(true);
   });
 
   it("pythonPrereqWarning：无要求 / 没扫描 / 已满足 → null", () => {
@@ -420,5 +423,89 @@ describe("python 前提（registry requires.python）", () => {
     expect(p.pythonPrereq).toBeUndefined();
     const p2 = buildPlan(pyManifest(">=3.11"), { platform: "windows", arch: "x64", home: "/h" });
     expect(p2.pythonPrereq).toBeUndefined();
+  });
+});
+
+describe("vscode 前提（registry requires.vscode）", () => {
+  const scanWith = (over: Partial<ScanReport["vscode"]> = {}): ScanReport => ({
+    os: { platform: "macos", version: "15", arch: "arm64" },
+    diskFreeGb: 100,
+    memTotalGb: 16,
+    node: { installed: false },
+    git: { installed: false },
+    python: { installed: false },
+    vscode: { installed: true, version: "1.101.2", ...over },
+    wsl: { installed: false },
+    installedApps: [],
+    port18789: { occupied: false },
+    checks: [],
+  });
+
+  it("vscodePrereqWarning：无要求 / 没扫描 / 已满足 → null", () => {
+    expect(vscodePrereqWarning(undefined, scanWith())).toBeNull();
+    expect(vscodePrereqWarning(">=1.70", null)).toBeNull();
+    expect(vscodePrereqWarning(">=1.70", scanWith({ version: "1.101.2" }))).toBeNull();
+  });
+
+  it("vscodePrereqWarning：旧版 → 带 detected；没装 → 不带 detected", () => {
+    expect(vscodePrereqWarning(">=1.101.0", scanWith({ version: "1.70.0" }))).toEqual({
+      required: ">=1.101.0",
+      detected: "1.70.0",
+    });
+    expect(
+      vscodePrereqWarning(">=1.101.0", scanWith({ installed: false, version: undefined })),
+    ).toEqual({ required: ">=1.101.0" });
+  });
+
+  /** 单包 manifest（声明 requires.vscode；路线单步 → target） */
+  const vsManifest = (requires?: string) =>
+    manifest(
+      [
+        pkg({
+          id: "ext-app",
+          name: "ExtApp",
+          platforms: ["windows", "macos"],
+          arch: "any",
+          install: { type: "script", args: ["sh", "-c", "echo hi"], probe: { cmd: "x --version", expect: "1" } },
+          ...(requires ? { requires: { vscode: requires } } : {}),
+        }),
+      ],
+      { routes: { global: ["one"], cn: ["one"] }, routePlans: { one: { steps: ["ext-app"] } } },
+    );
+
+  it("buildPlan：声明且本机不满足 → plan.vscodePrereq（计划页出一次）", () => {
+    const p = buildPlan(vsManifest(">=1.101.0"), {
+      platform: "macos",
+      arch: "arm64",
+      home: "/h",
+      scan: scanWith({ version: "1.70.0" }),
+    });
+    expect(p.vscodePrereq).toEqual({ required: ">=1.101.0", detected: "1.70.0" });
+    // 失败兜底上下文注入 target 任务（提示本身只在计划页，不逐 task 重复展示）
+    expect(p.tasks[0].vscodePrereq).toEqual({ required: ">=1.101.0", detected: "1.70.0" });
+    expect(p.pythonPrereq).toBeUndefined();
+  });
+
+  it("buildPlan：已满足 → 不出提示（task 仍带前提供失败兜底）", () => {
+    const p = buildPlan(vsManifest(">=1.70.0"), {
+      platform: "macos",
+      arch: "arm64",
+      home: "/h",
+      scan: scanWith({ version: "1.101.2" }),
+    });
+    expect(p.vscodePrereq).toBeUndefined();
+    expect(p.tasks[0].vscodePrereq).toEqual({ required: ">=1.70.0", detected: "1.101.2" });
+  });
+
+  it("buildPlan：无 requires → 不提示；没 scan → 不提示（不臆造）", () => {
+    const p = buildPlan(vsManifest(undefined), {
+      platform: "macos",
+      arch: "arm64",
+      home: "/h",
+      scan: scanWith(),
+    });
+    expect(p.vscodePrereq).toBeUndefined();
+    const p2 = buildPlan(vsManifest(">=1.70.0"), { platform: "macos", arch: "arm64", home: "/h" });
+    expect(p2.vscodePrereq).toBeUndefined();
   });
 });

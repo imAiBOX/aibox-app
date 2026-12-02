@@ -89,6 +89,8 @@ export interface ScanReport {
   git: { installed: boolean; version?: string };
   /** 主机 Python（unix: python3→python；windows: python→py -3）。只报有没有/什么版本，不判 ok */
   python: { installed: boolean; version?: string; ok?: boolean; note?: string };
+  /** 主机 VS Code CLI（`code --version`；windows 走 cmd /C）。只报有没有/什么版本，不判 ok */
+  vscode: { installed: boolean; version?: string; ok?: boolean; note?: string };
   wsl: { installed: boolean; distros?: string[] };
   installedApps: { id: string; version?: string; path?: string }[];
   port18789: { occupied: boolean; process?: string };
@@ -156,7 +158,7 @@ export interface RegistryPackage {
   channels: RegistryChannel[];
   install?: RegistryInstall;
   /** 机器前置要求（registry `package.requires`；PLAN 据此在下载前给人话提示，**不阻断**） */
-  requires?: { python?: string };
+  requires?: { python?: string; vscode?: string };
 }
 export interface RoutePlan {
   label?: string;

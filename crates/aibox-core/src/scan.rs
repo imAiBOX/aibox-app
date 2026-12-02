@@ -1,12 +1,13 @@
-//! `scan_system`（SCAN / ScanReport）：OS/磁盘/内存/Node/Git/WSL/Python/
+//! `scan_system`（SCAN / ScanReport）：OS/磁盘/内存/Node/Git/WSL/Python/VS Code/
 //! 已装应用/端口 18789 占用。**cfg(windows) 与 cfg(unix) 双实现**；解析器为纯函数可单测。
 //!
 //! `checks[].human` = i18n key（`scan.<id>`，TS 侧翻译；id 清单：
 //! os/arch/disk/mem/node/git/wsl/port/installed —— 与 src/locales 既有 key 对齐）。
 //!
-//! Python 只进顶层 `python` 字段（**不进 checks[]**）：它不是机器体检项，而是
-//! 「装 Python 类应用前」的前置提示数据源 —— 由 PLAN 页按目标应用的
-//! `package.requires.python` 判定并给人话提示（不阻断：PATH 里没有 ≠ 用户没有）。
+//! Python 与 VS Code 只进顶层 `python` / `vscode` 字段（**不进 checks[]**）：它们不是
+//! 机器体检项，而是「装 Python 类 / VS Code 扩展类应用前」的前置提示数据源 —— 由 PLAN 页
+//! 按目标应用的 `package.requires.python` / `package.requires.vscode` 判定并给人话提示
+//! （不阻断：PATH 里没有 ≠ 用户没有）。
 
 use std::net::{TcpStream, ToSocketAddrs};
 use std::process::Command;
@@ -30,6 +31,11 @@ pub struct ScanReport {
     /// 主机 Python（unix: `python3`→`python`；windows: `python`→`py -3`）。
     /// 只报「有没有 / 什么版本」，**不判 ok** —— 满不满足取决于目标应用的 requires.python。
     pub python: ToolInfo,
+    /// 主机 VS Code CLI（unix `code --version`；windows `cmd /C code --version`，覆盖 `code.cmd` 包装）。
+    /// 只报「有没有 / 什么版本」，**不判 ok** —— 满不满足取决于目标应用的 requires.vscode。
+    /// 装了 VS Code 但没把 `code` 装进 PATH（macOS 未跑 shell command）→ installed=false，
+    /// 由 PLAN 提示文案解释（不阻断）。
+    pub vscode: ToolInfo,
     pub wsl: WslInfo,
     pub installed_apps: Vec<InstalledApp>,
     pub port18789: PortInfo,
@@ -174,6 +180,23 @@ pub fn parse_python_version(out: &str) -> Option<String> {
     let rest = &line["Python ".len()..];
     // 取前导 数字/点（容忍 `3.13.0rc1` 这类预发布后缀）；至少 X.Y 两段才认
     let ver: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    let ver = ver.trim_end_matches('.');
+    let parts: Vec<&str> = ver.split('.').collect();
+    if parts.len() < 2 || parts.iter().any(|p| p.is_empty()) {
+        return None;
+    }
+    Some(ver.to_string())
+}
+
+/// `code --version` → `1.101.2`（首行就是版本号，后续 commit hash / 时间戳行忽略）。
+/// 首行取不出 `X.Y…` → None（调用方仍记 installed=true，**不臆造**版本）。
+pub fn parse_vscode_version(out: &str) -> Option<String> {
+    let line = out.lines().map(str::trim).find(|l| !l.is_empty())?;
+    // 取前导 数字/点（容忍 `1.102.0-insider` 这类后缀）；至少 X.Y 两段才认
+    let ver: String = line
         .chars()
         .take_while(|c| c.is_ascii_digit() || *c == '.')
         .collect();
@@ -541,6 +564,44 @@ fn python_info() -> ToolInfo {
     }
 }
 
+/// 单个 `code` CLI 命令探测：**只看 stdout** —— 命令不存在时错误在 stderr
+/// （unix `sh: code: command not found` / windows cmd「不是内部或外部命令」），
+/// stdout 空 → installed=false（不拿报错文本冒充「已安装」）。
+fn vscode_probe(program: &str, args: &[&str]) -> ToolInfo {
+    let absent = ToolInfo {
+        installed: false,
+        version: None,
+        ok: None,
+        note: None,
+    };
+    let Ok(out) = Command::new(program).args(args).output() else {
+        return absent;
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    if text.trim().is_empty() {
+        return absent;
+    }
+    ToolInfo {
+        installed: true,
+        version: parse_vscode_version(&text),
+        ok: None,
+        note: None,
+    }
+}
+
+/// 主机 VS Code CLI 探测（不判 ok：满不满足取决于目标应用的 requires.vscode）。
+/// windows 的 `code` 是 `code.cmd` 包装 → 走 `cmd /C`（与 probe.rs 同款）。
+fn vscode_info() -> ToolInfo {
+    #[cfg(windows)]
+    {
+        return vscode_probe("cmd", &["/C", "code", "--version"]);
+    }
+    #[cfg(not(windows))]
+    {
+        vscode_probe("code", &["--version"])
+    }
+}
+
 fn wsl_info() -> WslInfo {
     #[cfg(windows)]
     {
@@ -873,6 +934,7 @@ pub fn scan_system() -> ScanReport {
 
     let git = tool_info("git", &["--version"]);
     let python = python_info();
+    let vscode = vscode_info();
     let wsl = wsl_info();
     let apps = installed_apps();
     let port = port_info();
@@ -895,6 +957,7 @@ pub fn scan_system() -> ScanReport {
         node,
         git,
         python,
+        vscode,
         wsl,
         installed_apps: apps,
         port18789: port,
@@ -973,6 +1036,48 @@ mod tests {
         let real = python_info();
         if real.installed {
             assert!(real.version.is_some(), "能跑的 python 必须能解析出版本");
+        }
+    }
+
+    #[test]
+    fn vscode_version_parser() {
+        // `code --version` 三行：版本 / commit hash / 时间戳
+        assert_eq!(
+            parse_vscode_version("1.101.2\n8b17c54\n2026-09-10T12:00:00.000Z\n").as_deref(),
+            Some("1.101.2")
+        );
+        assert_eq!(parse_vscode_version("1.70\n").as_deref(), Some("1.70"));
+        assert_eq!(
+            parse_vscode_version("1.102.0-insider\n").as_deref(),
+            Some("1.102.0"),
+            "insider 后缀截掉"
+        );
+        assert_eq!(parse_vscode_version("\n\n1.101.2\n").as_deref(), Some("1.101.2"), "跳过空行");
+        // 非法输出 → None（不臆造版本）
+        assert_eq!(parse_vscode_version("not a version"), None);
+        assert_eq!(parse_vscode_version(""), None);
+        assert_eq!(parse_vscode_version("1"), None, "单段不认");
+    }
+
+    /// 探测分流：命令不存在（报错在 stderr、stdout 空）/ 有输出但解析不出 / 真实 code CLI。
+    #[cfg(unix)]
+    #[test]
+    fn vscode_probe_missing_garbage_and_real() {
+        let missing = vscode_probe("definitely-not-a-real-binary-aibox", &["--version"]);
+        assert!(!missing.installed, "命令不存在 → installed=false");
+        assert!(missing.version.is_none());
+
+        // stderr 有报错但 stdout 空（如 `sh: code: command not found`）→ 同样不算装了
+        let stderr_only = vscode_probe("sh", &["-c", "echo oops >&2; exit 1"]);
+        assert!(!stderr_only.installed, "stdout 空 = 没装（不拿报错冒充已装）");
+
+        let garbage = vscode_probe("sh", &["-c", "echo hello world"]);
+        assert!(garbage.installed, "有输出 = 命令存在");
+        assert!(garbage.version.is_none(), "解析不了 → version=None");
+
+        let real = vscode_info();
+        if real.installed {
+            assert!(real.version.is_some(), "能跑的 code 必须能解析出版本");
         }
     }
 
@@ -1166,6 +1271,8 @@ mod tests {
         assert!(v.get("diskFreeGb").is_some());
         assert!(v.get("python").is_some(), "python 前置字段进 wire 契约");
         assert!(v["python"].get("installed").is_some());
+        assert!(v.get("vscode").is_some(), "vscode 前置字段进 wire 契约");
+        assert!(v["vscode"].get("installed").is_some());
         assert!(v.get("memTotalGb").is_some());
         assert!(v.get("port18789").is_some());
         assert!(v.get("installedApps").is_some());

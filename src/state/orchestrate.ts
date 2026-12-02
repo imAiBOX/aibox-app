@@ -10,7 +10,7 @@
  */
 import { isMock, type AiboxEvent, type DownloadTask, type ExecTask, type ProbeSpec } from "../net/client";
 import i18n from "../i18n";
-import { cacheFileName, pythonSatisfies } from "./plan";
+import { cacheFileName, versionSatisfies } from "./plan";
 import type { Event, SessionSnapshot, Task } from "./types";
 
 /* ── 错误码 → 人话 i18n key（ErrorOverlay t(messageKey)） ── */
@@ -425,14 +425,16 @@ export function startExecute(deps: ExecuteDeps, ctx: ExecuteContext): ExecuteHan
       );
       exit = r;
     } catch (e) {
-      return fail(errCode(e, "EXEC_SPAWN_FAILED"), task.id, errorHumanOf(e, task.pythonPrereq));
+      return fail(errCode(e, "EXEC_SPAWN_FAILED"), task.id, errorHumanOf(e, task.pythonPrereq, task.vscodePrereq));
     }
     state.taskId = null;
     // 后端确认「是被取消的」→ 不是失败，是用户取消（前端已停编排）
     if (exit.cancelled) return "stopped";
     if (exit.code !== 0) {
-      // 安装输出里的 Python 前提失败 → 人话 + 下一步（原始报错仍完整留在任务日志）
-      return fail(`EXEC_EXIT_${exit.code}`, task.id, pythonGuidanceOf(exit.out, task.pythonPrereq));
+      // 安装输出里的前提失败（Python / VS Code CLI）→ 人话 + 下一步（原始报错仍完整留在任务日志）
+      const human =
+        pythonGuidanceOf(exit.out, task.pythonPrereq) ?? vscodeGuidanceOf(exit.out, task.vscodePrereq);
+      return fail(`EXEC_EXIT_${exit.code}`, task.id, human);
     }
 
     // Durable boundary: installer succeeded. Persist before probing so probe-only retry
@@ -526,7 +528,7 @@ export function pythonGuidanceOf(out: string, prereq?: PythonPrereq | null): str
   }
   if (!required && PY_NOT_FOUND.test(out)) required = prereq.required;
   if (!required && PY_NO_DIST.test(out)) {
-    if (prereq.detected && pythonSatisfies(prereq.detected, prereq.required)) return null;
+    if (prereq.detected && versionSatisfies(prereq.detected, prereq.required)) return null;
     required = prereq.required;
   }
   if (!required) return null;
@@ -537,11 +539,46 @@ export function pythonGuidanceOf(out: string, prereq?: PythonPrereq | null): str
     : i18n.t("python.missing", { req: required });
 }
 
+/** VS Code 前提上下文（PLAN 注入 `task.vscodePrereq`：registry requires.vscode + 本机检测） */
+export interface VscodePrereq {
+  required: string;
+  detected?: string;
+}
+
+/** 安装输出里的 VS Code CLI 失败模式（unix / Windows cmd / PowerShell 三种「命令不存在」） */
+const VS_NOT_FOUND =
+  /code:\s*command not found|is not recognized as (?:an internal or external command|the name of a cmdlet)/i;
+/** 引擎不兼容（VS Code 自己的报错：Unable to install extension … not compatible with VS Code 'X.Y.Z'，X.Y.Z = 本机版本） */
+const VS_INCOMPATIBLE = /not compatible with VS Code '([0-9][0-9.]*)'/;
+
+/**
+ * 安装失败输出 → **复用装前提示同一条 i18n 文案**（人话 + 下一步）。
+ *
+ * - 不吞证据：原始报错完整留在任务日志，这里只在错误弹层补一句人话；
+ * - 只在任务声明了 `requires.vscode` 时兜底（否则乱猜会把别的失败说成 VS Code 问题）；
+ * - `code` 不在 PATH（macOS 未跑 shell command / Windows 未入 PATH）→ 一律给「缺失」文案：
+ *   此时扫到的版本也帮不上忙，用户需要的是「怎么把 code 弄进 PATH」。
+ */
+export function vscodeGuidanceOf(out: string, prereq?: VscodePrereq | null): string | null {
+  if (!prereq) return null;
+  const incompatible = out.match(VS_INCOMPATIBLE);
+  if (incompatible) {
+    // 报错自带本机 VS Code 版本（工具说的比我们扫的准）
+    return i18n.t("vscode.need", { req: prereq.required, det: incompatible[1] });
+  }
+  if (VS_NOT_FOUND.test(out)) return i18n.t("vscode.missing", { req: prereq.required });
+  return null;
+}
+
 /**
  * 取 Rust `CommandError.human`（人话原因）；非结构化错误 → null。
- * 没有 Rust 人话时按已知失败模式给「下一步」（Python 前提类，见 `pythonGuidanceOf`）。
+ * 没有 Rust 人话时按已知失败模式给「下一步」（Python / VS Code 前提类，见 `pythonGuidanceOf`）。
  */
-export function errorHumanOf(e: unknown, pythonPrereq?: PythonPrereq | null): string | null {
+export function errorHumanOf(
+  e: unknown,
+  pythonPrereq?: PythonPrereq | null,
+  vscodePrereq?: VscodePrereq | null,
+): string | null {
   if (e && typeof e === "object" && "human" in e && typeof (e as { human: unknown }).human === "string") {
     return (e as { human: string }).human;
   }
@@ -549,7 +586,7 @@ export function errorHumanOf(e: unknown, pythonPrereq?: PythonPrereq | null): st
     e && typeof e === "object" && "message" in e && typeof (e as { message: unknown }).message === "string"
       ? (e as { message: string }).message
       : "";
-  return pythonGuidanceOf(msg, pythonPrereq);
+  return pythonGuidanceOf(msg, pythonPrereq) ?? vscodeGuidanceOf(msg, vscodePrereq);
 }
 
 /**

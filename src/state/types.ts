@@ -72,6 +72,12 @@ export interface Task {
    * 失败时（pip/preflight 报 python 类错）据此给「下一步」人话。
    */
   pythonPrereq?: { required: string; detected?: string };
+  /**
+   * 本包声明的 VS Code 前提（registry `package.requires.vscode` + 本机 scan.vscode）。
+   * PLAN 注入 target/required 任务；**只用于提示不用于阻断**（`code` 不在 PATH ≠ 没装 VS Code）。
+   * 失败时（`code: command not found` / 扩展装不上）据此给「下一步」人话。
+   */
+  vscodePrereq?: { required: string; detected?: string };
 }
 
 /** 体检报告左列行（由 ScanReport.checks + 顶层字段派生，S2/S1 侧栏共用） */
@@ -114,6 +120,11 @@ export interface Plan {
    * 计划页一次/应用展示，不在每个 task 重复。
    */
   pythonPrereq?: { required: string; detected?: string };
+  /**
+   * 装前 VS Code 前提提示（本机已满足 → 不带此字段）。
+   * 计划页一次/应用展示，不在每个 task 重复。
+   */
+  vscodePrereq?: { required: string; detected?: string };
 }
 
 /** 任意态 → ERROR 携带的人话错误码 */

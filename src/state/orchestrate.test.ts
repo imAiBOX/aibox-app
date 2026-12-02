@@ -10,6 +10,7 @@ import {
   errorCodeOf,
   errorHumanOf,
   pythonGuidanceOf,
+  vscodeGuidanceOf,
   type ExecuteApi,
   type ExecuteDeps,
 } from "./orchestrate";
@@ -725,5 +726,63 @@ describe("python 前提失败的人话兜底", () => {
     expect(errorHumanOf(e, prereq)).toContain(">=3.11");
     expect(errorHumanOf(e)).toBeNull();
     expect(errorHumanOf("not an object")).toBeNull();
+  });
+});
+
+describe("vscode 前提失败的人话兜底", () => {
+  const prereq = { required: ">=1.101.0", detected: "1.101.2" };
+
+  it("macOS `code: command not found` → 复用装前提示文案（缺失分支：怎么把 code 弄进 PATH）", () => {
+    const human = vscodeGuidanceOf("sh: code: command not found", prereq);
+    expect(human).toContain(">=1.101.0");
+    expect(human).toContain("PATH");
+  });
+
+  it("Windows cmd「不是内部或外部命令」→ 同一条缺失文案", () => {
+    const human = vscodeGuidanceOf(
+      "'code' is not recognized as an internal or external command, operable program or batch file.",
+      prereq,
+    );
+    expect(human).toContain(">=1.101.0");
+    expect(human).toContain("PATH");
+  });
+
+  it("PowerShell「The term 'code' is not recognized」→ 同一条缺失文案", () => {
+    const human = vscodeGuidanceOf(
+      "code : The term 'code' is not recognized as the name of a cmdlet, function, script file, or operable program.",
+      prereq,
+    );
+    expect(human).toContain("PATH");
+  });
+
+  it("引擎不兼容（VS Code 自带报错里的本机版本）→ need 分支带报错自带的版本", () => {
+    const out =
+      "ERROR: Unable to install extension 'saoudrizwan.claude-dev' as it is not compatible with VS Code '1.70.0'.";
+    const human = vscodeGuidanceOf(out, prereq);
+    expect(human).toContain("1.70.0"); // 报错说的本机版本（比我们扫的准）
+    expect(human).toContain(">=1.101.0"); // registry 声明的要求
+  });
+
+  it("任务没声明 requires.vscode → 不猜（别的失败不说成 VS Code 问题）", () => {
+    expect(vscodeGuidanceOf("sh: code: command not found", undefined)).toBeNull();
+    expect(vscodeGuidanceOf("sh: code: command not found", null)).toBeNull();
+  });
+
+  it("无关输出 → null（不硬凑人话）", () => {
+    expect(vscodeGuidanceOf("ERROR: net::ERR_CONNECTION_REFUSED", prereq)).toBeNull();
+    expect(vscodeGuidanceOf("requires a different Python: 3.9.6 not in '>=3.11'", prereq)).toBeNull();
+  });
+
+  it("errorHumanOf：Rust human 优先；没有 human 时按 VS Code 失败模式给下一步", () => {
+    const e = new Error("sh: code: command not found");
+    expect(errorHumanOf(e, undefined, prereq)).toContain("PATH");
+    expect(errorHumanOf("not an object", undefined, prereq)).toBeNull();
+  });
+
+  it("同一输出同时命中两种前提 → python 先判（只出一句人话）", () => {
+    const out = "python3 not found; sh: code: command not found";
+    const human = errorHumanOf(new Error(out), { required: ">=3.11" }, prereq);
+    expect(human).toContain("Python");
+    expect(human).not.toContain("PATH");
   });
 });

@@ -378,6 +378,11 @@
     "need": "此应用需要 Python {{req}}，本机检测到 {{det}}。安装可能失败——建议先安装对应版本的 Python 后重试。",
     "missing": "此应用需要 Python {{req}}，本机未检测到 Python。安装可能失败——建议先安装 Python {{req}} 后重试。"
   },
+  "vscode": {
+    "title": "安装前提提示",
+    "need": "此应用需要 VS Code {{req}} 及其命令行工具（code 命令），本机检测到 VS Code {{det}}。安装可能失败——请先把 VS Code 升级到 {{req}} 后重试。",
+    "missing": "此应用需要 VS Code {{req}} 的命令行工具（code 命令），本机未检测到。请先安装 VS Code；如果已经装过，请在其命令面板（Cmd/Ctrl+Shift+P）运行 \"Shell Command: Install 'code' command in PATH\"（macOS），或确认安装时勾选了 Add to PATH（Windows），然后重试。"
+  },
   "config": {
     "key": {
       "empty": "先把 key 粘进来",

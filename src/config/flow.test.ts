@@ -146,6 +146,7 @@ describe("VERIFY 流转与弱判定拒绝", () => {
         node: { installed: false },
         git: { installed: true, version: "2.56.0" },
         python: { installed: true, version: "3.11.9" },
+        vscode: { installed: true, version: "1.101.2" },
         wsl: { installed: false },
         installedApps: [],
         port18789: { occupied: false },
