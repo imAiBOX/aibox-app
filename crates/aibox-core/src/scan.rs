@@ -704,6 +704,17 @@ fn versioned_bin_dirs(parent: &Path, bin: &str) -> Vec<PathBuf> {
         .collect()
 }
 
+/// 目录名归一（去尾部分隔符；`/`、`C:\` 这类根原样保留）——否则 `d.contains(&parent)`
+/// 这类比较会因为 PATH 里 `…/bin/` 与 `…/bin` 写法不同而假失败。
+fn norm_dir(seg: &str) -> PathBuf {
+    let trimmed = seg.trim_end_matches(['/', '\\']);
+    if trimmed.is_empty() || trimmed.ends_with(':') {
+        PathBuf::from(seg)
+    } else {
+        PathBuf::from(trimmed)
+    }
+}
+
 /// 当前进程 PATH 里的目录（存在的才收；保持顺序）。
 fn path_dirs() -> Vec<PathBuf> {
     let sep = if cfg!(windows) { ';' } else { ':' };
@@ -711,7 +722,7 @@ fn path_dirs() -> Vec<PathBuf> {
         .unwrap_or_default()
         .split(sep)
         .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
+        .map(norm_dir)
         .filter(|d| d.is_dir())
         .collect()
 }
@@ -843,13 +854,13 @@ pub fn tool_candidates(tool: &str) -> Vec<ToolCandidate> {
 }
 
 /// 在给定候选里挑「能跑 + 版本最高」的（候选由调用方给 → 单测可注入临时目录）。
-/// 每个候选用 `--version` 实跑验证；总预算 3s（超了就用已找到的最好结果——体检/探测
-/// 都在这里拿 PATH，不能让一个挂死的候选把 15s probe 预算吃光）。
+/// 每个候选用 `--version` 实跑验证；总预算 6s（超了就用已找到的最好结果——发现发生在
+/// exec/probe 启动之前，不计入它们的超时，但也不能让一个挂死的候选把用户晾着）。
 pub fn discover_from(tool: &str, candidates: &[ToolCandidate]) -> Option<DiscoveredTool> {
     let started = Instant::now();
     let mut best: Option<DiscoveredTool> = None;
     for (i, cand) in candidates.iter().enumerate() {
-        if i > 0 && started.elapsed() > Duration::from_secs(3) {
+        if i > 0 && started.elapsed() > Duration::from_secs(6) {
             break;
         }
         let Some((out, err)) = run_version(&cand.program, &cand.args) else {
@@ -1825,40 +1836,64 @@ mod tests {
         assert!(tool_path_env_with(&[], "/usr/bin").is_empty(), "没发现就不动 PATH");
     }
 
-    /// exec/probe 拿到的 env：发现的目录确实排在原 PATH 之前。
+    /// exec/probe 拿到的 env：**只前置、不重写**——PATH 头部是真实存在的目录，原 PATH 原样跟在后面。
+    ///
+    /// 不比对「两轮发现给出同一批目录」：发现带总预算，机器高负载时两轮可能截断在不同位置
+    /// （CI 实测），那是降级而非错误——单轮结果自洽才是契约（纯函数侧见 tool_path_env_with）。
     #[test]
     fn exec_path_env_puts_discovered_dirs_first() {
         let env = exec_path_env();
         let dirs = exec_tool_dirs();
-        assert_eq!(env.is_empty(), dirs.is_empty());
+        assert_eq!(env.is_empty(), dirs.is_empty(), "没发现就不动 PATH");
         if let Some((key, path)) = env.first() {
             assert_eq!(key, "PATH");
-            for d in &dirs {
-                let head = path.strip_prefix(&d.to_string_lossy().to_string());
-                assert!(head.is_some(), "注入目录必须在 PATH 最前: {path} (缺少 {d:?})");
+            let sep = if cfg!(windows) { ';' } else { ':' };
+            let head = path.split(sep).next().unwrap_or("");
+            assert!(!head.is_empty(), "PATH 头部不能是空串: {path}");
+            assert!(
+                std::path::Path::new(head).is_dir(),
+                "PATH 头部必须是真实目录: {head}"
+            );
+            let base = std::env::var("PATH").unwrap_or_default();
+            if !base.is_empty() {
+                assert!(
+                    path.ends_with(&base),
+                    "原 PATH 必须原样保留在后面（只前置不重写）"
+                );
             }
         }
     }
 
-    /// 真机发现冒烟：能跑就必有版本；整轮不能拖体检（预算护栏）。
+    /// 真机发现冒烟：能跑就必有版本；单轮发现不能拖体检（预算护栏）。
     #[test]
     fn discovery_on_this_machine_is_bounded() {
         let started = Instant::now();
         let python = discover_tool("python");
+        let python_elapsed = started.elapsed();
+        let started = Instant::now();
         let node = discover_tool("node");
-        let elapsed = started.elapsed();
-        assert!(elapsed < Duration::from_secs(6), "发现不能拖体检: {elapsed:?}");
+        let node_elapsed = started.elapsed();
+        // 单轮预算 6s（+单个候选 2s 超时的尾差）——超了说明发现失控
+        assert!(
+            python_elapsed < Duration::from_secs(12),
+            "python 发现不能拖体检: {python_elapsed:?}"
+        );
+        assert!(
+            node_elapsed < Duration::from_secs(12),
+            "node 发现不能拖体检: {node_elapsed:?}"
+        );
         for found in [python, node].into_iter().flatten() {
             assert!(!found.dir.as_os_str().is_empty());
             assert!(!found.version.is_empty());
             assert!(found.path.is_file());
         }
-        // scan 字段与发现结果一致（python_info/node_info 同源）
-        if let Some(found) = discover_tool("python") {
-            assert_eq!(python_info().version.as_deref(), Some(found.version.as_str()));
+        // scan 字段同源：发现到了 → 对应 ToolInfo 必然 installed（不比对版本号：
+        // python_info 内部是另一轮发现，负载下可能截断在不同候选）
+        if discover_tool("python").is_some() {
+            assert!(python_info().installed);
         }
-        if let Some(found) = discover_tool("node") {
-            assert_eq!(node_info().version.as_deref(), Some(found.version.as_str()));
+        if discover_tool("node").is_some() {
+            assert!(node_info().installed);
         }
     }
 }

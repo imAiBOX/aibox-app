@@ -674,7 +674,11 @@ mod tool_path_tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// 真实安装路径端到端：`python3 -c ...` 在注入后的子进程里能跑（本机有 python 才断言）。
+    /// 真实安装路径端到端：注入 PATH 后，子进程里的 `python3` **解析到注入目录**（且真能跑）。
+    ///
+    /// 断言用 `shutil.which`（PATH 解析结果）而不是 `sys.executable`——后者可能是
+    /// 符号链接指向的真实路径（`/usr/local/bin/python3` → toolcache 里的 `python3.12`），
+    /// 那不是我们注入的目录，拿它断言会在不同机器上假失败。
     #[cfg(unix)]
     #[test]
     fn injected_python_is_usable_by_subprocess() {
@@ -686,7 +690,7 @@ mod tool_path_tests {
             program: "sh",
             args: &[
                 "-c".to_string(),
-                "python3 -c 'import sys; print(sys.executable)'".to_string(),
+                "python3 -c 'import shutil; print(shutil.which(\"python3\"))'".to_string(),
             ],
             cwd: None,
             env: &crate::scan::tool_path_env_with(
@@ -698,13 +702,16 @@ mod tool_path_tests {
         })
         .unwrap();
         assert_eq!(out.code, 0, "注入后 python3 必须能跑: {}", out.out);
-        let exe = out.out.trim();
-        assert!(exe.starts_with('/'), "sys.executable: {exe}");
-        // 跑起来的那个必须住在我们注入的目录里
-        let parent = std::path::Path::new(exe)
+        let resolved = out.out.trim().lines().last().unwrap_or_default().trim();
+        assert!(resolved.starts_with('/'), "which(python3): {resolved}");
+        // 解析到的必须住在我们注入的某个目录里
+        let parent = std::path::Path::new(resolved)
             .parent()
             .map(|p| p.to_path_buf())
             .unwrap_or_default();
-        assert!(dirs.contains(&parent), "python3 来自注入目录 {parent:?}（候选 {dirs:?}）");
+        assert!(
+            dirs.contains(&parent),
+            "python3 来自注入目录 {parent:?}（候选 {dirs:?}）"
+        );
     }
 }
