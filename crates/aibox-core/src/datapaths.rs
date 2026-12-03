@@ -95,19 +95,35 @@ pub fn resolve(raw: &str, home_real: &Path) -> Decision {
     let home_lexical = paths::home_dir();
     let expanded = expand(trimmed, home_real);
     let norm = lexical_normalize(&expanded);
+    // 归一 verbatim 前缀后再比较（Windows canonicalize 带 `\\?\`，声明路径通常不带）。
+    let norm_c = strip_verbatim(&norm);
+    let home_real_c = strip_verbatim(home_real);
+    let home_lex_c = strip_verbatim(&home_lexical);
 
     // ① home 本身（`~` / `~/.` / home 绝对路径）→ 拒绝
-    if norm == *home_real || norm == home_lexical {
+    if norm_c == home_real_c || norm_c == home_lex_c {
         return Decision::Refused(Refusal::HomeRoot);
     }
 
     // ② 相对 home 的路径
-    let rel = match norm.strip_prefix(home_real) {
+    let rel = match norm_c.strip_prefix(&home_real_c) {
         Ok(r) => r.to_path_buf(),
-        Err(_) => match norm.strip_prefix(&home_lexical) {
-            Ok(r) => r.to_path_buf(),
-            Err(_) => return Decision::Refused(Refusal::OutsideHome),
-        },
+        Err(_) => {
+            // 词法 home 兜底：只在「词法 home 确实解析到同一个 home」（home 被软链搬家、
+            // 声明路径用词法写法）时才可用。否则（如 Windows 上 %TEMP% 在 %USERPROFILE%
+            // 之内、但本次 home 是 Temp 下的子目录）会把 home 之外的路径错当成 home 内，
+            // 造出一个对不上号的白名单条目 → 必须判越界。
+            let lexical_maps_home = fs::canonicalize(&home_lexical)
+                .map(|c| strip_verbatim(&c) == home_real_c)
+                .unwrap_or(false);
+            if !lexical_maps_home {
+                return Decision::Refused(Refusal::OutsideHome);
+            }
+            match norm_c.strip_prefix(&home_lex_c) {
+                Ok(r) => r.to_path_buf(),
+                Err(_) => return Decision::Refused(Refusal::OutsideHome),
+            }
+        }
     };
     if rel.as_os_str().is_empty() {
         return Decision::Refused(Refusal::HomeRoot);
@@ -122,7 +138,9 @@ pub fn resolve(raw: &str, home_real: &Path) -> Decision {
             }
             // 祖先是链接且解析到 home 之外 → 越界（Windows junction 只有 canonicalize 拦得住）
             if let Ok(c) = fs::canonicalize(&abs) {
-                if !(c == *home_real || c.starts_with(home_real)) {
+                // 比较前双方都去 verbatim 前缀（canonicalize 带、调用方传的 home 可能不带）
+                let c = strip_verbatim(&c);
+                if !(c == home_real_c || c.starts_with(&home_real_c)) {
                     return Decision::Refused(Refusal::OutsideHome);
                 }
             }
@@ -199,6 +217,31 @@ pub fn lexical_normalize(p: &Path) -> PathBuf {
         }
     }
     out
+}
+
+/// 去掉 Windows verbatim 前缀（`\\?\C:\x` → `C:\x`；`\\?\UNC\srv\share` → `\\srv\share`）。
+///
+/// `fs::canonicalize` 在 Windows 上一律返回 verbatim 形式，而声明路径（registry
+/// `dataPaths` / 测试夹具）通常是普通 `C:\...` —— 不先归一就会 `strip_prefix` 失配，
+/// 错误地落到词法 home 兜底（把相对位置算错 → 白名单条目对不上号）。
+/// 非 Windows 为恒等；非 UTF-8 路径原样返回（宁可失配 fail-closed，不改写）。
+fn strip_verbatim(p: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(s) = p.to_str() {
+            if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+                return PathBuf::from(format!(r"\\{rest}"));
+            }
+            if let Some(rest) = s.strip_prefix(r"\\?\") {
+                return PathBuf::from(rest);
+            }
+        }
+        p.to_path_buf()
+    }
+    #[cfg(not(windows))]
+    {
+        p.to_path_buf()
+    }
 }
 
 #[cfg(test)]
