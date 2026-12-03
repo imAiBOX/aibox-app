@@ -192,12 +192,14 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
-    /// 本地一次性 HTTP 服务器：延迟 `delay_ms` 后回 200。返回 URL 与实际端口。
+    /// 本地 HTTP 服务器：延迟 `delay_ms` 后回 200。返回 URL 与实际端口。
+    /// **循环 accept**：串行基线与并发实测各要连一轮（旧版单次 accept 只能测一次）。
     fn serve(delay_ms: u64) -> (String, u16) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let addr = listener.local_addr().expect("local addr");
         thread::spawn(move || {
-            if let Ok((mut stream, _)) = listener.accept() {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { break };
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
                 let mut buf = [0u8; 8192];
                 let _ = stream.read(&mut buf);
@@ -248,10 +250,16 @@ mod tests {
     }
 
     /// D4 并发探测：本地 TcpListener mock（快/慢/死三通道）。
+    ///
+    /// 计时断言用**同测试内的串行基线**（同样三个 URL 逐个探一遍）做相对比较，
+    /// 不用绝对毫秒阈值：实测（Windows + 代理/TUN 驱动环境）对「已释放端口」的
+    /// loopback 连接拒绝就要 ~2s（.NET TcpClient 同样 2s，纯 OS 行为、非本仓代码），
+    /// 绝对阈值 `<500ms` 在这类机器上必假失败。相对基线同时兼容快/慢机器，
+    /// 且依然能识别「退化成串行」（串行实现 ≈ 基线，不可能比基线还快 150ms）。
     #[test]
     fn d4_concurrent_probe_with_local_mock_servers() {
-        let (fast_url, fast_port) = serve(50);
-        let (slow_url, slow_port) = serve(250);
+        let (fast_url, fast_port) = serve(300);
+        let (slow_url, slow_port) = serve(600);
         let dead = dead_url();
 
         let targets = vec![
@@ -281,14 +289,23 @@ mod tests {
             ..DoctorDeps::default()
         };
 
+        // ① 串行基线：同样三个 URL 用同一探针逐个探（含死端口，两轮环境代价对等）
+        let baseline_start = std::time::Instant::now();
+        for url in [fast_url.as_str(), slow_url.as_str(), dead.as_str()] {
+            let _ = deps.http.head(url, deps.timeout);
+        }
+        let serial = baseline_start.elapsed();
+
+        // ② 并发实测：必须比串行基线**快至少 150ms**（并发才有这个余量；
+        //    串行实现只会 ≥ 基线）
         let start = std::time::Instant::now();
         let card = run(&targets, &deps);
         let elapsed = start.elapsed();
 
-        // 并发：总耗时应接近最慢一路（250ms），而非三路串行（≥300ms+）
         assert!(
-            elapsed < Duration::from_millis(500),
-            "probes should run concurrently, took {elapsed:?}"
+            elapsed + Duration::from_millis(150) < serial,
+            "probes should run concurrently: concurrent {elapsed:?} vs serial baseline {serial:?}; rows={:?}",
+            card.detail["rows"]
         );
 
         assert_eq!(card.item, DiagCode::D4);
