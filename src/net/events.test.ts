@@ -11,6 +11,7 @@ import {
   LOG_CAP_BYTES,
   startTauriEvents,
   TOAST_MS,
+  truncateLogLine,
 } from "./events";
 import { emitEvent } from "./client";
 import i18n from "../i18n";
@@ -125,11 +126,35 @@ describe("日志环形缓冲（4KB 截断）", () => {
     expect(lines[lines.length - 1]).toBe("line-19".padEnd(10, "x"));
   });
 
-  it("单行超限 → 截尾保留", () => {
+  it("单行超限 → 头尾对半截断（不再是 head-only）", () => {
     const buf = createLogBuffer(50);
     buf.push("y".repeat(500));
     expect(buf.bytes()).toBeLessThanOrEqual(50);
     expect(buf.lines()).toHaveLength(1);
+    const line = buf.lines()[0];
+    expect(line).toContain("[truncated"); // 中间截断标记
+    expect(line.endsWith("y")).toBe(true); // 尾部保留
+    expect(line.startsWith("yyyy")).toBe(true); // 头部保留
+  });
+
+  it("超长单行截断后尾部报错串仍保留（人话兤底靠尾部）", () => {
+    const buf = createLogBuffer(300);
+    const tail = "ERROR: Package 'nanobot-ai' requires a different Python: 3.9.6";
+    buf.push("[install] pip install -r requirements.txt\n" + "x".repeat(2000) + "\n" + tail);
+    const line = buf.lines()[0];
+    expect(line.startsWith("[install]")).toBe(true); // 头部保留
+    expect(line).toContain(tail); // 尾部目标串完整保留
+    expect(line).toContain("[truncated");
+    expect(buf.bytes()).toBeLessThanOrEqual(300);
+  });
+
+  it("UTF-8 字节边界安全：多字节字符不被切碎", () => {
+    const buf = createLogBuffer(120);
+    buf.push("中".repeat(500)); // 1500 字节
+    const line = buf.lines()[0];
+    expect(buf.bytes()).toBeLessThanOrEqual(120);
+    expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(119);
+    expect(line).not.toContain("\uFFFD"); // 无半截字符（不 panic 不乱码）
   });
 
   it("log_line 事件喂入", () => {
@@ -148,6 +173,30 @@ describe("日志环形缓冲（4KB 截断）", () => {
     buf.clear();
     expect(buf.lines()).toEqual([]);
     expect(buf.bytes()).toBe(0);
+  });
+});
+
+describe("truncateLogLine（纯函数，对齐 Rust truncate_head_tail）", () => {
+  const enc = new TextEncoder();
+
+  it("不超限 → 原样返回", () => {
+    expect(truncateLogLine("hello", 100)).toBe("hello");
+    expect(truncateLogLine("中文行", 9)).toBe("中文行"); // 恰好 9 字节
+  });
+
+  it("超限 → 头尾对半 + 标记，总字节 ≤ max", () => {
+    const t = truncateLogLine("a".repeat(1000), 100);
+    expect(enc.encode(t).length).toBeLessThanOrEqual(100);
+    expect(t.startsWith("a")).toBe(true);
+    expect(t.endsWith("a")).toBe(true);
+    expect(t).toContain("[truncated, 1000 bytes total]");
+  });
+
+  it("上限放不下标记 → 纯头部截断（仍 ≤ max、边界安全）", () => {
+    const t = truncateLogLine("中".repeat(100), 10);
+    expect(enc.encode(t).length).toBeLessThanOrEqual(10);
+    expect(t).not.toContain("[truncated");
+    expect(t).not.toContain("\uFFFD");
   });
 });
 

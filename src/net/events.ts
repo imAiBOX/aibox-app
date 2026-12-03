@@ -150,6 +150,48 @@ export function feedToastFromEvents(
 /* ── 日志环形缓冲（只读抽屉数据源；4KB 截断） ── */
 export const LOG_CAP_BYTES = 4096;
 
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder("utf-8");
+/** UTF-8 多字节序列的后续字节（10xxxxxx） */
+const isUtf8Continuation = (b: number) => (b & 0xc0) === 0x80;
+
+/**
+ * 单行超限截断：**头尾对半 + 中间截断标记**，UTF-8 字节边界安全。
+ *
+ * 对齐 Rust 侧同一核心（`aibox_core::exec::truncate_head_tail`，
+ * `truncate_utf8` / `tasklog::truncate_line` 都走它）——报错常在行尾
+ * （pip/编译器的结论在最后一行），旧版 head-only 会把尾部结论切没。
+ * 标记用行级变体 `...[truncated, N bytes total]`（不内嵌换行，保持
+ * `lines()` 的行原子性）；上限放不下「头+标记+尾」时退化为纯头部截断。
+ */
+export function truncateLogLine(text: string, maxBytes: number): string {
+  const max = Math.max(0, Math.floor(maxBytes));
+  const bytes = utf8Encoder.encode(text);
+  if (bytes.length <= max) return text;
+  const marker = `...[truncated, ${bytes.length} bytes total]`;
+  const markerBytes = utf8Encoder.encode(marker);
+  const budget = max - markerBytes.length;
+  if (budget < 2) {
+    // 上限放不下「头 + 标记 + 尾」→ 退化为纯头部截断（仍 ≤ max、边界安全）
+    let end = Math.min(max, bytes.length);
+    while (end > 0 && isUtf8Continuation(bytes[end])) end--;
+    return utf8Decoder.decode(bytes.subarray(0, end));
+  }
+  const headLen = Math.floor(budget / 2);
+  const tailLen = budget - headLen;
+  let headEnd = Math.min(headLen, bytes.length);
+  while (headEnd > 0 && isUtf8Continuation(bytes[headEnd])) headEnd--;
+  let tailStart = bytes.length - tailLen;
+  while (tailStart < bytes.length && isUtf8Continuation(bytes[tailStart])) tailStart++;
+  const head = bytes.subarray(0, headEnd);
+  const tail = bytes.subarray(tailStart);
+  const out = new Uint8Array(headEnd + markerBytes.length + (bytes.length - tailStart));
+  out.set(head, 0);
+  out.set(markerBytes, headEnd);
+  out.set(tail, headEnd + markerBytes.length);
+  return utf8Decoder.decode(out);
+}
+
 export interface LogBuffer {
   push(text: string): void;
   lines(): string[];
@@ -170,9 +212,10 @@ export function createLogBuffer(capBytes: number = LOG_CAP_BYTES): LogBuffer {
   };
   return {
     push(text) {
-      // 单行超限：截尾保留（4KB/任务语义）
+      // 单行超限：头尾对半截断（保尾；对齐 Rust truncate_utf8 语义）。
+      // 预留 1 字节给行尾换行的计数，保证 bytes() ≤ cap。
       let line = text;
-      if (lineBytes(line) > capBytes) line = line.slice(0, capBytes - 1);
+      if (lineBytes(line) > capBytes) line = truncateLogLine(line, Math.max(0, capBytes - 1));
       lines.push(line);
       size += lineBytes(line);
       trim();
