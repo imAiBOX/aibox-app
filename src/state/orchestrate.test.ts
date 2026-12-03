@@ -690,6 +690,17 @@ describe("python 前提失败的人话兜底", () => {
     expect(human).toContain("3.9.6");
   });
 
+  it("4KB 截断后的「头+标记+尾」形态仍命中（Rust truncate_utf8 保尾契约）", () => {
+    // 长安装输出被截断后，报错只在尾部存活：pythonGuidanceOf 必须还能匹配
+    const head = "[install] pip install -r requirements.txt\n" + "x".repeat(3000);
+    const marker = "\n...[truncated, 99999 bytes total]\n";
+    const tail =
+      "ERROR: Package 'nanobot-ai' requires a different Python: 3.9.6 not in '>=3.11'";
+    const human = pythonGuidanceOf(head + marker + tail, prereq);
+    expect(human).toContain(">=3.11");
+    expect(human).toContain("3.9.6");
+  });
+
   it("安装脚本 preflight（python3 >= 3.10 required）→ 人话", () => {
     const human = pythonGuidanceOf("[install] FAIL: python3 >= 3.10 required", {
       required: ">=3.10",

@@ -203,11 +203,12 @@ pub fn parse_response(provider: &str, body: &str) -> CoreResult<String> {
     }
 }
 
-/// 响应体截断 + 脱敏（给错误串用；不进 key）。
+/// 响应体脱敏 + 截断（给错误串用；不进 key）。
+/// **先脱敏后截断**：截断保尾后，跨切点的 key 可能只剩尾段（无 `sk-` 前缀，
+/// 正则匹配不到）；先对全文脱敏则无论从哪切都只剩掩码。
 fn redact_body(body: &str) -> String {
-    let cut = crate::exec::truncate_utf8(body, 300).replace('\n', " ");
-    let (masked, _) = crate::redact::scan_and_mask(&cut);
-    masked
+    let (masked, _) = crate::redact::scan_and_mask(body);
+    crate::exec::truncate_utf8(&masked, 300).replace('\n', " ")
 }
 
 /// 非 2xx → 结构化错误（保留 provider 错误摘要，key 已不在 URL 之外出现）。
@@ -220,7 +221,11 @@ pub fn http_error(provider: &str, status: u16, body: &str) -> CoreError {
                 .and_then(|m| m.as_str())
                 .map(String::from)
         })
-        .unwrap_or_else(|| crate::exec::truncate_utf8(body, 200).replace('\n', " "));
+        .unwrap_or_else(|| {
+            // 先脱敏后截断（同 redact_body：保尾后跨切点 key 可能只剩尾段）
+            let (masked, _) = crate::redact::scan_and_mask(body);
+            crate::exec::truncate_utf8(&masked, 200).replace('\n', " ")
+        });
     // 服务端可能回显 key → 强制脱敏
     let (msg, _) = crate::redact::scan_and_mask(&raw);
     CoreError::new(
@@ -320,6 +325,18 @@ mod tests {
         assert_eq!(e.code, "VERIFY_BAD_RESPONSE");
         assert!(!e.human.contains("sk-ant-SECRET1234"), "响应体未脱敏: {}", e.human);
         assert!(e.human.contains("sk-****1234"), "应保留脱敏标记: {}", e.human);
+    }
+
+    #[test]
+    fn long_body_key_at_tail_is_redacted_before_truncation() {
+        // 截断改为「掠头去尾」后，尾部的 key 会进入截断窗口；
+        // 必须先对全文脱敏再截断，否则跨切点的 key 只剩无前缀尾段、正则匹配不到
+        let key = "sk-ant-SECRET1234";
+        let body = format!("{}bad {} {}", "A".repeat(400), key, "B".repeat(400));
+        let cut = redact_body(&body);
+        assert!(cut.len() <= 300, "len={}", cut.len());
+        assert!(!cut.contains(key), "尾部 key 泄露: {cut}");
+        assert!(!cut.contains("SECRET1234"), "key 片段泄露: {cut}");
     }
 
     #[test]

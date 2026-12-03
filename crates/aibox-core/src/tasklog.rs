@@ -77,17 +77,14 @@ pub fn append(app: &str, task: &str, line: &str) -> Option<PathBuf> {
     append_at(&paths::logs_dir(), &fsops::today_date(), app, task, line)
 }
 
-/// 单行截断（超长加标记；UTF-8 字符边界安全）。
+/// 单行截断（超长加标记；UTF-8 字符边界安全）：**掠头去尾都保留**——
+/// 行尾常是报错结论（exec 行的 out 尾部），与 `exec::truncate_utf8` 同语义。
 fn truncate_line(s: &str, max: usize) -> String {
     if s.len() <= max {
         return s.to_string();
     }
     let marker = format!("...[truncated, {} bytes total]", s.len());
-    let mut end = max.saturating_sub(marker.len());
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{}", &s[..end], marker)
+    crate::exec::truncate_head_tail(s, max, &marker)
 }
 
 /// 任务名（DownloadTask/ExecTask id）→ 日志安全段。
@@ -159,6 +156,14 @@ mod tests {
         assert!(t.len() <= 1024);
         assert!(t.contains("[truncated"));
         assert_eq!(truncate_line("short", 1024), "short");
+        // 尾部保留：行尾的报错结论不能被截掉
+        let mut s = "head ".to_string();
+        s.push_str(&"y".repeat(9_000));
+        s.push_str(" TAIL_ERROR_CONCLUSION");
+        let t2 = truncate_line(&s, 1024);
+        assert!(t2.len() <= 1024);
+        assert!(t2.contains("TAIL_ERROR_CONCLUSION"), "尾部必须保留");
+        assert!(t2.starts_with("head "), "头部必须保留");
     }
 
     #[test]

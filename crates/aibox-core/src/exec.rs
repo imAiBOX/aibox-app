@@ -133,18 +133,44 @@ pub fn timeout_from_env() -> Duration {
     Duration::from_millis(ms)
 }
 
-/// 截断到 ≤ `max` 字节（UTF-8 字符边界安全），超出追加行标记。
+/// 截断到 ≤ `max` 字节（UTF-8 字符边界安全）：**掠头去尾都保留**——
+/// pip/编译器的报错常在输出尾部（如 `requires a different Python`），
+/// 只留头部会让前端的人话兜底（`pythonGuidanceOf`）失配。头尾对半 +
+/// 中间插截断标记；上限极小（放不下标记）时退化为纯头部截断。
 pub fn truncate_utf8(s: &str, max: usize) -> String {
     if s.len() <= max {
         return s.to_string();
     }
-    let marker = format!("\n...[truncated, {} bytes total]", s.len());
-    let mut end = max.saturating_sub(marker.len());
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
+    let marker = format!("\n...[truncated, {} bytes total]\n", s.len());
+    truncate_head_tail(s, max, &marker)
+}
+
+/// 掠头去尾式截断核心：头尾对半 + 中间插 `marker`，总长 ≤ `max`，
+/// UTF-8 字符边界安全（头向下取整、尾向上取整，只缩不超）。
+pub(crate) fn truncate_head_tail(s: &str, max: usize, marker: &str) -> String {
+    if s.len() <= max {
+        return s.to_string();
     }
-    let head: String = s[..end].to_string();
-    format!("{head}{marker}")
+    let budget = max.saturating_sub(marker.len());
+    if budget < 2 {
+        // 上限放不下「头 + 标记 + 尾」→ 退化为纯头部截断（仍 ≤ max、边界安全）
+        let mut end = max;
+        while end > 0 && !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        return s[..end].to_string();
+    }
+    let head_len = budget / 2;
+    let tail_len = budget - head_len;
+    let mut head_end = head_len;
+    while head_end > 0 && !s.is_char_boundary(head_end) {
+        head_end -= 1;
+    }
+    let mut tail_start = s.len() - tail_len;
+    while tail_start < s.len() && !s.is_char_boundary(tail_start) {
+        tail_start += 1;
+    }
+    format!("{}{}{}", &s[..head_end], marker, &s[tail_start..])
 }
 
 /// npm 前缀路线的默认 cwd：`~/.aibox/prefix`（隔离原则，不写系统目录）。
@@ -456,9 +482,33 @@ mod tests {
         assert_eq!(truncate_utf8("hello", 100), "hello");
         let long = "中".repeat(100); // 300 bytes
         let t = truncate_utf8(&long, 50);
-        assert!(t.len() <= 50 + 60);
+        assert!(t.len() <= 50, "len={}", t.len());
         assert!(t.contains("[truncated"));
-        // 不 panic = 字符边界处理正确
+        // 不 panic = 字符边界处理正确（头尾切点都在字符边界上）
+    }
+
+    #[test]
+    fn truncate_utf8_keeps_tail_for_guidance() {
+        // pip 报错常在长输出尾部：截断后尾部目标串必须存活，
+        // 否则前端 pythonGuidanceOf 匹配不到 → 人话兑底失配
+        let tail = "ERROR: Package 'nanobot-ai' requires a different Python: 3.9.6 not in '>=3.11'";
+        let mut s = "head-line\n".to_string();
+        s.push_str(&"x".repeat(10_000));
+        s.push('\n');
+        s.push_str(tail);
+        let t = truncate_utf8(&s, 4096);
+        assert!(t.len() <= 4096, "len={}", t.len());
+        assert!(t.starts_with("head-line"), "头部保留");
+        assert!(t.contains(tail), "尾部目标串保留: {}", &t[t.len().saturating_sub(120)..]);
+        assert!(t.contains("[truncated"));
+    }
+
+    #[test]
+    fn truncate_utf8_tiny_max_degrades_to_head() {
+        // 上限连标记都放不下 → 纯头部截断，仍 ≤ max 且不切字符边界
+        let s = "中".repeat(100);
+        let t = truncate_utf8(&s, 10);
+        assert!(t.len() <= 10, "len={}", t.len());
     }
 
     #[cfg(unix)]
@@ -504,18 +554,20 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn output_is_truncated_to_4kb() {
-        // ~24KB 输出
+        // ~24KB 输出 + 尾部独有标记（尾部必须存活）
         let out = run(&spec(
             ExecKind::Script,
             "sh",
             &[
                 "-c",
-                "i=0; while [ $i -lt 3000 ]; do echo aaaaaaaa; i=$((i+1)); done",
+                "i=0; while [ $i -lt 3000 ]; do echo aaaaaaaa; i=$((i+1)); done; echo TAIL_UNIQUE_MARKER",
             ],
         ))
         .unwrap();
         assert!(out.out.len() <= MAX_OUT_BYTES, "len={}", out.out.len());
         assert!(out.out.contains("[truncated"));
+        assert!(out.out.contains("TAIL_UNIQUE_MARKER"), "尾部必须保留");
+        assert!(out.out.starts_with("aaaaaaaa"), "头部必须保留");
     }
 
     #[cfg(unix)]
