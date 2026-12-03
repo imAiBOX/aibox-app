@@ -11,7 +11,35 @@ mod error;
 mod state;
 mod tray;
 
+/// 启动前清掉本应用的 Cocoa savedState（best-effort，失败不阻断启动）。
+/// 标识符与 `tauri.conf.json` 的 `identifier` 同步维护。
+#[cfg(target_os = "macos")]
+fn clear_macos_saved_state() {
+    const IDENTIFIER: &str = "im.aibox.app";
+    let p = aibox_core::paths::home_dir()
+        .join("Library/Saved Application State")
+        .join(format!("{IDENTIFIER}.savedState"));
+    if !p.exists() {
+        return;
+    }
+    // 正常是目录；个别状态下可能是残留文件，两种都清
+    if std::fs::remove_dir_all(&p).is_err() {
+        let _ = std::fs::remove_file(&p);
+    }
+}
+
 fn main() {
+    // macOS「Saved Application State」自愈（2026-12-03 批4 实锤：损坏的
+    // `~/Library/Saved Application State/im.aibox.app.savedState` 会让重启后**永远没有窗口**，
+    // 唯一恢复法是手动 rm 它）。
+    // 裁决：本产品不用 Cocoa 窗口状态恢复（没有 tauri-plugin-window-state，
+    // 窗口每次按 tauri.conf 居中 + 默认尺寸新建；关窗 = 隐藏到托盘），
+    // 每次启动前丢弃 savedState → 已中招的机器自动痊愈，代价只是
+    // 「重开时恢复上次窗口位置」（本来就没做）。放在 main 最前 = 早于 NSApplication 启动序列，
+    // Cocoa 还来不及读它。
+    #[cfg(target_os = "macos")]
+    clear_macos_saved_state();
+
     // 下载取消走 panic 短路（见 commands::download_start）：静默该标记的 panic
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
