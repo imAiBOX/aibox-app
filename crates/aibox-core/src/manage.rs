@@ -960,9 +960,21 @@ mod tests {
             called.set(called.get() + 1);
             Ok(())
         };
-        for t in [home.clone(), PathBuf::from("/"), paths::aibox_root()] {
+        // Windows 上 `/` 是「盘符相对根」（`is_absolute() == false`）→ 更早的 `checked_path`
+        // 就会把它当歧义路径拒掉（MANAGE_UNSAFE_PATH）；Linux 上它是绝对根 → 走保护闸
+        // （MANAGE_PROTECTED）。两个码都是**拒绝且删除器绝不被调用**，差异只在报哪一层闸。
+        let root_code = if cfg!(windows) {
+            "MANAGE_UNSAFE_PATH"
+        } else {
+            "MANAGE_PROTECTED"
+        };
+        for (t, expect) in [
+            (home.clone(), "MANAGE_PROTECTED"),
+            (PathBuf::from("/"), root_code),
+            (paths::aibox_root(), "MANAGE_PROTECTED"),
+        ] {
             let err = delete_within(&[t.clone()], &t, &mut del).unwrap_err();
-            assert_eq!(err.code, "MANAGE_PROTECTED", "{}", t.display());
+            assert_eq!(err.code, expect, "{}", t.display());
         }
         assert_eq!(called.get(), 0);
     }

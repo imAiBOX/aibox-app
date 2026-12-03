@@ -3786,13 +3786,19 @@ mod tests {
         )
         .unwrap();
         let preserved = PathBuf::from(out.preserved_dir.expect("preserved dir"));
+        // 双方都过 canonicalize：Windows 上保全目录是 `\\?\C:\...` verbatim 形式
+        // （fs::canonicalize 的产物），直接与词法 backup_root 比会假阴性。
+        let preserved_real = fs::canonicalize(&preserved).unwrap_or_else(|_| preserved.clone());
+        let backup_root_real = fs::canonicalize(&backup_root).unwrap();
         assert!(
-            preserved.starts_with(&backup_root),
+            preserved_real.starts_with(&backup_root_real),
             "preservation must stay inside the backup root: {}",
             preserved.display()
         );
+        let home_appdata_real =
+            fs::canonicalize(&home.join("appdata")).unwrap_or_else(|_| home.join("appdata"));
         assert!(
-            !preserved.starts_with(&home.join("appdata")),
+            !preserved_real.starts_with(&home_appdata_real),
             "preservation must not land in the user data directory: {}",
             preserved.display()
         );

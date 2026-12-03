@@ -585,6 +585,49 @@ mod cancel_tests {
     use std::sync::atomic::AtomicBool;
     use std::sync::Arc;
 
+    /// 跨平台「可取消的长命令」：Windows 没有 `sh`；`ping.exe` 系统自带且**直接就是子进程**
+    /// （`child.kill()` 直达，不会像 `cmd /C ping` 那样留下挂 30 秒的孙进程）。
+    /// unix 沿用 `sh -c 'exec sleep 30'`（exec 让 sh 自己变成 sleep，同样是直接子进程）。
+    fn long_sleep_spec() -> ExecSpec {
+        #[cfg(windows)]
+        let (exe, args) = (
+            "ping",
+            vec!["-n".to_string(), "30".to_string(), "127.0.0.1".to_string()],
+        );
+        #[cfg(not(windows))]
+        let (exe, args) = ("sh", vec!["-c".to_string(), "exec sleep 30".to_string()]);
+        ExecSpec {
+            id: "t".into(),
+            kind: ExecKind::Script,
+            exe: exe.to_string(),
+            args,
+            cwd: None,
+            requires_python: None,
+            requires_node: None,
+        }
+    }
+
+    /// 跨平台「立刻成功退出（code 0）」的命令（unix `sh -c 'exit 0'`；windows `cmd /C exit 0`，
+    /// `exit` 是 cmd 内建 → 不派生孙进程）。
+    fn instant_ok_spec() -> ExecSpec {
+        #[cfg(windows)]
+        let (exe, args) = (
+            "cmd",
+            vec!["/C".to_string(), "exit".to_string(), "0".to_string()],
+        );
+        #[cfg(not(windows))]
+        let (exe, args) = ("sh", vec!["-c".to_string(), "exit 0".to_string()]);
+        ExecSpec {
+            id: "t".into(),
+            kind: ExecKind::Script,
+            exe: exe.to_string(),
+            args,
+            cwd: None,
+            requires_python: None,
+            requires_node: None,
+        }
+    }
+
     /// 用户取消 → 子进程被杀、如实回报 cancelled（而不是当成失败）。
     #[test]
     fn cancel_kills_child_and_reports_cancelled() {
@@ -595,20 +638,7 @@ mod cancel_tests {
             f2.store(true, Ordering::Relaxed);
         });
         let started = Instant::now();
-        let out = run_cancellable(
-            &ExecSpec {
-                id: "t".into(),
-                kind: ExecKind::Script,
-                exe: "sh".to_string(),
-                args: vec!["-c".to_string(), "exec sleep 30".to_string()],
-                cwd: None,
-                requires_python: None,
-                requires_node: None,
-            },
-            Duration::from_secs(30),
-            Some(&flag),
-        )
-        .unwrap();
+        let out = run_cancellable(&long_sleep_spec(), Duration::from_secs(30), Some(&flag)).unwrap();
         assert!(out.cancelled, "应报告 cancelled");
         assert!(!out.timed_out);
         assert!(started.elapsed() < Duration::from_secs(10), "应很快返回");
@@ -618,20 +648,8 @@ mod cancel_tests {
     #[test]
     fn normal_run_is_not_cancelled() {
         let flag = AtomicBool::new(false);
-        let out = run_cancellable(
-            &ExecSpec {
-                id: "t".into(),
-                kind: ExecKind::Script,
-                exe: "sh".to_string(),
-                args: vec!["-c".to_string(), "exit 0".to_string()],
-                cwd: None,
-                requires_python: None,
-                requires_node: None,
-            },
-            Duration::from_secs(10),
-            Some(&flag),
-        )
-        .unwrap();
+        let out =
+            run_cancellable(&instant_ok_spec(), Duration::from_secs(10), Some(&flag)).unwrap();
         assert!(!out.cancelled);
         assert_eq!(out.code, 0);
     }
