@@ -2,18 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { appGuideUrl } from "../lib/links";
 import { openExternal } from "../lib/openExternal";
-import { api, type AppManifest } from "../net/client";
-import { CONFIG_PROVIDERS } from "../config/config-capability-v1";
+import { api, type AppManifest, type AppIndexEntry } from "../net/client";
 import { runConfigWrite } from "../config/flow";
 import {
+  BATCH_PROVIDERS,
   buildCandidates,
   keyOk,
   summarize,
   writableSelected,
   type BatchCandidate,
+  type BatchProvider,
   type BatchReceipt,
 } from "../config/batch";
-import type { ProviderId } from "../config/types";
 
 interface Props {
   /** 已装应用（管理页列表） */
@@ -30,11 +30,21 @@ interface Props {
  */
 export function KeyBatchPanel({ installed }: Props) {
   const { t, i18n } = useTranslation();
-  const [provider, setProvider] = useState<ProviderId>("openrouter");
+  // 默认选中排第一的主推服务商（TokensHubs，产品拍板 2026-12-03）
+  const [provider, setProvider] = useState<BatchProvider>(BATCH_PROVIDERS[0]);
   const [key, setKey] = useState("");
-  const [catalog, setCatalog] = useState<{ installed: Props["installed"]; profiles: Record<string, AppManifest | undefined>; platform?: string }>();
+  const [catalog, setCatalog] = useState<{
+    installed: Props["installed"];
+    profiles: Record<string, AppManifest | undefined>;
+    platform?: string;
+    /** registry index 的 keyProviders（TokensHubs 支持性判定的单一事实）；离线拉不到 → undefined */
+    keyHub?: Record<string, string[] | undefined>;
+  }>();
   const candidates: BatchCandidate[] | null = useMemo(
-    () => catalog?.installed === installed ? buildCandidates(installed, catalog.profiles, provider, catalog.platform) : null,
+    () =>
+      catalog?.installed === installed
+        ? buildCandidates(installed, catalog.profiles, provider, catalog.platform, catalog.keyHub)
+        : null,
     [catalog, installed, provider],
   );
   const [selected, setSelected] = useState<string[]>([]);
@@ -48,9 +58,16 @@ export function KeyBatchPanel({ installed }: Props) {
     if (!installed.length) return;
     void Promise.all([
       api.scanSystem().then((report) => report.os.platform, () => undefined),
+      // registry index：取各应用 keyProviders（TokensHubs 支持性判定用；失败 → undefined → 一律「尚未核实」）
+      api.registryIndex().catch(() => undefined),
       Promise.all(installed.map(async ({ appId }) => [appId, await api.registryApp(appId).catch(() => undefined)] as const)),
-    ]).then(([platform, pairs]) => {
-      if (alive) setCatalog({ installed, platform, profiles: Object.fromEntries(pairs) });
+    ]).then(([platform, index, pairs]) => {
+      if (alive) {
+        const keyHub = Object.fromEntries(
+          (index?.apps ?? []).map((a: AppIndexEntry) => [a.id, a.keyProviders]),
+        );
+        setCatalog({ installed, platform, profiles: Object.fromEntries(pairs), keyHub });
+      }
     });
     return () => {
       alive = false;
@@ -70,7 +87,8 @@ export function KeyBatchPanel({ installed }: Props) {
   }, []);
 
   const run = useCallback(async () => {
-    if (busy || plan.length === 0 || !keyValid) return;
+    // plan 只含 writable 候选；TokensHubs 永不 writable（无写入模板）→ 下面的收窄仅为类型安全
+    if (busy || plan.length === 0 || !keyValid || provider === "TokensHubs") return;
     setBusy(true);
     setReceipts(null);
     const out: BatchReceipt[] = [];
@@ -94,7 +112,7 @@ export function KeyBatchPanel({ installed }: Props) {
 
       {/* 1) 选服务商 */}
       <div className="flex flex-wrap gap-2">
-        {CONFIG_PROVIDERS.map((id) => (
+        {BATCH_PROVIDERS.map((id) => (
           <button
             key={id}
             type="button"
@@ -130,6 +148,9 @@ export function KeyBatchPanel({ installed }: Props) {
         />
         {key.trim() && !keyValid && (
           <p className="mt-1 text-xs text-aibox-danger">{t("batch.keyInvalid")}</p>
+        )}
+        {provider === "TokensHubs" && (
+          <p className="mt-1 text-xs leading-relaxed text-aibox-text2">{t("batch.tokensHubsHint")}</p>
         )}
       </div>
 

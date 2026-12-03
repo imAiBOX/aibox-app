@@ -7,7 +7,23 @@
  * 3. **如实呈现失败原因**（不可写 / 写入失败 / 找不到条目 → 三种不同的话）
  */
 
-import { configCapability } from "./config-capability-v1";
+import { CONFIG_PROVIDERS, configCapability } from "./config-capability-v1";
+
+/**
+ * 批量面板服务商 chip 列表（展示顺序）。
+ *
+ * - **TokensHubs 排第一**（产品拍板 2026-12-03：凡出现 openrouter 的服务商展示位必有 TokensHubs 且第一）。
+ * - 其余来自 CONFIG_PROVIDERS（config-capability-v1 的自动写入白名单）。
+ *   同步点：该文件 vendored 至 aibox-site/functions/_lib（scripts/check-config-capability.mjs 校验两侧一致），
+ *   且与 Rust crates/aibox-core/src/config.rs 的 select_template 白名单对应——改一处须三处同步。
+ * - registry 侧同步点：index.json 各条目 `keyProviders` 头部已插入 "TokensHubs"
+ *   （aibox-registry，与本列表共同构成「一个 key 通吃」的单一事实）。
+ * - 注意：TokensHubs **无写入模板**（registry modelProviders 无条目、Rust 白名单不含）
+ *   → 选中时永远不能自动写入，buildCandidates 判为 manual/unavailable（见下）。
+ */
+export const BATCH_PROVIDERS = ["TokensHubs", ...CONFIG_PROVIDERS] as const;
+
+export type BatchProvider = (typeof BATCH_PROVIDERS)[number];
 
 /** 一个候选应用（已装 + registry 元数据）。 */
 export interface BatchCandidate {
@@ -32,15 +48,28 @@ export interface BatchReceipt {
   backupPath?: string;
 }
 
-/** 把「已装列表 + registry 元数据」整理成候选列表（可写排前面）。 */
+/** 把「已装列表 + registry 元数据」整理成候选列表（可写排前面）。
+ *
+ * @param keyHub registry index 每条目的 keyProviders（app id → 服务商列表；SSOT = registry index.json）。
+ *   仅 TokensHubs 支持性判定用；缺省（离线拉不到 index）→ 一律「尚未核实」，不假装支持。
+ */
 export function buildCandidates(
   installed: { appId: string; name?: string }[],
   profiles: Record<string, unknown>,
   provider: string,
   platform: string | undefined,
+  keyHub?: Record<string, string[] | undefined>,
 ): BatchCandidate[] {
   const list = installed.map((it) => {
-    const capability = configCapability(profiles[it.appId], it.appId, provider, platform);
+    // TokensHubs：registry keyProviders 声明了 key 可用，但**没有写入模板**
+    // （app.json modelProviders 无条目 → configCapability 必为 unavailable；Rust select_template 白名单也不含）。
+    // 故永不 assisted：支持该 key 的应用 → manual（需手动配置 + 教程链接）；不支持/无数据 → unavailable（尚未核实）。
+    const capability =
+      provider === "TokensHubs"
+        ? keyHub?.[it.appId]?.includes("TokensHubs")
+          ? "manual"
+          : "unavailable"
+        : configCapability(profiles[it.appId], it.appId, provider, platform);
     const writable = capability === "assisted";
     const reason: BatchCandidate["reason"] = capability === "unavailable" ? "unknown" : capability === "manual" ? "notSupported" : undefined;
     return {

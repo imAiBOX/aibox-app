@@ -646,6 +646,7 @@
   "batch.write": "Write to {{count}} app(s)",
   "batch.writing": "Writing…",
   "batch.pickHint": "Pick at least one app above.",
+  "batch.tokensHubsHint": "TokensHubs keys work with the apps listed below, but AiBOX can't write them into app settings automatically yet — follow each app's guide to set it up by hand.",
   "batch.summary": "Done: {{ok}} succeeded, {{failed}} failed.",
   "batch.backupAt": "backup:"
 }

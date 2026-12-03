@@ -647,6 +647,7 @@
   "batch.write": "写入 {{count}} 个应用",
   "batch.writing": "写入中…",
   "batch.pickHint": "请先在上面勾选至少一个应用。",
+  "batch.tokensHubsHint": "TokensHubs 的 key 可用于下面列出的应用，但 AiBOX 暂时还不能自动写入应用设置——请照各应用的教程手动配置。",
   "batch.summary": "完成：成功 {{ok}} 个，失败 {{failed}} 个。",
   "batch.backupAt": "备份："
 }

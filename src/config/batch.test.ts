@@ -1,6 +1,36 @@
 import { profiles } from "./config-capability-v1.fixtures.json";
 import { describe, expect, it } from "vitest";
-import { buildCandidates, keyOk, summarize, writableSelected } from "./batch";
+import { BATCH_PROVIDERS, buildCandidates, keyOk, summarize, writableSelected } from "./batch";
+
+describe("服务商 chip 列表", () => {
+  it("TokensHubs 存在且 index 0（主推第一），openrouter 等并存不移除", () => {
+    expect(BATCH_PROVIDERS[0]).toBe("TokensHubs");
+    expect(BATCH_PROVIDERS).toContain("openrouter");
+    expect(BATCH_PROVIDERS).toContain("anthropic");
+    expect(BATCH_PROVIDERS).toContain("openai");
+    // 大小写精确
+    expect(BATCH_PROVIDERS.filter((p) => p === "TokensHubs")).toHaveLength(1);
+  });
+});
+
+describe("TokensHubs 候选能力（无写入模板 → 永不自动写）", () => {
+  const installed = [{ appId: "supported" }, { appId: "unsupported" }, { appId: "noData" }];
+  const keyHub = { supported: ["TokensHubs", "openrouter"], unsupported: ["openai"] };
+
+  it("keyProviders 声明支持 → manual（需手动配置）；不支持 → 尚未核实；无 index 数据 → 尚未核实", () => {
+    const list = buildCandidates(installed, {}, "TokensHubs", "macos", keyHub);
+    expect(list.find((c) => c.appId === "supported")).toMatchObject({ writable: false, reason: "notSupported" });
+    expect(list.find((c) => c.appId === "unsupported")?.writable).toBe(false);
+    expect(list.find((c) => c.appId === "noData")?.reason).toBe("unknown");
+    // 永不进写入计划（不假装写）
+    expect(writableSelected(list, ["supported", "unsupported", "noData"])).toHaveLength(0);
+  });
+
+  it("离线拉不到 index（keyHub 缺省）→ 一律尚未核实，不假装支持", () => {
+    const list = buildCandidates(installed, {}, "TokensHubs", "macos");
+    expect(list.every((c) => c.reason === "unknown")).toBe(true);
+  });
+});
 
 describe("候选列表", () => {
   const installed = [{ appId: "aider" }, { appId: "unlisted" }, { appId: "zed" }];
