@@ -77,6 +77,8 @@ fn main() {
             commands::diag_export,
             commands::update_check,
             commands::locales_load,
+            // 任务日志（「查看日志」面板 = 磁盘日志真源）
+            commands::task_log_read,
             // 旧版统计 IPC 兼容（无 I/O）
             commands::stats_fetch,
             commands::track_install,

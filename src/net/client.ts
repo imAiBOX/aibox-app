@@ -29,6 +29,7 @@ import {
   mockPrefetchStart,
   mockVerifySend,
   mockVerifySha256,
+  mockTaskLogRead,
   mockDiagExport,
   mockConfigWrite,
   mockDownloadStart,
@@ -322,6 +323,12 @@ export interface DownloadTask {
 }
 /** ExecTask.kind（Rust ExecKind::parse 白名单） */
 export type ExecKind = "nsis-silent" | "npm-prefix" | "script";
+/** 任务日志读取结果（`task_log_read`；`path` 为空 = 无日志 → 面板空态，不报错） */
+export interface TaskLogRead {
+  path: string;
+  lines: string[];
+}
+
 /** ExecTask（exec_install payload；appId 为可选扩展字段，任务日志用） */
 export interface ExecTask {
   id: string;
@@ -593,6 +600,11 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
       return mockPrefetchStart(String(args.appId ?? "")) as T;
     case "locales_load":
       return mockLocalesLoad(String(args?.lang ?? "en")) as T;
+    case "task_log_read":
+      return mockTaskLogRead(
+        args.appId == null ? undefined : String(args.appId),
+        args.task == null ? undefined : String(args.task),
+      ) as T;
     default:
       throw new Error(`unknown command: ${cmd}`);
   }
@@ -686,6 +698,12 @@ export const api = {
   /** 空闲预下载主安装包（常驻 IDLE + 有新版时顺序调；静默，无 UI 事件） */
   prefetchStart: (appId: string) => invoke<PrefetchOutcome>("prefetch_start", { appId }),
   localesLoad: (lang: string) => invoke<Record<string, string>>("locales_load", { lang }),
+  /**
+   * 读任务日志尾部（「查看日志」面板的数据源 = 磁盘 `~/.aibox/logs/<app>/…log`）。
+   * 无匹配日志 → `{path: "", lines: []}`（空态，不报错）；4KB 展示窗口在 Rust 侧截好。
+   */
+  taskLogRead: (appId?: string, task?: string) =>
+    invoke<TaskLogRead>("task_log_read", { appId, task }),
 };
 
 /** mock 模式下让测试/开发手动推进下载进度 */

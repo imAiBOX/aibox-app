@@ -27,6 +27,7 @@ import type {
   RestorePreview,
   PrefetchOutcome,
   PrefetchState,
+  TaskLogRead,
 } from "./client";
 import { diffAppUpdates } from "../state/appUpdates";
 
@@ -494,6 +495,20 @@ export function mockVerifySend(input: VerifyInput): {
 /* ── 诊断 / 更新 / locales ── */
 export function mockDiagExport(): string {
   return "C:\\Users\\dev\\Desktop\\aibox-diagnostic-20261109.zip";
+}
+
+/** mock 任务日志（形状 = Rust `task_log_read`：磁盘日志真源，面板数据源契约同款） */
+export function mockTaskLogRead(appId?: string, task?: string): TaskLogRead {
+  const app = appId || "openclaw";
+  const t = task || "install";
+  return {
+    path: `~/.aibox/logs/${app}/2026-11-09-${t}.log`,
+    lines: [
+      "[2026-11-09T08:00:00Z] download start: dest=… channels=[DIRECT] sizeBytes=1048576",
+      "[2026-11-09T08:00:12Z] download finished: ok sha256=ab12…",
+      `[2026-11-09T08:00:13Z] exec install: cmd=installer /S → exit 0`,
+    ],
+  };
 }
 
 export function mockUpdateCheck(): UpdateInfo {

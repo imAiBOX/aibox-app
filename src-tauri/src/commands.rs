@@ -778,6 +778,38 @@ pub async fn locales_load(lang: String) -> Cmd<std::collections::BTreeMap<String
     .await
 }
 
+// ── 任务日志（GUI「查看日志」面板的数据源 = 磁盘日志）──────────
+
+/// 面板日志读取结果。`path` 为空 = 没有日志（面板显示空态，不报错）。
+#[derive(Serialize)]
+pub struct TaskLogRead {
+    pub path: String,
+    pub lines: Vec<String>,
+}
+
+/// 读 `~/.aibox/logs/<app>/<date>-<task>.log` 尾部（4KB 展示窗口，掠头去尾）。
+///
+/// 数据源契约：面板显示**磁盘任务日志**（真源，落盘于 tasklog），
+/// `log_line` 事件缓冲只是叠加层；无匹配日志 → 空结果而非错误。
+#[tauri::command]
+pub async fn task_log_read(app_id: Option<String>, task: Option<String>) -> Cmd<TaskLogRead> {
+    blocking(move || {
+        let app = app_id.unwrap_or_default();
+        let out = match aibox_core::tasklog::read_tail(&app, task.as_deref()) {
+            Some((path, text)) => TaskLogRead {
+                path: path.to_string_lossy().into_owned(),
+                lines: text.lines().map(|l| l.to_string()).collect(),
+            },
+            None => TaskLogRead {
+                path: String::new(),
+                lines: Vec::new(),
+            },
+        };
+        Ok(out)
+    })
+    .await
+}
+
 // ── 旧版统计 IPC 兼容（无 I/O）───────────────────────────────
 
 #[tauri::command]

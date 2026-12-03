@@ -3,12 +3,14 @@
  * + 已完成折叠列表（灰）+ 右下「查看日志」抽屉（等宽只读，log_line 环形缓冲 4KB）。
  * 失败态：红色横幅 + 人话原因 + 三按钮（重试/换源/导出诊断）由 ErrorOverlay 承载。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { currentTask, progress, type MachineState } from "../state";
 import { formatBytes, formatEta, useDownloadProgress } from "../hooks/useDownloadProgress";
 import { appLog, onEvent } from "../net/events";
+import { api } from "../net/client";
 import { logDrawer } from "../state/logDrawer";
+import { mergeLogLines } from "../state/logSource";
 
 const PHASE_KEYS: Record<string, string> = {
   download: "s4.phaseDownload",
@@ -52,6 +54,9 @@ export default function S4Execute({ state }: { state: MachineState }) {
   const { t } = useTranslation();
   const [logsOpen, setLogsOpen] = useState(false);
   const [logLines, setLogLines] = useState<string[]>([]);
+  /** 磁盘任务日志快照（面板**真源**：`~/.aibox/logs/<app>/…log`，跨重启都在） */
+  const [diskLines, setDiskLines] = useState<string[]>([]);
+  const diskSeq = useRef(0);
   const task = currentTask(state);
   const prog = progress(state);
   /** 已装好的 / 没装上的（跳过的）—— 旧版把两者混在「已完成」下面，
@@ -80,14 +85,33 @@ export default function S4Execute({ state }: { state: MachineState }) {
         (dl.etaSec !== null ? ` · ${t("s4.eta", { time: formatEta(dl.etaSec) ?? "" })}` : "")
       : null;
 
-  // 日志抽屉：订阅 log_line → 环形缓冲（4KB 截断），只读展示
+  // 日志抽屉：订阅 log_line → 环形缓冲（4KB 截断）+ 重读磁盘日志（真源）
+  const refreshDiskLog = useCallback(async () => {
+    const seq = ++diskSeq.current; // 防乱序：旧读取不得覆盖新读取
+    try {
+      const r = await api.taskLogRead(state.appId ?? undefined, task?.id);
+      if (seq === diskSeq.current) setDiskLines(r.lines);
+    } catch {
+      // 读不到（无日志/命令失败）→ 空态，退回仅事件缓冲，不打断安装
+      if (seq === diskSeq.current) setDiskLines([]);
+    }
+  }, [state.appId, task?.id]);
+
   useEffect(
     () =>
       onEvent((e) => {
-        if (e.event === "log_line") setLogLines(appLog.lines());
+        if (e.event === "log_line") {
+          setLogLines(appLog.lines());
+          void refreshDiskLog();
+        }
       }),
-    [],
+    [refreshDiskLog],
   );
+
+  // 抽屉打开时拉一次磁盘日志（关着不白耗 IPC）
+  useEffect(() => {
+    if (logsOpen) void refreshDiskLog();
+  }, [logsOpen, refreshDiskLog]);
 
   // **按任务隔离**：换任务时清空缓冲。
   // 旧版缓冲是全局的 → 装第 3 个组件时抽屉里还混着第 1 个组件的旧日志，
@@ -95,7 +119,11 @@ export default function S4Execute({ state }: { state: MachineState }) {
   useEffect(() => {
     appLog.clear();
     setLogLines(appLog.lines());
+    setDiskLines([]); // 磁盘快照先清（刷新回来再填），避免闪现上个任务的日志
   }, [task?.id]);
+
+  /** 面板展示行 = 磁盘日志（真源）+ 本会话事件行（去重后追加），契约见 logSource.ts */
+  const logViewLines = mergeLogLines(diskLines, logLines);
 
   // 外壳底栏的「查看日志」按钮 → 打开本页抽屉（跨组件开关）
   useEffect(() => logDrawer.subscribe(setLogsOpen), []);
@@ -257,10 +285,10 @@ export default function S4Execute({ state }: { state: MachineState }) {
             </span>
           </div>
           <div className="max-h-36 overflow-auto font-mono text-[11px] leading-relaxed text-aibox-text2">
-            {logLines.length === 0 ? (
+            {logViewLines.length === 0 ? (
               <p className="text-aibox-text2/60">{t("s4.logEmpty")}</p>
             ) : (
-              logLines.map((line, i) => <p key={i}>{line}</p>)
+              logViewLines.map((line, i) => <p key={i}>{line}</p>)
             )}
           </div>
           <p className="mt-2 text-[11px] text-aibox-text2/60">{t("s4.logNote")}</p>
