@@ -71,7 +71,7 @@ pub struct RemoveOutcome {
     pub skipped: Vec<SkippedPath>,
 }
 
-/// install-manifest 单条（TS: `{appId, version?, installedAt?}`）。
+/// install-manifest 单条（TS: `{appId, version?, installedAt?, installs?}`）。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ManifestEntry {
@@ -81,6 +81,9 @@ pub struct ManifestEntry {
     /// 登记时间（unix ms；旧条目无此字段 → 省略）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub installed_at: Option<u64>,
+    /// 本机安装/升级完成次数（旧条目无此字段 → 省略；不假装旧数据）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub installs: Option<u64>,
 }
 
 /// `~/.aibox/backup` 默认根（测试注入临时目录）。
@@ -746,6 +749,7 @@ pub fn parse_manifest_list(v: &Value) -> Vec<ManifestEntry> {
             app_id: id.to_string(),
             version: item.get("version").and_then(|x| x.as_str()).map(String::from),
             installed_at: item.get("installedAt").and_then(|x| x.as_u64()),
+            installs: item.get("installs").and_then(|x| x.as_u64()),
         });
     };
     if let Some(arr) = v.get("apps").and_then(|a| a.as_array()) {
@@ -1136,17 +1140,19 @@ mod tests {
         assert!(rogue.exists());
     }
 
-    /// manifest 解析：apps 数组与旧 map 形态；坏文件 → 空表。
+    /// manifest 解析：apps 数组与旧 map 形态；坏文件 → 空表；installs 可选。
     #[test]
     fn manifest_list_parses_both_shapes() {
-        let arr = json!({"apps": [{"id": "a", "version": "1.0", "installedAt": 7}]});
+        let arr = json!({"apps": [{"id": "a", "version": "1.0", "installedAt": 7, "installs": 3}]});
         let l = parse_manifest_list(&arr);
         assert_eq!(l[0].app_id, "a");
         assert_eq!(l[0].installed_at, Some(7));
+        assert_eq!(l[0].installs, Some(3));
         let map = json!({"b": {"version": "2.0"}});
         let l2 = parse_manifest_list(&map);
         assert_eq!(l2[0].app_id, "b");
         assert!(l2[0].installed_at.is_none());
+        assert!(l2[0].installs.is_none()); // 旧条目无计数 → None（不假装 0）
         assert!(parse_manifest_list(&json!("garbage")).is_empty());
     }
 

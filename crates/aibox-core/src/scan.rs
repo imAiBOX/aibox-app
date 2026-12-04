@@ -1189,6 +1189,7 @@ pub fn installed_apps() -> Vec<InstalledApp> {
 }
 
 /// 安装完成登记：upsert `~/.aibox/install-manifest.json`（保留既有条目/字段）。
+/// 同时 `installs` 计数 +1（本机安装/升级完成次数，供管理页展示；纯本地零 PII）。
 /// 返回写入路径；失败不阻塞安装流程（调用方 best-effort）。
 pub fn record_install(id: &str, version: Option<&str>) -> CoreResult<String> {
     crate::registry::validate_id(id)?;
@@ -1200,6 +1201,8 @@ pub fn record_install(id: &str, version: Option<&str>) -> CoreResult<String> {
     upsert_install_manifest(&mut v, id, version);
     // 首次登记 → 记 installedAt（unix ms；MANAGE 已装列表用；重复登记不覆盖）
     stamp_installed_at(&mut v, id, crate::registry::now_ms() as u64);
+    // 每次完成登记（安装或升级）→ 本机安装次数 +1（旧条目无字段 → 从 1 起）
+    bump_install_count(&mut v, id);
     if let Some(dir) = path.parent() {
         paths::ensure_dir(dir).map_err(|e| io_err("create install-manifest dir", e))?;
     }
@@ -1222,6 +1225,22 @@ pub fn stamp_installed_at(v: &mut Value, id: &str, now_ms: u64) {
         if e.get("installedAt").is_none() {
             e["installedAt"] = serde_json::json!(now_ms);
         }
+    }
+}
+
+/// 本机安装完成次数 +1（纯函数，单测）。
+/// 语义：每次 record_install（新装或升级完成）+1；旧条目无 `installs` 字段 →
+/// 从 1 起（历史次数不可回溯，计数自该能力上线起累计，不假装旧数据）。
+pub fn bump_install_count(v: &mut Value, id: &str) {
+    let Some(arr) = v.get_mut("apps").and_then(|a| a.as_array_mut()) else {
+        return;
+    };
+    if let Some(entry) = arr
+        .iter_mut()
+        .find(|e| e.get("id").and_then(|x| x.as_str()) == Some(id))
+    {
+        let n = entry.get("installs").and_then(|x| x.as_u64()).unwrap_or(0);
+        entry["installs"] = serde_json::json!(n + 1);
     }
 }
 
@@ -1757,6 +1776,19 @@ mod tests {
         assert_eq!(v["apps"][0]["installedAt"], 1000);
         stamp_installed_at(&mut v, "missing", 3000); // 无条目 → 不新建
         assert_eq!(v["apps"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn bump_install_count_increments_and_starts_at_one() {
+        let mut v = serde_json::json!({"apps": [{"id": "jan"}, {"id": "zed", "installs": 4}]});
+        bump_install_count(&mut v, "jan"); // 旧条目无字段 → 从 1 起
+        assert_eq!(v["apps"][0]["installs"], 1);
+        bump_install_count(&mut v, "jan");
+        assert_eq!(v["apps"][0]["installs"], 2);
+        bump_install_count(&mut v, "zed"); // 已有计数 → 累加
+        assert_eq!(v["apps"][1]["installs"], 5);
+        bump_install_count(&mut v, "missing"); // 无条目 → 不新建
+        assert_eq!(v["apps"].as_array().unwrap().len(), 2);
     }
 
     #[test]

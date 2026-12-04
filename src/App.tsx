@@ -54,6 +54,7 @@ import { usePrefetch } from "./hooks/usePrefetch";
 import { buildTrayLabels } from "./state/tray";
 import { logDrawer } from "./state/logDrawer";
 import { siteUrl } from "./lib/links";
+import { reportInstall } from "./lib/siteStats";
 import { hasSeenFirstRun, markFirstRunSeen } from "./state/firstRun";
 import { notifyDesktop, trayLocationHint } from "./lib/notify";
 import {
@@ -596,6 +597,9 @@ export default function App() {
     void api.installRecord(appId, target.actualVersion)
       .then(() => recheckAppUpdates({ force: true }))
       .catch(() => undefined);
+    // 匿名安装上报（零 PII：只发 appId+event；5s 超时、失败静默、不重试）——
+    // 与 record_install 同时机，尽力而为，绝不阻塞/影响安装流程。
+    void reportInstall(appId);
   }, [state.status, state.appId, state.tasks, recheckAppUpdates]);
 
   // 断点续装写入时机：状态机关键转移（每任务完成在下方 runTask 内单独写）

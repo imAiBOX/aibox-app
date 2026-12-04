@@ -5,6 +5,7 @@ import { PreservedPanel } from "../components/PreservedPanel";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type AppUpdateRow, type ManifestEntry } from "../net/client";
+import { fetchGlobalStats, type GlobalStats } from "../lib/siteStats";
 
 interface Props {
   onClose: () => void;
@@ -26,10 +27,18 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
   const [rows, setRows] = useState<Row[] | null>(null);
   const [loadErr, setLoadErr] = useState(false);
   const [revealErr, setRevealErr] = useState(false);
+  // 全网计数（一次全量 GET，N 行也只有 1 请求）：undefined=加载中，null=拉取失败（显示「暂无统计」）
+  const [globalStats, setGlobalStats] = useState<GlobalStats | null | undefined>(undefined);
 
   const reload = useCallback(async () => {
     try {
-      const [manifest, updates] = await Promise.all([api.manageManifestList(), api.checkAppUpdates().catch(() => [] as AppUpdateRow[])]);
+      setGlobalStats(undefined);
+      const [manifest, updates, stats] = await Promise.all([
+        api.manageManifestList(),
+        api.checkAppUpdates().catch(() => [] as AppUpdateRow[]),
+        fetchGlobalStats(), // 失败 → null（不假装 0）
+      ]);
+      setGlobalStats(stats);
       const loaded = await Promise.all(
         manifest.map(async (entry) => {
           let uninstallSteps: string[] = [];
@@ -141,7 +150,18 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
       <PreservedPanel />
 
       <ul className="space-y-3">
-        {orderedRows.map(({ entry, uninstallSteps, update }) => (
+        {orderedRows.map(({ entry, uninstallSteps, update }) => {
+          // 匿名统计行：本机次数（本地 manifest，旧条目无计数则不显示该段）
+          // + 全网安装/下载（GET /api/stats；失败 → 「暂无统计」，不假装 0）
+          const statsParts = [
+            entry.installs !== undefined ? t("s8.statsLocal", { count: entry.installs }) : null,
+            globalStats
+              ? `${t("s8.statsGlobal", { count: globalStats.installs[entry.appId] ?? 0 })} · ${t("s8.statsDownloads", { count: globalStats.downloads[entry.appId] ?? 0 })}`
+              : globalStats === null
+                ? t("s8.statsUnavailable")
+                : null, // 加载中 → 先不渲染，避免闪烁
+          ].filter((s): s is string => !!s);
+          return (
           <li key={entry.appId} className="panel space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
@@ -153,6 +173,9 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
                   )}
                   {!update?.hasUpdate && update?.installed && update.latest && <span className="ml-2 text-aibox-text2">{t("s8.noUpdate")}</span>}
                 </p>
+                {statsParts.length > 0 && (
+                  <p className="font-mono text-[10px] text-aibox-text2">{statsParts.join(" · ")}</p>
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -192,7 +215,8 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
               <p className="mt-2">{t("s8.manualRecord")}</p>
             </details>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </div>
   );

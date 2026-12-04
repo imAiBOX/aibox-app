@@ -304,6 +304,8 @@ export interface ManifestEntry {
   appId: string;
   version?: string;
   installedAt?: number;
+  /** 本机安装/升级完成次数（旧条目无此字段 → 省略；不假装 0） */
+  installs?: number;
 }
 
 /** DownloadTask（download_start payload；appId/sizeBytes/skipChannels 为可选扩展字段） */

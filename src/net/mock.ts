@@ -676,7 +676,7 @@ export function mockManageRestore(
 
 export function mockManageManifestList(): ManifestEntry[] {
   return [
-    { appId: "openclaw", version: "2026.11.1", installedAt: 1791000000000 },
+    { appId: "openclaw", version: "2026.11.1", installedAt: 1791000000000, installs: 2 },
     { appId: "openclaw-old", version: "0.9.2", installedAt: 1790000000000 },
   ];
 }
