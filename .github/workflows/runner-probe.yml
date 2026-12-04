@@ -10,9 +10,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Print image and arch
+        shell: bash
         run: |
           echo "LABEL=${{ matrix.os }}"
           echo "ImageOS=${ImageOS:-n/a}"
           echo "ImageVersion=${ImageVersion:-n/a}"
           echo "ARCH=${RUNNER_ARCH}"
-          sw_vers 2>/dev/null || ver
+          sw_vers 2>/dev/null || cmd /c ver 2>/dev/null || true

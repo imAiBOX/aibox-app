@@ -172,7 +172,9 @@ jobs:
   # ── Stage the macOS Universal dmg (ad-hoc signed). ──
   release-macos:
     if: startsWith(github.ref, 'refs/tags/')
-    runs-on: macos-latest
+    # 2026-12-04: macos-latest(=macos-26-arm64) 池持续容量枯竭（15min 排队即取消）；
+    # 标签探测 run 47236265269 实测 macos-15 可抢到 → 固定该池。universal 构建双 target+lipo 架构无关。
+    runs-on: macos-15
     env:
       # 无 Apple 开发者证书 → ad-hoc 签名（Tauri 默认）；显式声明避免身份探测挂起
       APPLE_SIGNING_IDENTITY: "-"
