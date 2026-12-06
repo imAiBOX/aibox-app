@@ -5,6 +5,27 @@
 //! check cannot bind a later recursive delete to the same directory tree. The
 //! operation would need platform-specific handle-relative traversal, including
 //! Windows reparse-point handling and protection against directory replacement.
+//!
+//! Audit record (preserved-directory deletion boundary, re-run 2026-12-06):
+//!
+//! 1. Callers may name a folder only by a validated `pre-restore-*` leaf name,
+//!    never by a path ([`folder_to_reveal`]); absolute paths, `..`, separators
+//!    and any other name are rejected before any filesystem access.
+//! 2. The backup root is re-derived from the OS home on every call, and both
+//!    app-owned components below it must be real directories ([`backup_root`]).
+//! 3. No reparse-point escape: linked or junctioned candidates, and a link
+//!    anywhere on the `.aibox`/`backup` chain, are rejected; the leaf must also
+//!    canonicalize to itself.
+//! 4. Repeated and concurrent requests are safe because nothing is mutated —
+//!    the folder is only selected in the OS file manager, and a vanished folder
+//!    reports `PRESERVED_NOT_FOUND` instead of failing.
+//!
+//! Cleanup is therefore manual, in the OS file manager (Trash / Recycle Bin).
+//! Re-opening in-app deletion requires all of: exclusive handle-relative traversal
+//! (no re-parse following), provenance from the restore journal, a confirmed
+//! single-target request, and structured partial-failure results. Keep the
+//! read-only contract below intact until that exists; `read_only_boundary` in the
+//! tests fails if permanent deletion is added here.
 
 use std::fs;
 use std::io;
@@ -214,6 +235,182 @@ mod tests {
         assert_eq!(
             list_in_home(&home.0).unwrap_err().code,
             "PRESERVED_UNAVAILABLE"
+        );
+    }
+
+    #[test]
+    fn rejects_absolute_traversal_and_foreign_names() {
+        let home = Fixture::new("foreign");
+        fs::create_dir_all(home.backup().join(OLD)).unwrap();
+        for bad in [
+            "",
+            ".",
+            "..",
+            "/",
+            "/etc",
+            "/tmp/pre-restore-20261123000000",
+            "/etc/pre-restore-20261123000000",
+            "~/pre-restore-20261123000000",
+            "..\\pre-restore-20261123000000",
+            "C:\\Windows",
+            "\\\\server\\share\\pre-restore-20261123000000",
+            "pre-restore-20261123000000/",
+            "./pre-restore-20261123000000",
+            " pre-restore-20261123000000",
+            "pre-restore-20261123000000 ",
+            "pre-restore-2026112300000",
+            "pre-restore-202611230000000",
+            "pre-restore-20261123000000-1234",
+            "PRE-RESTORE-20261123000000",
+            "20261123000000",
+            "pre-restore-unrelated",
+        ] {
+            assert!(!valid_name(bad), "unexpectedly valid: {bad:?}");
+            assert_eq!(
+                folder_to_reveal(&home.0, bad).unwrap_err().code,
+                "PRESERVED_NOT_FOUND",
+                "{bad:?} must be rejected as an unknown name"
+            );
+        }
+        // 合法名仍可用：拒绝集合不得过宽。
+        assert_eq!(
+            folder_to_reveal(&home.0, OLD).unwrap(),
+            fs::canonicalize(home.backup().join(OLD)).unwrap()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn never_traverses_or_mutates_folder_contents() {
+        use std::os::unix::fs::symlink;
+
+        let home = Fixture::new("contents");
+        let outside = Fixture::new("contents-outside");
+        fs::write(outside.0.join("secret.txt"), b"outside").unwrap();
+        let folder = home.backup().join(OLD);
+        fs::create_dir_all(folder.join("appdata")).unwrap();
+        fs::write(folder.join("appdata/cfg.json"), b"preserved").unwrap();
+        // 目录内软链逃逸：指向备份根之外。
+        symlink(&outside.0, folder.join("appdata/escape")).unwrap();
+
+        let revealed = folder_to_reveal(&home.0, OLD).unwrap();
+        assert_eq!(revealed, fs::canonicalize(&folder).unwrap());
+        assert_eq!(list_in_home(&home.0).unwrap(), [OLD]);
+
+        // 内容与链接原样保留（只选中，不读取、不跟随、不删除）。
+        assert_eq!(
+            fs::read_to_string(folder.join("appdata/cfg.json")).unwrap(),
+            "preserved"
+        );
+        assert_eq!(
+            fs::read_to_string(outside.0.join("secret.txt")).unwrap(),
+            "outside"
+        );
+        assert!(fs::symlink_metadata(folder.join("appdata/escape"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(
+            fs::read_dir(&outside.0)
+                .unwrap()
+                .map(|e| e.unwrap().file_name())
+                .collect::<Vec<_>>(),
+            [std::ffi::OsString::from("secret.txt")]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolves_home_reached_through_a_link() {
+        use std::os::unix::fs::symlink;
+
+        let base = Fixture::new("linked-home");
+        let real = base.0.join("real");
+        let folder = real.join(crate::AIBOX_DIR).join("backup").join(OLD);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("appdata.json"), b"kept").unwrap();
+        let linked = base.0.join("home");
+        symlink(&real, &linked).unwrap();
+
+        assert_eq!(list_in_home(&linked).unwrap(), [OLD]);
+        assert_eq!(
+            folder_to_reveal(&linked, OLD).unwrap(),
+            fs::canonicalize(&folder).unwrap()
+        );
+        assert_eq!(
+            fs::read_to_string(folder.join("appdata.json")).unwrap(),
+            "kept"
+        );
+    }
+
+    #[test]
+    fn repeated_requests_are_idempotent_and_report_vanished_folders() {
+        let home = Fixture::new("idempotent");
+        let folder = home.backup().join(OLD);
+        fs::create_dir_all(&folder).unwrap();
+        let expected = fs::canonicalize(&folder).unwrap();
+        for _ in 0..3 {
+            assert_eq!(folder_to_reveal(&home.0, OLD).unwrap(), expected);
+            assert_eq!(list_in_home(&home.0).unwrap(), [OLD]);
+        }
+
+        fs::remove_dir(&folder).unwrap();
+        for _ in 0..3 {
+            assert_eq!(
+                folder_to_reveal(&home.0, OLD).unwrap_err().code,
+                "PRESERVED_NOT_FOUND"
+            );
+            assert!(list_in_home(&home.0).unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn skips_files_and_non_utf8_names_in_the_listing() {
+        let home = Fixture::new("listing");
+        let backup = home.backup();
+        fs::create_dir_all(backup.join(OLD)).unwrap();
+        fs::write(backup.join(NEW), b"a file, not a folder").unwrap();
+        #[cfg(unix)]
+        {
+            use std::ffi::OsString;
+            use std::os::unix::ffi::OsStringExt;
+            let name = OsString::from_vec(
+                b"pre-restore-20261126000000-\xff".to_vec(),
+            );
+            fs::create_dir(backup.join(name)).unwrap();
+        }
+        assert_eq!(list_in_home(&home.0).unwrap(), [OLD]);
+        assert_eq!(
+            folder_to_reveal(&home.0, NEW).unwrap_err().code,
+            "PRESERVED_NOT_FOUND"
+        );
+    }
+
+    /// 策略钉子：本模块**只读**。任何永久删除原语一旦进入生产代码，这个
+    /// 测试即失败，逼作者先补齐模块文档里列出的安全前提（句柄相对遍历 /
+    /// 来源校验 / 幂等 / 结构化部分失败）。
+    #[test]
+    fn read_only_boundary() {
+        let source = include_str!("preserved.rs");
+        let production = source
+            .split("#[cfg(test)]")
+            .next()
+            .expect("module source must contain a test section marker");
+        for banned in [
+            "remove_dir_all",
+            "remove_dir(",
+            "remove_file(",
+            "DeleteFile",
+            "std::process::Command",
+        ] {
+            assert!(
+                !production.contains(banned),
+                "preserved.rs must stay read-only: found {banned}"
+            );
+        }
+        assert!(
+            production.contains("Do not add path-based permanent deletion here"),
+            "the read-only contract note must stay in the module docs"
         );
     }
 
