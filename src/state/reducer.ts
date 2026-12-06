@@ -230,6 +230,13 @@ export function reduce(state: MachineState, event: Event): MachineState {
         ? { ...state, status: "DONE", verifyOk: true, error: null }
         : state;
 
+    case "SKIP_VERIFY":
+      // 「稍后验证」：用户没 key / 不想现在测 → 只能离开验证页（旧版无此路径 = 死胡同）。
+      // 不置 verifyOk（DONE 页会如实说「还没验证」）。
+      return state.status === "VERIFY"
+        ? { ...state, status: "DONE", verifyOk: false, error: null }
+        : state;
+
     case "ERROR": {
       // EXECUTE 内带 taskId 的失败 → 同步标 failed
       // （否则 SKIP 的 failed→skipped 转移永远不命中，任务会重跑）

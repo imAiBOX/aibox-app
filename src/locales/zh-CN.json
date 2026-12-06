@@ -41,7 +41,10 @@
     "again": "再装一个",
     "docs": "看教程",
     "cancelDone": "安装已取消。已下载的文件留在缓存里，下次安装直接用。",
-    "startInstallNamed": "安装 {{name}}"
+    "startInstallNamed": "安装 {{name}}",
+    "backHome": "返回首页",
+    "startInstallPick": "先选一个应用",
+    "skipVerify": "跳过验证，先完成"
   },
   "s1": {
     "title": "选择应用",
@@ -300,6 +303,8 @@
     "desc": "上次安装没走完，可以从断点接着来。",
     "yes": "继续",
     "no": "重新开始",
+    "preparing": "正在准备…",
+    "prepareFailed": "没能准备好（可能是目录或网络暂时不可用）。可以再试一次，或者重新开始。",
     "which": "上次你在装 {{name}}（已经完成 {{done}} 项）。"
   },
   "net": {
@@ -430,6 +435,11 @@
       }
     }
   },
+  "dur": {
+    "sec": "{{n}} 秒",
+    "min": "{{n}} 分",
+    "minSec": "{{m}} 分 {{s}} 秒"
+  },
   "diag": {
     "export": "导出诊断",
     "exporting": "导出中…",
@@ -542,6 +552,7 @@
     "backupDone": "升级前已把你的数据备份到 {{path}}",
     "backupLast": "上次升级 {{appId}} 前，已把你的数据备份到 {{path}} —— 需要恢复时去那里找。",
     "upgradeBackupBlocked": "{{appId}} 的备份没能完成，升级已暂停。请检查磁盘空间和文件权限，再重试。",
+    "upgradeBusy": "还有安装任务在跑。先等它完成（或点取消），再来升级。",
     "upgradeInterrupted": "升级已暂停：备份期间开始了其它操作，升级队列已停止。到「管理已装」重新点「全部升级」即可继续。",
     "errRestoreNoManifest": "这个备份里没有还原清单，所以什么都没改动。打开备份文件夹，手动把需要的文件拿回来。",
     "errRestoreHomeMismatch": "这个备份是在另一个用户账号下做的，所以什么都没改动。打开备份文件夹，手动把需要的文件拿回来。",

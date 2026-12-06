@@ -24,6 +24,9 @@ import {
   errorCodeOf,
   messageKeyForCode,
   errorActions,
+  installCta,
+  canBeginInstall,
+  retryIntent,
   type ExecuteHandle,
 } from "./state";
 import {
@@ -859,25 +862,51 @@ export default function App() {
         return [
           {
             // 动态文案：按钮自己说明白「装的是哪个」（旧版统一叫「开始安装」，
-            // 选没选中都看不出区别）
-            labelKey: selectedName ? "btn.startInstallNamed" : "btn.startInstall",
-            labelArgs: selectedName ? { name: selectedName } : undefined,
+            // 选没选中都看不出区别）；没选应用时直说「先选一个应用」
+            ...installCta(selectedName),
             primary: true,
-            disabled: !selectedId,
             onClick: () => startInstall(),
           },
         ];
       case "SCAN":
-        return [{ labelKey: "btn.scanning", disabled: true, onClick: () => undefined }];
+        // 体检报告页必须能回首页：旧版这里只有一个 disabled 的「体检中…」→
+        // 用户从计划页点「返回」落到体检页后**无任何可点按钮**（已用户反馈）。
+        return [
+          {
+            labelKey: "btn.backHome",
+            onClick: () => {
+              execHandle.current?.stop();
+              logDrawer.close();
+              upgradeQueue.replace([]);
+              dispatch({ type: "DISMISS" });
+            },
+          },
+          { labelKey: "btn.scanning", disabled: true, onClick: () => undefined },
+        ];
       case "PLAN":
         return [
-          { labelKey: "btn.back", onClick: () => dispatch({ type: "BACK" }) },
+          // 「返回」= 直接回首页（不再退回体检页那个死胡同）。
+          {
+            labelKey: "btn.backHome",
+            onClick: () => {
+              execHandle.current?.stop();
+              logDrawer.close();
+              dispatch({ type: "DISMISS" });
+            },
+          },
           { labelKey: "btn.confirm", primary: true, onClick: () => dispatch({ type: "CONFIRM" }) },
         ];
       case "CONFIRM":
         return [
           { labelKey: "btn.back", onClick: () => dispatch({ type: "BACK" }) },
-          { labelKey: "btn.begin", primary: true, onClick: () => dispatch({ type: "BEGIN" }) },
+          {
+            labelKey: "btn.begin",
+            primary: true,
+            // 计划里没有可装包（应用未提供本机系统的安装包）→ 不能点：
+            // 否则一路走到 EXECUTE 才炸 TASK_TARGET_MISSING。
+            disabled: !canBeginInstall(state.plan),
+            onClick: () => dispatch({ type: "BEGIN" }),
+          },
         ];
       case "EXECUTE":
         return [
@@ -906,7 +935,8 @@ export default function App() {
         return [{ labelKey: "btn.skipConfig", onClick: () => dispatch({ type: "CONFIG_WRITTEN", pathId: "none" }) }];
       case "VERIFY":
         return [
-          { labelKey: "btn.reVerify", onClick: sendVerify },
+          // 「跳过验证」：用户没有/不想现在 paste key 时也必须能离开（旧版只能反复重试 → 死胡同）
+          { labelKey: "btn.skipVerify", onClick: () => dispatch({ type: "SKIP_VERIFY" }) },
           { labelKey: "btn.verify", primary: true, disabled: verifyPending, onClick: sendVerify },
         ];
       case "DONE":
@@ -925,7 +955,7 @@ export default function App() {
       default:
         return [];
     }
-  }, [state.status, selectedId, selectedName, startInstall, sendVerify, verifyPending, upgradeQueue]);
+  }, [state.status, state.plan, selectedId, selectedName, startInstall, sendVerify, verifyPending, upgradeQueue]);
 
   const screen = screenFor(state.status);
   const isOverlay = overlay !== "none";
@@ -1005,6 +1035,12 @@ export default function App() {
                 setManageFocus(null);
               }}
               onGotoInstall={(id) => {
+                // 有安装任务在跑（或别的步骤没走完）→ 升级开不了：必须说一句，
+                // 否则按钮点了没任何反应（旧版直接静默 return）。
+                if (!canStartUpgradeFrom(currentStatus.current)) {
+                  channelToast.show(t("s8.upgradeBusy"));
+                  return;
+                }
                 setOverlay("none");
                 setSelectedId(id);
                 // 回到 IDLE 再进安装流程（RESTART 只在 DONE 态生效；其他态本来就是 IDLE）
@@ -1015,6 +1051,10 @@ export default function App() {
               }}
               onUpgradeAll={(ids) => {
                 if (ids.length === 0) return;
+                if (!canStartUpgradeFrom(currentStatus.current)) {
+                  channelToast.show(t("s8.upgradeBusy"));
+                  return;
+                }
                 setOverlay("none");
                 void runUpgrade(ids[0], ids.slice(1));
               }}
@@ -1139,6 +1179,12 @@ export default function App() {
                   })}
                 </p>
               )}
+              {/* 准备失败必须说出来：旧版点了「继续」毫无反应（弹层不动、无任何提示） */}
+              {resume.prepareFailed && (
+                <p role="alert" className="mb-3 text-xs leading-relaxed text-aibox-danger">
+                  {t("resume.prepareFailed")}
+                </p>
+              )}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -1153,10 +1199,12 @@ export default function App() {
                 </button>
                 <button
                   type="button"
+                  // 准备中禁用（重建计划是一次真实网络往返；连点会双开）
+                  disabled={resume.preparing}
                   onClick={resume.resume}
-                  className="rounded-[4px] bg-aibox-green px-4 py-2 font-display text-sm font-semibold text-aibox-bg"
+                  className="rounded-[4px] bg-aibox-green px-4 py-2 font-display text-sm font-semibold text-aibox-bg disabled:opacity-40"
                 >
-                  {t("resume.yes")}
+                  {resume.preparing ? t("resume.preparing") : t("resume.yes")}
                 </button>
               </div>
             </div>
@@ -1198,7 +1246,17 @@ export default function App() {
         {state.status === "ERROR" && !e1.open && (
           <ErrorOverlay
             state={state}
-            onRetry={() => dispatch({ type: "RETRY" })}
+            onRetry={() => {
+              // 准备阶段（体检/计划还没生成）失败：RETRY 只恢复到 SCAN，而 SCAN 屏
+              // 没有任何东西在跑 → 「重试」等于没点（界面永远停在「体检中…」）。
+              // 这里真的重新走一遍准备。
+              if (retryIntent(state.error?.from ?? "EXECUTE", state.plan !== null) === "recover") {
+                dispatch({ type: "RETRY" });
+                return;
+              }
+              dispatch({ type: "DISMISS" });
+              startInstall(state.appId ?? selectedId ?? undefined);
+            }}
             onRetrySource={() => {
               // 换源语义：跳过当前失败通道重发 download_start
               const ch = lastChannelRef.current;

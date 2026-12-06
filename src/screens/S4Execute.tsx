@@ -5,8 +5,8 @@
  */
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { currentTask, progress, type MachineState } from "../state";
-import { formatBytes, formatEta, useDownloadProgress } from "../hooks/useDownloadProgress";
+import { currentTask, progress, formatDuration, type MachineState } from "../state";
+import { formatBytes, useDownloadProgress } from "../hooks/useDownloadProgress";
 import { appLog, onEvent } from "../net/events";
 import { api } from "../net/client";
 import { logDrawer } from "../state/logDrawer";
@@ -27,13 +27,10 @@ const CHANNEL_KEYS: Record<string, string> = {
   CUSTOM: "s4.channelCustom",
 };
 
-/** 秒 → 人话（1 分 20 秒） */
-function formatElapsed(sec: number): string {
-  const s = Math.max(0, Math.round(sec));
-  if (s < 60) return `${s} 秒`;
-  const m = Math.floor(s / 60);
-  const rest = s % 60;
-  return rest === 0 ? `${m} 分` : `${m} 分 ${rest} 秒`;
+/** 秒 → 人话时长（i18n 化：旧版硬编「秒/分」→ 英文界面出现「1 分 20 秒」） */
+function durationText(sec: number | null, t: (key: string, params?: Record<string, number>) => string): string {
+  const label = formatDuration(sec);
+  return label ? t(label.key, label.params) : "";
 }
 
 /** 阶段 → 一句话说明（这阶段到底在干什么、会不会动你的电脑） */
@@ -80,9 +77,10 @@ export default function S4Execute({ state }: { state: MachineState }) {
   /** 包内进度（字节量 + 速度 + 剩余时间；只在下载中显示） */
   const packLine =
     dlActive && dl.total > 0
-      ? `${formatBytes(dl.done)} / ${formatBytes(dl.total)}（${dl.pct}%）` +
+      ? // 全角括号是中文标点：英文界面里换成中性分隔符
+        `${formatBytes(dl.done)} / ${formatBytes(dl.total)} · ${dl.pct}%` +
         (dl.bps ? ` · ${formatBytes(dl.bps)}/s` : "") +
-        (dl.etaSec !== null ? ` · ${t("s4.eta", { time: formatEta(dl.etaSec) ?? "" })}` : "")
+        (dl.etaSec !== null ? ` · ${t("s4.eta", { time: durationText(dl.etaSec, t) })}` : "")
       : null;
 
   // 日志抽屉：订阅 log_line → 环形缓冲（4KB 截断）+ 重读磁盘日志（真源）
@@ -176,7 +174,7 @@ export default function S4Execute({ state }: { state: MachineState }) {
           {/* 阶段静默超过 20 秒 → 安抚 + 已用时长（否则用户以为死了） */}
           {slowPhase && (
             <p className="mb-2 text-xs leading-relaxed text-aibox-text2">
-              {t("s4.stillWorking", { time: formatElapsed(elapsed) })}
+              {t("s4.stillWorking", { time: durationText(elapsed, t) })}
             </p>
           )}
 

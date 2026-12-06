@@ -3,12 +3,23 @@
  * 换 SQLite 实现时只改注入的 persistence，不动本 hook。
  */
 import { useEffect, useState } from "react";
+import {
+  createResumePhase,
+  resumeBusy,
+  resumeFailed,
+  resumePhaseReduce,
+  type ResumePhase,
+} from "../state/sessionResume";
 import type { Event, MachineState, Persistence, SessionSnapshot } from "../state";
 
 export interface SessionResumeState {
   /** 弹层是否显示 */
   asking: boolean;
   snapshot: SessionSnapshot | null;
+  /** 正在重建计划（按钮禁用 + 文案「正在准备…」） */
+  preparing: boolean;
+  /** 上次准备失败（必须可见；旧版点了「继续」毫无反应） */
+  prepareFailed: boolean;
   resume: () => void; // RESUME_SESSION
   dismiss: () => void; // DISMISS_RESUME
 }
@@ -28,6 +39,8 @@ export function useSessionResume(
   prepare?: (appId: string) => Promise<boolean>,
 ): SessionResumeState {
   const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null);
+  /** 弹层相位：asking → preparing →(PREPARED|FAILED) */
+  const [phase, setPhase] = useState<ResumePhase>(createResumePhase);
 
   useEffect(() => {
     let alive = true;
@@ -46,17 +59,26 @@ export function useSessionResume(
   return {
     asking: state.status === "IDLE" && state.resume.prompt && snapshot !== null,
     snapshot,
+    preparing: resumeBusy(phase),
+    prepareFailed: resumeFailed(phase),
     resume: () => {
       const snap = snapshot;
-      if (!snap) return;
+      // 准备中再点 → 直接忽略（旧版会发起第二轮重建，两份 plan 互相覆盖）
+      if (!snap || resumeBusy(phase)) return;
       if (!prepare) {
         dispatch({ type: "RESUME_SESSION" });
         return;
       }
+      setPhase((p) => resumePhaseReduce(p, { type: "PREPARE" }));
       void prepare(snap.appId).then((ok) => {
+        // 失败必须回到界面上：弹层不关、提示可见、仍可再试或重新开始
+        setPhase((p) => resumePhaseReduce(p, { type: ok ? "PREPARED" : "FAILED" }));
         if (ok) dispatch({ type: "RESUME_SESSION" });
       });
     },
-    dismiss: () => dispatch({ type: "DISMISS_RESUME" }),
+    dismiss: () => {
+      setPhase((p) => resumePhaseReduce(p, { type: "RESET" }));
+      dispatch({ type: "DISMISS_RESUME" });
+    },
   };
 }

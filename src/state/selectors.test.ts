@@ -3,12 +3,15 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  canBeginInstall,
   createInitialState,
   errorActions,
   hasResumableSession,
   inFlow,
+  installCta,
   navIndex,
   progress,
+  retryIntent,
   screenFor,
   type MachineState,
   type Plan,
@@ -131,5 +134,43 @@ describe("inFlow / hasResumableSession", () => {
     };
     expect(hasResumableSession(s)).toBe(true);
     expect(hasResumableSession(createInitialState())).toBe(false);
+  });
+});
+
+describe("installCta（IDLE 底栏主按钮自解释）", () => {
+  it("没选应用 → 禁用 + 文案直说「先选一个应用」", () => {
+    expect(installCta(null)).toEqual({ labelKey: "btn.startInstallPick", disabled: true });
+  });
+  it("选中应用 → 按钮写明装的是哪个 + 可点", () => {
+    expect(installCta("OpenClaw")).toEqual({
+      labelKey: "btn.startInstallNamed",
+      labelArgs: { name: "OpenClaw" },
+      disabled: false,
+    });
+  });
+});
+
+describe("canBeginInstall（CONFIRM 页开始安装）", () => {
+  it("有可装包 → 可点", () => {
+    expect(canBeginInstall(plan)).toBe(true);
+  });
+  it("计划还没生成 / 一个可装包都没有 → 不可点（否则必炸 TASK_TARGET_MISSING）", () => {
+    expect(canBeginInstall(null)).toBe(false);
+    expect(canBeginInstall({ ...plan, tasks: [] })).toBe(false);
+  });
+});
+
+describe("retryIntent（ERROR 页「重试」的真实语义）", () => {
+  it("准备阶段（SCAN）失败 → 重新走准备（否则重试只是回到一动不动的体检屏）", () => {
+    expect(retryIntent("SCAN", false)).toBe("reprepare");
+  });
+  it("计划态但计划还没生成 → 重新走准备", () => {
+    expect(retryIntent("PLAN", false)).toBe("reprepare");
+    expect(retryIntent("PLAN", true)).toBe("recover");
+  });
+  it("执行/其它阶段 → 恢复出错原态（编排由 App 重跑）", () => {
+    expect(retryIntent("EXECUTE", true)).toBe("recover");
+    expect(retryIntent("CONFIG", true)).toBe("recover");
+    expect(retryIntent("IDLE", false)).toBe("recover");
   });
 });

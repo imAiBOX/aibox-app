@@ -277,8 +277,18 @@ export default function S1Idle({
             </button>
           </div>
         )}
+        {/* 目录拉回来但是空的（构建期快照损坏/服务端异常）→ 解释 + 给一个「重试」出口 */}
         {!loading && !indexError && (!index || index.apps.length === 0) && (
-          <p className="font-mono text-xs text-aibox-text2">{t("s1.empty")}</p>
+          <div className="rounded-[6px] border border-aibox-line bg-aibox-raised px-4 py-4">
+            <p className="text-sm text-aibox-text2">{t("s1.empty")}</p>
+            <button
+              type="button"
+              onClick={onRetryIndex}
+              className="mt-2 rounded-[4px] border border-aibox-green px-3 py-1.5 font-mono text-xs text-aibox-green hover:bg-aibox-green/10"
+            >
+              {t("err.retry")}
+            </button>
+          </div>
         )}
 
         {/* 搜索 + 分类 chips（黑底绿 accent、圆角≤8、等宽 placeholder；组合过滤） */}

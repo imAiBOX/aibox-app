@@ -212,6 +212,7 @@ export type Event =
   | { type: "UPGRADE_MODE" } // 标记本次为升级（装完不进配置步骤）
   | { type: "CONFIG_WRITTEN"; pathId: string } // CONFIG → VERIFY（pathId="none" → DONE，跳过模型配置）
   | { type: "VERIFY_OK" } // VERIFY → DONE
+  | { type: "SKIP_VERIFY" } // VERIFY → DONE（未验证；用户没 key/不想测时的退出口）
   | { type: "ERROR"; code: string; messageKey: string; taskId?: string; human?: string } // 任意态 → ERROR
   | { type: "RETRY" } // ERROR → 出错原态
   | { type: "SKIP" } // ERROR → 出错原态（跳过失败任务）

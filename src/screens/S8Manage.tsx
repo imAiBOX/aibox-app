@@ -18,6 +18,8 @@ interface Props {
 
 interface Row {
   entry: ManifestEntry;
+  /** 应用显示名（registry `name`；拿不到才回落 appId）——小白看不懂 `openclaw` 这种裸 id */
+  name: string;
   uninstallSteps: string[];
   update?: AppUpdateRow;
 }
@@ -42,8 +44,10 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
       const loaded = await Promise.all(
         manifest.map(async (entry) => {
           let uninstallSteps: string[] = [];
+          let name = entry.appId;
           try {
             const app = await api.registryApp(entry.appId);
+            if (typeof app.name === "string" && app.name.trim()) name = app.name;
             const steps = app.maintenance?.uninstall?.steps;
             if (Array.isArray(steps)) {
               uninstallSteps = steps.filter((step) => typeof step === "string" && step.trim().length > 0);
@@ -51,7 +55,7 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
           } catch {
             // Registry unavailable: the guide still points to official instructions.
           }
-          return { entry, uninstallSteps, update: updates.find((u) => u.appId === entry.appId) };
+          return { entry, name, uninstallSteps, update: updates.find((u) => u.appId === entry.appId) };
         }),
       );
       setRows(loaded);
@@ -150,7 +154,7 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
       <PreservedPanel />
 
       <ul className="space-y-3">
-        {orderedRows.map(({ entry, uninstallSteps, update }) => {
+        {orderedRows.map(({ entry, name, uninstallSteps, update }) => {
           // 匿名统计行：本机次数（本地 manifest，旧条目无计数则不显示该段）
           // + 全网安装/下载（GET /api/stats；失败 → 「暂无统计」，不假装 0）
           const statsParts = [
@@ -165,7 +169,7 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
           <li key={entry.appId} className="panel space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-display font-semibold text-aibox-cream">{entry.appId}</p>
+                <p className="font-display font-semibold text-aibox-cream">{name}</p>
                 <p className="font-mono text-xs text-aibox-text2">
                   {t("s8.installed")}: {entry.version ?? t("s7.versionUnavailable")}
                   {update?.hasUpdate && update.latest && (

@@ -499,3 +499,29 @@ describe("TASK_TARGET_MISSING 竞态自愈：PLAN_FALLBACK + PLAN_READY 宽窗�
     expect(s.pendingBegin).toBe(false);
   });
 });
+
+describe("navigation escapes (2026-12-07 UX: no dead ends)", () => {
+  it("VERIFY →(SKIP_VERIFY)→ DONE without marking verified", () => {
+    const s = reducer(at("VERIFY"), { type: "SKIP_VERIFY" });
+    expect(s.status).toBe("DONE");
+    expect(s.verifyOk).toBe(false);
+    expect(s.error).toBeNull();
+  });
+
+  it("SKIP_VERIFY is a no-op outside VERIFY", () => {
+    const s = reducer(at("EXECUTE"), { type: "SKIP_VERIFY" });
+    expect(s.status).toBe("EXECUTE");
+  });
+
+  it("SCAN →(BACK)→ IDLE and SCAN →(DISMISS)→ IDLE (both escape routes work)", () => {
+    const scan = at("SCAN");
+    expect(reducer(scan, { type: "BACK" }).status).toBe("IDLE");
+    expect(reducer(scan, { type: "DISMISS" }).status).toBe("IDLE");
+  });
+
+  it("PLAN →(DISMISS)→ IDLE (「返回首页」no longer strands the user on SCAN)", () => {
+    const s = reducer(at("PLAN"), { type: "DISMISS" });
+    expect(s.status).toBe("IDLE");
+    expect(s.plan).toBeNull();
+  });
+});

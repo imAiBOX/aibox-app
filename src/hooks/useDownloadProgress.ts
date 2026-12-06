@@ -95,12 +95,5 @@ export function formatBytes(n: number): string {
   return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
-/** 秒数 → 人话（1 分 20 秒 / 45 秒） */
-export function formatEta(sec: number | null): string | null {
-  if (sec === null || !Number.isFinite(sec) || sec < 0) return null;
-  const s = Math.round(sec);
-  if (s < 60) return `${s} 秒`;
-  const m = Math.floor(s / 60);
-  const rest = s % 60;
-  return rest === 0 ? `${m} 分` : `${m} 分 ${rest} 秒`;
-}
+/* 时长（秒 → 人话）由 `state/duration.ts` 的 formatDuration 统一负责（i18n 化），
+ * 本文件不再自带中文单位。 */

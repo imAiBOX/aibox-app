@@ -1,7 +1,7 @@
 /**
  * Selector：屏幕映射、进度、导航六态。
  */
-import { FLOW, TASK_PHASES, type MachineState, type ScanReport, type ScanRow, type Status, type Task } from "./types";
+import { FLOW, TASK_PHASES, type MachineState, type Plan, type ScanReport, type ScanRow, type Status, type Task } from "./types";
 
 /** 屏幕映射：S1=IDLE … S7=DONE，ERROR=覆盖层 */
 export type ScreenId =
@@ -98,6 +98,46 @@ export function errorActions(s: MachineState): {
     skip: from === "EXECUTE" && s.currentTaskIndex < s.tasks.length && s.tasks[s.currentTaskIndex]?.role === "optional",
     exportDiag: true,
   };
+}
+
+/**
+ * IDLE 底栏主按钮（**自己说明白「先选一个应用」**）。
+ *
+ * 旧版没选应用时按钮灰着写「开始安装」→ 小白反复点它、点了毫无反应，
+ * 也不知道要先点上方卡片。文案与可用性必须自解释。
+ */
+export function installCta(selectedName: string | null): {
+  labelKey: string;
+  labelArgs?: { name: string };
+  disabled: boolean;
+} {
+  if (!selectedName) return { labelKey: "btn.startInstallPick", disabled: true };
+  return { labelKey: "btn.startInstallNamed", labelArgs: { name: selectedName }, disabled: false };
+}
+
+/**
+ * CONFIRM 页「开始安装」是否可点。
+ *
+ * 计划里一个可装包都没有（应用未提供本机系统的安装包）时**绝不能让用户点**：
+ * 点了会一路走到 EXECUTE 才炸 `TASK_TARGET_MISSING`（用户已经按下了「开始安装」，
+ * 却只收到一个错误弹层）。计划页已有「不支持你的系统」说明卡，这里只需禁用。
+ */
+export function canBeginInstall(plan: Plan | null): boolean {
+  return !!plan && plan.tasks.length > 0;
+}
+
+/**
+ * ERROR 页「重试」到底重跑什么。
+ *
+ * - 准备阶段失败（体检/计划还没生成）→ `reprepare`：必须**重新走一遍准备**。
+ *   旧版一律 `RETRY` 恢复到出错原态 SCAN，而 SCAN 屏没有任何东西在跑
+ *   → 界面永远停在「体检中…」，重试等于没点。
+ * - 其余（EXECUTE 等）→ `recover`：恢复出错原态，由 App 的 useEffect 重跑编排。
+ */
+export function retryIntent(from: Status, hasPlan: boolean): "reprepare" | "recover" {
+  if (from === "SCAN") return "reprepare";
+  if (from === "PLAN" && !hasPlan) return "reprepare";
+  return "recover";
 }
 
 /** 是否处于主流程（导航可点）—— ERROR 时底层仍算流程态 */

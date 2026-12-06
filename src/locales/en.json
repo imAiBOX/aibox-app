@@ -41,7 +41,10 @@
     "again": "Install another",
     "docs": "Open guide",
     "cancelDone": "Install cancelled. Downloaded files stay in the cache for next time.",
-    "startInstallNamed": "Install {{name}}"
+    "startInstallNamed": "Install {{name}}",
+    "backHome": "Back to home",
+    "startInstallPick": "Pick an app first",
+    "skipVerify": "Skip for now"
   },
   "s1": {
     "title": "Pick an app",
@@ -300,6 +303,8 @@
     "desc": "Your previous install did not finish. You can pick up where you left off.",
     "yes": "Continue",
     "no": "Start over",
+    "preparing": "Preparing…",
+    "prepareFailed": "Could not get ready (the catalog or network may be unavailable). You can try again, or start over.",
     "which": "Last time you were installing {{name}} ({{done}} parts already done)."
   },
   "net": {
@@ -430,6 +435,11 @@
       }
     }
   },
+  "dur": {
+    "sec": "{{n}}s",
+    "min": "{{n}} min",
+    "minSec": "{{m}} min {{s}}s"
+  },
   "diag": {
     "export": "Export diagnostics",
     "exporting": "Exporting…",
@@ -542,6 +552,7 @@
     "backupDone": "Before upgrading, your data was backed up to {{path}}",
     "backupLast": "Before the last upgrade of {{appId}}, your data was backed up to {{path}} — open it if you need to restore something.",
     "upgradeBackupBlocked": "Upgrade paused for {{appId}} because the backup could not be completed. Check disk space and file permissions, then try again.",
+    "upgradeBusy": "Another install is still running. Let it finish (or cancel it) first, then upgrade.",
     "upgradeInterrupted": "Upgrade paused: another action started while backing up, so the queue was stopped. Open Manage and click Upgrade all again to continue.",
     "errRestoreNoManifest": "This backup has no restore list, so nothing was changed. Open the backup folder to pick your files back up by hand.",
     "errRestoreHomeMismatch": "This backup was made for a different user account, so nothing was changed. Open the backup folder to pick your files back up by hand.",
