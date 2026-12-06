@@ -101,7 +101,11 @@
     "routeNpm": "Node.js install",
     "routeMac": "macOS desktop app",
     "scanIssues": "Before you start",
-    "diskNeed": " — this app needs about {{mb}} MB of disk space"
+    "diskNeed": " — this app needs about {{mb}} MB of disk space",
+    "archFallbackTitle": "No build for this architecture — installing the other one",
+    "archFallbackBody": "This computer is {{want}} and the app only ships {{have}}. On Windows it runs under system emulation; on Apple Silicon it needs Rosetta. If it will not start, use the vendor build for your architecture.",
+    "unsupportedTitle": "This app does not support your system yet",
+    "unsupportedBody": "No installer is published for your system (for example, only Windows builds exist). You can download it from the vendor, or check the catalog again later."
   },
   "s4": {
     "title": "Installing",

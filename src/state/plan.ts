@@ -150,11 +150,14 @@ export function specOf(
   };
 }
 
-/** 包是否匹配本机 platform/arch（arch 缺省/'any' 视为匹配） */
+/** 包是否匹配本机 platform/arch（arch 缺省/'any'/'universal' 视为匹配）
+ * `universal` 是通用的安装包标记（macOS universal dmg / 源码归档等），
+ * 两端都该能装 —— 旧实现只认 `any`，导致标 universal 的包在任何机器上都选不中。 */
 export function matchesMachine(pkg: RegistryPackage, platform: string, arch: string): boolean {
   if (pkg.platforms.length > 0 && !pkg.platforms.includes(platform)) return false;
-  if (!pkg.arch || pkg.arch === "any") return true;
-  return pkg.arch === arch;
+  const want = (pkg.arch ?? "any").trim().toLowerCase();
+  if (!want || want === "any" || want === "universal") return true;
+  return want === arch.trim().toLowerCase();
 }
 
 /** arm64 机器上把 steps 中的 -x64 步骤换成 -arm64 变体 */
@@ -351,6 +354,8 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
   const steps = routeName ? manifest.routePlans?.[routeName]?.steps : undefined;
 
   let selected: RegistryPackage[] = [];
+  /** 无本机架构的包 → 回落到「同平台其它架构」时记录，计划页据此出提示 */
+  let archFallback: Plan["archFallback"];
   if (steps && steps.length > 0) {
     selected = steps
       .map((id) => byId.get(resolveStepId(id, arch, byId)))
@@ -358,8 +363,17 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
       .filter((p, i, all) => all.findIndex((candidate) => candidate.id === p.id) === i);
   }
   if (selected.length === 0) {
-    // 回落：全部匹配机型的包
-    selected = manifest.packages.filter((p) => matchesMachine(p, platform, arch));
+    // 回落（一）：同平台、任意架构 —— 只有 x64 包的 ARM 机器也能装（Windows ARM 走
+    // Prism 模拟、Apple Silicon 走 Rosetta），但要在计划页明确告知（`archFallback`）。
+    selected = manifest.packages.filter(
+      (p) => p.platforms.length === 0 || p.platforms.includes(platform),
+    );
+    if (selected.length > 0) {
+      archFallback = {
+        requested: arch,
+        available: [...new Set(selected.map((p) => (p.arch ?? "any").toLowerCase()))],
+      };
+    }
   }
 
   const tasks: Task[] = [];
@@ -453,5 +467,6 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
     ...(pythonPrereq ? { pythonPrereq } : {}),
     ...(vscodeWarning ? { vscodePrereq: vscodeWarning } : {}),
     ...(nodeWarning ? { nodePrereq: nodeWarning } : {}),
+    ...(archFallback ? { archFallback } : {}),
   };
 }

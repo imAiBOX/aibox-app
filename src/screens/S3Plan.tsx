@@ -105,6 +105,35 @@ export default function S3Plan({
         <span className="text-aibox-text2">● {t("s3.legendSkip")}</span>
       </div>
 
+      {/* 本机架构没有对应包 → 用同平台其它架构安装（不阻断，但要告知） */}
+      {plan.archFallback && (
+        <div
+          data-testid="arch-fallback"
+          className="rounded-[4px] border border-aibox-info/60 bg-aibox-info/10 p-3"
+        >
+          <p className="text-xs font-semibold text-aibox-info">{t("s3.archFallbackTitle")}</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-aibox-text2">
+            {t("s3.archFallbackBody", {
+              want: plan.archFallback.requested,
+              have: plan.archFallback.available.join("/"),
+            })}
+          </p>
+        </div>
+      )}
+
+      {/* 一个可装包都没有（例：该应用未提供你的系统版本）→ 明确说明，而不是给个空白页 */}
+      {plan.tasks.length === 0 && (
+        <div
+          data-testid="plan-unsupported"
+          className="rounded-[4px] border border-aibox-danger/60 bg-aibox-danger/10 p-3"
+        >
+          <p className="text-xs font-semibold text-aibox-danger">{t("s3.unsupportedTitle")}</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-aibox-text2">
+            {t("s3.unsupportedBody")}
+          </p>
+        </div>
+      )}
+
       {/* DAG：自上而下，层间 1px 竖线 */}
       <div className="flex min-h-0 flex-1 flex-col items-center gap-0 overflow-y-auto">
         {roots.map((root) => (

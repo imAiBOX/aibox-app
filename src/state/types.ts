@@ -136,6 +136,11 @@ export interface Plan {
    * 计划页一次/应用展示，不在每个 task 重复。
    */
   nodePrereq?: { required: string; detected?: string };
+  /**
+   * 架构回落：本机没有对应架构的包（如 ARM 机器只有 x64 包）→ 用同平台其它架构的包安装。
+   * 计划页告知（Windows ARM 走系统模拟、Apple Silicon 需 Rosetta），避免用户看到空白无按钮。
+   */
+  archFallback?: { requested: string; available: string[] };
 }
 
 /** 任意态 → ERROR 携带的人话错误码 */

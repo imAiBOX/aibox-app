@@ -658,3 +658,38 @@ describe("node 前提（registry requires.node）", () => {
     expect(p2.nodePrereq).toBeUndefined();
   });
 });
+
+// ── 2026-12-07 回归：安装入口消失（用户反馈「点应用没有安装字样」）──
+describe("machine selection never silently yields an uninstallable plan", () => {
+  it("arch: universal matches both x64 and arm64 (llamafile-mac style)", () => {
+    const p = pkg({ platforms: ["macos"], arch: "universal" as unknown as string, id: "llamafile-mac" });
+    expect(matchesMachine(p, "macos", "arm64")).toBe(true);
+    expect(matchesMachine(p, "macos", "x64")).toBe(true);
+  });
+
+  it("falls back to the same platform's other arch and records archFallback", () => {
+    const armOnly = pkg({ id: "x-arm", platforms: ["macos"], arch: "arm64" });
+    const x64Only = pkg({ id: "x-x64", platforms: ["macos"], arch: "x64" });
+    const m = manifest([x64Only], {
+      id: "demo",
+      routes: { global: ["r"] },
+      routePlans: { r: { label: "r", steps: ["x-x64"] } },
+    } as Partial<AppManifest>);
+    const plan = buildPlan(m, { platform: "macos", arch: "arm64", region: "global", home: "/h", scan: null });
+    expect(plan.tasks.length).toBeGreaterThan(0);
+    expect(plan.archFallback).toEqual({ requested: "arm64", available: ["x64"] });
+    void armOnly;
+  });
+
+  it("keeps the plan empty (and flagged) when the platform has no package at all", () => {
+    const winOnly = pkg({ id: "x-win", platforms: ["windows"], arch: "x64" });
+    const m = manifest([winOnly], {
+      id: "demo2",
+      routes: { global: ["r"] },
+      routePlans: { r: { label: "r", steps: ["x-win"] } },
+    } as Partial<AppManifest>);
+    const plan = buildPlan(m, { platform: "macos", arch: "arm64", region: "global", home: "/h", scan: null });
+    expect(plan.tasks).toHaveLength(0);
+    expect(plan.archFallback).toBeUndefined();
+  });
+});
