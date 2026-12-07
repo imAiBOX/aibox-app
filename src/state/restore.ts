@@ -20,6 +20,9 @@ import type {
   RestorePreview,
 } from "../net/client";
 
+/** 字节数 → 人话统一在 `lib/format.ts`（全仓唯一实现；精度曾与下载进度不一致） */
+export { formatBytes } from "../lib/format";
+
 /** 还原流程的步骤（列表态与流程态共用一个状态组） */
 export type RestoreStep =
   | "idle"
@@ -181,13 +184,4 @@ export function restoreIssueKey(code: string): string {
     parent_conflict: "s8.restoreReasonParent",
   };
   return byCode[code] ?? "s8.restoreReasonUnknown";
-}
-
-/** 字节数 → 人话大小（KB/MB/GB；纯函数，单测） */
-export function formatBytes(bytes: number): string {
-  const n = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }

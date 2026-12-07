@@ -4,11 +4,13 @@
 import { describe, expect, it } from "vitest";
 import {
   canBeginInstall,
+  canSwitchSource,
   createInitialState,
   errorActions,
   hasResumableSession,
   inFlow,
   installCta,
+  isRetryable,
   navIndex,
   progress,
   retryIntent,
@@ -95,6 +97,7 @@ describe("errorActions 三按钮可用性", () => {
       retry: false,
       skip: false,
       exportDiag: false,
+      retryable: false,
     });
   });
   it("ERROR@EXECUTE 仅可选依赖提供跳过操作", () => {
@@ -105,7 +108,7 @@ describe("errorActions 三按钮可用性", () => {
     };
     expect(errorActions(s).skip).toBe(false);
     const optional = { ...s, tasks: s.tasks.map((t) => ({ ...t, role: "optional" as const })) };
-    expect(errorActions(optional)).toEqual({ retry: true, skip: true, exportDiag: true });
+    expect(errorActions(optional)).toEqual({ retry: true, skip: true, exportDiag: true, retryable: true });
   });
   it("ERROR@SCAN → skip false（无可跳任务）", () => {
     const s: MachineState = {
@@ -113,7 +116,57 @@ describe("errorActions 三按钮可用性", () => {
       status: "ERROR",
       error: { code: "X", messageKey: "err.x", from: "SCAN" },
     };
-    expect(errorActions(s)).toEqual({ retry: true, skip: false, exportDiag: true });
+    expect(errorActions(s)).toEqual({ retry: true, skip: false, exportDiag: true, retryable: true });
+  });
+});
+
+describe("isRetryable（结构性失败不给「重试」）", () => {
+  it("两类结构性错误码不可重试", () => {
+    // registry 无匹配包/计划为空；registry 无 probe spec
+    expect(isRetryable("TASK_TARGET_MISSING")).toBe(false);
+    expect(isRetryable("PROBE_VERSION_UNCONFIRMED")).toBe(false);
+  });
+
+  it("普通（可恢复）错误码可重试", () => {
+    for (const code of [
+      "NET_ALL_CHANNELS_DEAD",
+      "HASH_MISMATCH",
+      "DOWNLOAD_STALLED",
+      "EXEC_EXIT_1",
+      "SCAN_FAILED",
+      "INSTALL_STALLED",
+      "SOMETHING_NEW",
+    ]) {
+      expect(isRetryable(code)).toBe(true);
+    }
+  });
+
+  it("errorActions：不可重试码 → retry=false，「关闭，返回」与「导出诊断」仍在，换源也不出现", () => {
+    for (const code of ["TASK_TARGET_MISSING", "PROBE_VERSION_UNCONFIRMED"]) {
+      const s: MachineState = {
+        ...execState(),
+        status: "ERROR",
+        error: { code, messageKey: `err.${code}`, from: "EXECUTE" },
+      };
+      const acts = errorActions(s);
+      expect(acts.retry).toBe(false);
+      expect(acts.retryable).toBe(false);
+      // 「关闭，返回」与「导出诊断」始终可用（不是死胡同）
+      expect(acts.exportDiag).toBe(true);
+      // 换源按钮的条件 = 下载类错误 && 可重试（结构性失败两者都不满足）
+      expect(canSwitchSource(code) && acts.retryable).toBe(false);
+    }
+  });
+
+  it("errorActions：普通码 → retry=true，换源条件照旧", () => {
+    const s: MachineState = {
+      ...execState(),
+      status: "ERROR",
+      error: { code: "HASH_MISMATCH", messageKey: "err.hashMismatch", from: "EXECUTE" },
+    };
+    const acts = errorActions(s);
+    expect(acts.retry).toBe(true);
+    expect(canSwitchSource("HASH_MISMATCH") && acts.retryable).toBe(true);
   });
 });
 

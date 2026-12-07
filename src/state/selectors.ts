@@ -82,21 +82,49 @@ export function progress(s: MachineState): { done: number; total: number; pct: n
   return { done, total, pct: Math.round((done / total) * 100) };
 }
 
+/**
+ * 结构性失败：**重试必然复现同一失败**的错误码名单。
+ *
+ * 名单集中在这里而不是散在 UI 里 —— 新增错误码时只需判断一句
+ * 「这个码重跑一遍会好吗？」，不会漏掉某个按钮忘了关。
+ *
+ * - `TASK_TARGET_MISSING`：计划里没有匹配本机系统的包 / 计划本身为空。
+ *   计划是从 registry 派生的静态结果，重建计划还是同一个结果。
+ * - `PROBE_VERSION_UNCONFIRMED`：该应用 registry 里**没有 probe spec**
+ *   （或装后探测拿不到版本证据）。spec 不会因为再跑一遍而出现。
+ *
+ * 两者都有「关闭，返回」+「导出诊断」出口，不是死胡同 —— 只是不该让用户
+ * 点一个必然再失败一次、还要白等一轮下载/安装的按钮。
+ */
+const NON_RETRYABLE_CODES: ReadonlySet<string> = new Set([
+  "TASK_TARGET_MISSING",
+  "PROBE_VERSION_UNCONFIRMED",
+]);
+
+/** 该错误码「再试一次」是否有意义（纯函数，名单见上） */
+export function isRetryable(code: string): boolean {
+  return !NON_RETRYABLE_CODES.has(code);
+}
+
 /** ERROR 覆盖层的三按钮可用性（重试/跳过/导出诊断） */
 export function errorActions(s: MachineState): {
   retry: boolean;
   skip: boolean;
   exportDiag: boolean;
+  /** 「重试」与「换个下载源」是否该出现（结构性失败两者都不出现） */
+  retryable: boolean;
 } {
   if (s.status !== "ERROR" || !s.error) {
-    return { retry: false, skip: false, exportDiag: false };
+    return { retry: false, skip: false, exportDiag: false, retryable: false };
   }
   const from = s.error.from;
+  const retryable = isRetryable(s.error.code);
   return {
-    retry: true,
+    retry: retryable,
     // SKIP 仅在 EXECUTE 有可跳任务时可用
     skip: from === "EXECUTE" && s.currentTaskIndex < s.tasks.length && s.tasks[s.currentTaskIndex]?.role === "optional",
     exportDiag: true,
+    retryable,
   };
 }
 

@@ -266,6 +266,7 @@
     "skip": "Skip this",
     "export": "Export diagnostics",
     "close": "Don't retry — go back",
+    "notRetryable": "Retrying won't help here — follow the suggestion above, or try again later.",
     "cancelled": "Install cancelled. Downloaded files stay in the cache and will be reused next time; anything already installed is kept.",
     "registry": "Could not reach the app list. Check your network and retry.",
     "registryMismatch": "The app catalog's sources don't agree with each other, so loading stopped for safety. This isn't a network problem — please try again in a moment.",

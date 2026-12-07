@@ -5,6 +5,7 @@
  */
 import { useTranslation } from "react-i18next";
 import { canSwitchSource, errorActions, type MachineState } from "../state";
+import { useEscapeKey } from "../hooks/useEscapeKey";
 import DiagExport from "./DiagExport";
 
 export default function ErrorOverlay({
@@ -26,10 +27,13 @@ export default function ErrorOverlay({
 }) {
   const { t, i18n } = useTranslation();
   const err = state.error;
+  // ESC = 「关闭，返回」（安全出口；不可重试的错误也靠它离场）
+  useEscapeKey(!!err, onDismiss);
   if (!err) return null;
   const acts = errorActions(state);
-  // 只有下载类错误才有「另一个源」可换（扫描/配置类错误不展示）
-  const switchable = canSwitchSource(err.code);
+  // 只有下载类错误才有「另一个源」可换（扫描/配置类错误不展示）；
+  // 结构性失败（重试必然复现）连换源也不给 —— 换源同样会走回同一条死路。
+  const switchable = canSwitchSource(err.code) && acts.retryable;
   /** 失败组件名（taskId → 任务名+版本）；没有任务上下文时为 null */
   const failedTask = err.taskId
     ? (() => {
@@ -73,9 +77,16 @@ export default function ErrorOverlay({
           </p>
         )}
         {/* 只给错误码（反馈时够用）；内部 task id 对用户零意义，不显示 */}
-        <p className="mb-4 font-mono text-[11px] text-aibox-text2">
+        <p className="mb-1.5 font-mono text-[11px] text-aibox-text2">
           {t("err.code")}: {err.code}
         </p>
+
+        {/* 结构性失败：没有「重试」可点 —— 必须说清楚，否则用户以为漏了按钮 */}
+        {!acts.retryable && (
+          <p className="mb-4 text-xs leading-relaxed text-aibox-text2">
+            {t("err.notRetryable")}
+          </p>
+        )}
 
         {/* 三按钮：主（重试）右对齐；危险/次要左对齐 */}
         <div className="flex items-end justify-between gap-3">
@@ -116,14 +127,15 @@ export default function ErrorOverlay({
                 {t("err.switchSource")}
               </button>
             )}
-            <button
-              type="button"
-              onClick={onRetry}
-              disabled={!acts.retry}
-              className="rounded-[4px] bg-aibox-green px-4 py-1.5 font-display text-sm font-semibold text-aibox-bg disabled:opacity-40"
-            >
-              {t("err.retry")}
-            </button>
+            {acts.retry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="rounded-[4px] bg-aibox-green px-4 py-1.5 font-display text-sm font-semibold text-aibox-bg"
+              >
+                {t("err.retry")}
+              </button>
+            )}
           </div>
         </div>
       </div>

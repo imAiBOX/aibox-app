@@ -82,18 +82,8 @@ export function useDownloadProgress(): DownloadProgress {
   return p;
 }
 
-/** 字节数 → 人话（120.4 MB / 1.2 GB） */
-export function formatBytes(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  let v = n;
-  let i = 0;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
-}
+/** 字节数 → 人话统一在 `lib/format.ts`（本文件曾自带一份，精度与还原计划不一致） */
+export { formatBytes } from "../lib/format";
 
 /* 时长（秒 → 人话）由 `state/duration.ts` 的 formatDuration 统一负责（i18n 化），
  * 本文件不再自带中文单位。 */

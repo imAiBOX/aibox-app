@@ -70,6 +70,7 @@ import {
 } from "./state/notifyPrefs";
 import { APP_UPDATE_TTL_MS } from "./state/appUpdates";
 import { useSessionResume } from "./hooks/useSessionResume";
+import { useEscapeKey } from "./hooks/useEscapeKey";
 import E1DiagPanel from "./screens/E1DiagPanel";
 import { runVerify } from "./config/flow";
 import type { ConfigCreds } from "./screens/S5Config";
@@ -959,6 +960,20 @@ export default function App() {
 
   const screen = screenFor(state.status);
   const isOverlay = overlay !== "none";
+
+  /* ESC 关闭**可安全关闭**的弹层（仓内最小键盘约定，见 hooks/useEscapeKey）。
+   * 缺的是那些前景遮罩：用户没有「关闭」按钮之外的路时，ESC 就是那个后退键。
+   * 故意**不接** ESC 的：执行中（EXECUTE）的日志抽屉与安装确认界面——
+   * 按 ESC 会让用户以为「取消了安装」，但实际还在装。 */
+  // 首启引导：ESC = 跳过（已看过，不再弹）
+  useEscapeKey(showFirstRun, () => {
+    markFirstRunSeen();
+    setShowFirstRun(false);
+  });
+  // 断点续装询问：ESC = 本次先不继续（**不清快照**，也不在准备中允许）
+  useEscapeKey(resume.asking && !resume.preparing, () => resume.dismiss());
+  // 退出确认：ESC = 留下（温和选项，不退出）
+  useEscapeKey(quitConfirm, () => setQuitConfirm(false));
 
   return (
     <>

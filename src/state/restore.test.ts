@@ -204,12 +204,14 @@ describe("restoreIssueKey（逐条原因码 → 人话 key）", () => {
   });
 });
 
-describe("formatBytes", () => {
-  it("B / KB / MB / GB", () => {
+// formatBytes 的完整用例已移到 `lib/format.test.ts`（全仓唯一实现处），此处只保留
+// 一条「还原流程用的就是那一份」的引用灯。
+describe("formatBytes（还原流程使用共享实现）", () => {
+  it("一位小数（GB 不再两位）", () => {
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(2048)).toBe("2.0 KB");
     expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MB");
-    expect(formatBytes(3 * 1024 * 1024 * 1024)).toBe("3.00 GB");
+    expect(formatBytes(3 * 1024 * 1024 * 1024)).toBe("3.0 GB");
   });
 
   it("负数/NaN → 0 B（不显示负数）", () => {
