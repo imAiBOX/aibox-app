@@ -100,10 +100,10 @@ jobs:
           set -euo pipefail
           latest=$(gh api "repos/$REPO/git/matching-refs/tags/v" --paginate \
                      --jq '.[].ref' | sed 's#refs/tags/##' | sort -V | tail -1)
-          [ -z "${latest:-}" ] && exit 0
-          gh api "repos/$REPO/releases/tags/$latest" >/dev/null 2>&1 || exit 0
+          if [ -z "${latest:-}" ]; then exit 0; fi
+          if ! gh api "repos/$REPO/releases/tags/$latest" >/dev/null 2>&1; then exit 0; fi
           title="[ops] release retry $latest"
           num=$(gh issue list --state open --search "$title in:title" --json number,title \
                   --jq "[.[] | select(.title == \"$title\")][0].number // empty" || true)
-          [ -z "$num" ] && exit 0
+          if [ -z "$num" ]; then exit 0; fi
           gh issue close "$num" --comment "Release \`$latest\` is published — automatic retries stopped."
