@@ -15,6 +15,7 @@ import {
   specOf,
   resolveDataPaths,
   resolveResidualPaths,
+  resolveUninstallSteps,
   vscodePrereqWarning,
 } from "./plan";
 import type { AppManifest, RegistryPackage, ScanReport } from "../net/client";
@@ -823,5 +824,64 @@ describe("resolveResidualPaths（风险卡 / 手动卸载指引的唯一来源�
     const got = resolveResidualPaths(m, "windows");
     got.push("/evil/path");
     expect(resolveResidualPaths(m, "windows")).toEqual(["~/AppData/Local/MoneyPrinterTurbo"]);
+  });
+});
+
+describe("resolveUninstallSteps（S8 手动卸载指引按平台取值）", () => {
+  const withSteps = (uninstall: NonNullable<AppManifest["maintenance"]>["uninstall"]): AppManifest => ({
+    id: "moneyprinterturbo",
+    name: "MoneyPrinterTurbo",
+    packages: [pkg({ id: "mpt-win", kind: "app", platforms: ["windows"] })],
+    maintenance: { uninstall },
+  });
+
+  it("有 stepsByPlatform[本平台] → 用它（不混入 app 级步骤）", () => {
+    const m = withSteps({
+      steps: ["Delete the extracted folder %LOCALAPPDATA%/MoneyPrinterTurbo"],
+      stepsByPlatform: {
+        windows: ["delete %LOCALAPPDATA%\\MoneyPrinterTurbo"],
+        macos: ["drag /Applications/MoneyPrinterTurbo.app to the Trash"],
+      },
+      residualPaths: [],
+      notes: "n",
+    });
+    expect(resolveUninstallSteps(m, "macos")).toEqual([
+      "drag /Applications/MoneyPrinterTurbo.app to the Trash",
+    ]);
+    expect(resolveUninstallSteps(m, "windows")).toEqual(["delete %LOCALAPPDATA%\\MoneyPrinterTurbo"]);
+  });
+
+  it("本平台没条目（含 linux / 未给平台）→ 回落 app 级 steps", () => {
+    const m = withSteps({
+      steps: ["generic step"],
+      stepsByPlatform: { macos: ["drag to the Trash"] },
+      residualPaths: [],
+      notes: "n",
+    });
+    expect(resolveUninstallSteps(m, "windows")).toEqual(["generic step"]);
+    expect(resolveUninstallSteps(m, "linux")).toEqual(["generic step"]);
+    expect(resolveUninstallSteps(m, undefined)).toEqual(["generic step"]);
+    // 只有 app 级 steps 的老 manifest 行为不变
+    expect(resolveUninstallSteps(withSteps({ steps: ["a", "b"], residualPaths: [], notes: "n" }), "macos"))
+      .toEqual(["a", "b"]);
+  });
+
+  it("两者都没有 / manifest 缺省 → 空数组（不崩）", () => {
+    expect(resolveUninstallSteps(withSteps({ residualPaths: [], notes: "n" }), "macos")).toEqual([]);
+    expect(resolveUninstallSteps({ ...withSteps(undefined), maintenance: undefined }, "macos")).toEqual([]);
+    expect(resolveUninstallSteps(null, "macos")).toEqual([]);
+    expect(resolveUninstallSteps(undefined, undefined)).toEqual([]);
+  });
+
+  it("空白步骤被滤掉（不给渲染层留空编号项）+ 返回副本", () => {
+    const m = withSteps({
+      stepsByPlatform: { macos: ["   ", "real step", ""] },
+      residualPaths: [],
+      notes: "n",
+    });
+    const got = resolveUninstallSteps(m, "macos");
+    expect(got).toEqual(["real step"]);
+    got.push("/evil/step");
+    expect(resolveUninstallSteps(m, "macos")).toEqual(["real step"]);
   });
 });

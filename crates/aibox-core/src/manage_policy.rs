@@ -6,9 +6,15 @@
 //! `~/AppData/Local/<app>`). Backing up the other platform's paths copies nothing at all, which
 //! silently defeats the safety net. The UI resolves the same list (`state/plan.ts::resolveDataPaths`)
 //! and `confirm_backup` refuses any mismatch, so the two sides can never drift apart silently.
+//!
+//! The manual uninstall steps follow the same platform rule: `maintenance.uninstall.stepsByPlatform`
+//! (windows/macos) wins over the shared `maintenance.uninstall.steps` list, mirroring
+//! `state/plan.ts::resolveUninstallSteps`. The shared list is one platform's wording, so a macOS host
+//! must never be handed a `%LOCALAPPDATA%\...` recipe.
 
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 use crate::err::{CoreError, CoreResult};
 use crate::registry;
@@ -26,7 +32,24 @@ pub struct MaintenancePolicy {
 #[serde(default, rename_all = "camelCase")]
 pub struct UninstallPolicy {
     pub residual_paths: Vec<String>,
+    /// Manual steps for the host platform (after resolution). Registry shape: the shared `steps`
+    /// list, overridden by `stepsByPlatform[<platform>]` — see `resolve_steps`.
     pub steps: Vec<String>,
+    /// Raw per-platform variants (`stepsByPlatform`): keys are `windows` / `macos` only (schema).
+    steps_by_platform: BTreeMap<String, Vec<String>>,
+}
+
+impl UninstallPolicy {
+    /// Host platform's variants win, otherwise the shared list stays.
+    ///
+    /// Same rule as `aibox-app/src/state/plan.ts::resolveUninstallSteps`: the app-level `steps` list
+    /// is one platform's wording, so a macOS host must not be handed a `%LOCALAPPDATA%\...` recipe.
+    /// A key for another platform (or `linux`) simply does not match and the shared list applies.
+    fn resolve_steps(&mut self, platform: &str) {
+        if let Some(steps) = self.steps_by_platform.remove(platform) {
+            self.steps = steps;
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -105,6 +128,8 @@ impl MaintenancePolicy {
         if let Some(residual_paths) = package_residual_paths(doc, platform)? {
             policy.uninstall.residual_paths = residual_paths;
         }
+        // Manual steps follow the same per-platform rule (schema limits the keys to windows/macos).
+        policy.uninstall.resolve_steps(platform);
         for field in [
             &policy.data_paths,
             &policy.uninstall.residual_paths,
@@ -428,6 +453,69 @@ mod tests {
         let policy =
             MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "linux").unwrap();
         assert!(policy.uninstall.residual_paths.is_empty());
+    }
+
+    #[test]
+    fn steps_by_platform_override_the_shared_list_per_platform() {
+        // Same shape as moneyprinterturbo: the shared list is the Windows wording.
+        let doc = json!({"id":"mpt","maintenance":{
+            "uninstall":{
+                "steps":["delete %LOCALAPPDATA%\\MoneyPrinterTurbo"],
+                "stepsByPlatform":{
+                    "windows":["delete %LOCALAPPDATA%\\MoneyPrinterTurbo"],
+                    "macos":["drag /Applications/MoneyPrinterTurbo.app to the Trash"]
+                }}},
+            "packages":[{"id":"mpt-mac","kind":"app","platforms":["macos"]}]});
+        let mac = MaintenancePolicy::from_verified_doc_for("mpt", &doc, "raw", "macos").unwrap();
+        assert_eq!(
+            mac.uninstall.steps,
+            vec!["drag /Applications/MoneyPrinterTurbo.app to the Trash".to_string()]
+        );
+        // The confirmation list the UI sends must be the resolved one, or removal is refused.
+        assert!(mac.uninstall.residual_paths.is_empty());
+        assert!(mac
+            .confirm_remove(&[], &[], &["drag /Applications/MoneyPrinterTurbo.app to the Trash".into()], None)
+            .unwrap());
+        assert_eq!(
+            mac.confirm_remove(&[], &[], &["delete %LOCALAPPDATA%\\MoneyPrinterTurbo".into()], None)
+                .unwrap_err()
+                .code,
+            "MANAGE_POLICY_CHANGED"
+        );
+        let win = MaintenancePolicy::from_verified_doc_for("mpt", &doc, "raw", "windows").unwrap();
+        assert_eq!(
+            win.uninstall.steps,
+            vec!["delete %LOCALAPPDATA%\\MoneyPrinterTurbo".to_string()]
+        );
+    }
+
+    #[test]
+    fn steps_fall_back_to_the_shared_list_and_survive_a_missing_shared_list() {
+        // No entry for this platform → the shared list applies (linux included).
+        let doc = json!({"id":"fixture","maintenance":{"uninstall":{
+            "steps":["shared step"],
+            "stepsByPlatform":{"macos":["mac step"]}}}});
+        let win = MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "windows").unwrap();
+        assert_eq!(win.uninstall.steps, vec!["shared step".to_string()]);
+        let linux = MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "linux").unwrap();
+        assert_eq!(linux.uninstall.steps, vec!["shared step".to_string()]);
+        // Only per-platform steps declared (schema allows dropping the shared list): the other
+        // platform simply has none — no parse error, no borrowed wording.
+        let doc = json!({"id":"fixture","maintenance":{"uninstall":{
+            "stepsByPlatform":{"macos":["mac step"]}}}});
+        let win = MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "windows").unwrap();
+        assert!(win.uninstall.steps.is_empty());
+        let mac = MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "macos").unwrap();
+        assert_eq!(mac.uninstall.steps, vec!["mac step".to_string()]);
+        // Blank entries in the resolved list are still rejected.
+        let doc = json!({"id":"fixture","maintenance":{"uninstall":{
+            "stepsByPlatform":{"macos":[" "]}}}});
+        assert_eq!(
+            MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "macos")
+                .unwrap_err()
+                .code,
+            "MANAGE_POLICY_INVALID"
+        );
     }
 
     #[test]

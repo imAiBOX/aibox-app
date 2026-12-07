@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type AppUpdateRow, type ManifestEntry } from "../net/client";
 import { fetchGlobalStats, type GlobalStats } from "../lib/siteStats";
-import { resolveResidualPaths } from "../state/plan";
+import { resolveResidualPaths, resolveUninstallSteps } from "../state/plan";
 
 interface Props {
   onClose: () => void;
@@ -24,6 +24,7 @@ interface Row {
   /** 应用显示名（registry `name`；拿不到才回落 appId）——小白看不懂 `openclaw` 这种裸 id */
   name: string;
   uninstallSteps: string[];
+  /** 本平台手动卸载步骤（`resolveUninstallSteps`：stepsByPlatform → steps → 空） */
   /** 本平台会留下的残留目录（`resolveResidualPaths`：包级 → app 级 → 空） */
   residualPaths: string[];
   update?: AppUpdateRow;
@@ -54,10 +55,8 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
           try {
             const app = await api.registryApp(entry.appId);
             if (typeof app.name === "string" && app.name.trim()) name = app.name;
-            const steps = app.maintenance?.uninstall?.steps;
-            if (Array.isArray(steps)) {
-              uninstallSteps = steps.filter((step) => typeof step === "string" && step.trim().length > 0);
-            }
+            // 按本机平台解析：app 级 steps 可能只对一个系统成立（mac 上出现 %LOCALAPPDATA% 这种）。
+            uninstallSteps = resolveUninstallSteps(app, platform);
             // 按本机平台解析（app 级通常只有一侧系统的路径）——直接读 app 级会把
             // Windows 目录展示到 mac 用户面前，真正会留的那个目录反而没提。
             residualPaths = resolveResidualPaths(app, platform);

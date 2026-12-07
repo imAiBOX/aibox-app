@@ -75,6 +75,31 @@ export function resolveResidualPaths(
   return Array.isArray(appLevel) ? [...appLevel] : [];
 }
 
+/**
+ * 手动卸载步骤解析（**S8 手动卸载指引 / 风险卡步骤清单的唯一来源**）：
+ * `maintenance.uninstall.stepsByPlatform[platform]` → app 级 `maintenance.uninstall.steps` → 空。
+ *
+ * 为什么需要：自动卸载目前暂停，但「手动指引」是活功能。app 级 steps 只有一份字符串，
+ * 双平台应用的同一行字常常只对一个系统成立 —— 例：moneyprinterturbo 的步骤写
+ * `%LOCALAPPDATA%/MoneyPrinterTurbo`，mac 用户照做会去找一个不存在的目录，
+ * 而真正要去掉的 `/Applications/MoneyPrinterTurbo.app` 一个字没提。
+ *
+ * 空字符串步骤在这里就滤掉（渲染层曾各自过滤，漏一处就出一个空编号项）；
+ * 与 Rust 侧同一规则（`manage_policy.rs` 在解析后按平台换入 steps），不一致 → MANAGE_POLICY_CHANGED。
+ */
+export function resolveUninstallSteps(
+  manifest: AppManifest | null | undefined,
+  platform: string | undefined,
+): string[] {
+  if (!manifest) return [];
+  const uninstall = manifest.maintenance?.uninstall;
+  // 索引安全：注册表只允许 windows/macos 两个键，但调用方传的是运行时字符串（含 linux）。
+  const variants = uninstall?.stepsByPlatform as Record<string, string[] | undefined> | undefined;
+  const variant = platform ? variants?.[platform] : undefined;
+  const list = Array.isArray(variant) ? variant : uninstall?.steps;
+  return Array.isArray(list) ? list.filter((s) => typeof s === "string" && s.trim().length > 0) : [];
+}
+
 export interface BuildPlanOptions {
   /** ScanReport.os.platform：windows | macos | linux */
   platform: string;

@@ -1,6 +1,6 @@
 {
-  "registryVersion": "2026.11.23.1",
-  "generatedAt": "2026-11-21T21:09:36Z",
+  "registryVersion": "2026.12.04.1",
+  "generatedAt": "2026-12-04T00:45:00Z",
   "note": "SSOT for AiBOX.im (aibox-site + AiBOX installer both read this repo). Data baselines were live-verified on 2026-11-09/11/12/14 (see README).",
   "apps": [
     {
@@ -28,6 +28,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openrouter",
         "anthropic",
         "openai",
@@ -79,6 +80,7 @@
         "google"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openrouter",
         "anthropic",
         "openai",
@@ -109,6 +111,7 @@
         "google"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openrouter",
         "anthropic",
         "openai",
@@ -139,6 +142,7 @@
         "google"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openrouter",
         "anthropic",
         "openai",
@@ -168,10 +172,11 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openrouter",
         "openai-compatible"
       ],
-      "updatedAt": "2026-11-16T21:29:10Z"
+      "updatedAt": "2026-12-03T11:04:00Z"
     },
     {
       "id": "hermes-agent",
@@ -196,11 +201,12 @@
         "nous-portal"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openrouter",
         "openai",
         "anthropic"
       ],
-      "updatedAt": "2026-11-12T12:30:00Z"
+      "updatedAt": "2026-12-03T11:06:17Z"
     },
     {
       "id": "nanobot",
@@ -281,6 +287,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "anthropic",
         "openai",
         "openrouter"
@@ -332,6 +339,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openrouter",
         "anthropic",
         "openai"
@@ -386,6 +394,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "anthropic",
         "openai",
         "openrouter"
@@ -415,6 +424,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openai",
         "anthropic",
         "openrouter"
@@ -445,6 +455,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openai",
         "anthropic",
         "google",
@@ -502,6 +513,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openrouter",
         "anthropic",
         "openai",
@@ -530,6 +542,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "anthropic",
         "openai",
         "openrouter"
@@ -560,6 +573,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openrouter",
         "anthropic",
         "openai",
@@ -591,6 +605,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openrouter",
         "anthropic",
         "openai",
@@ -620,6 +635,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "anthropic",
         "openai",
         "openrouter"
@@ -648,6 +664,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "anthropic",
         "openai",
         "openrouter"
@@ -698,6 +715,7 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openrouter",
         "anthropic"
       ]
@@ -806,9 +824,99 @@
         "ollama"
       ],
       "keyProviders": [
+        "TokensHubs",
         "openrouter",
         "anthropic"
       ]
+    },
+    {
+      "id": "deepchat",
+      "name": "DeepChat",
+      "category": "chat",
+      "tagline": {
+        "zh-CN": "开源本地优先 AI 智能体客户端：云端模型 + 本地 Ollama 一个应用全包",
+        "en": "Open-source local-first AI agent client — cloud models and local Ollama in one app"
+      },
+      "icon": "icons/deepchat.png",
+      "difficulty": 2,
+      "popularity": 4,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "openrouter",
+        "anthropic",
+        "openai",
+        "google",
+        "ollama"
+      ],
+      "keyProviders": [
+        "TokensHubs",
+        "openrouter",
+        "anthropic",
+        "openai",
+        "google"
+      ],
+      "updatedAt": "2026-12-04T00:45:00Z"
+    },
+    {
+      "id": "vibe",
+      "name": "Vibe",
+      "category": "media",
+      "tagline": {
+        "zh-CN": "离线音视频转文字：拖进去就转，字幕与纪要一步出",
+        "en": "Offline audio-to-text: drop a file, get a transcript or subtitles"
+      },
+      "icon": "icons/vibe.png",
+      "difficulty": 1,
+      "popularity": 4,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "openrouter",
+        "anthropic",
+        "ollama"
+      ],
+      "keyProviders": [
+        "TokensHubs",
+        "openrouter",
+        "anthropic"
+      ],
+      "updatedAt": "2026-12-04T00:45:00Z"
+    },
+    {
+      "id": "siyuan",
+      "name": "SiYuan",
+      "category": "knowledge",
+      "tagline": {
+        "zh-CN": "本地优先的块存储笔记：双向链、大纲、数据库，内置 AI 助手",
+        "en": "Local-first block-based notes with backlinks, outliner, databases and built-in AI"
+      },
+      "icon": "icons/siyuan.png",
+      "difficulty": 1,
+      "popularity": 5,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "openrouter",
+        "anthropic",
+        "openai",
+        "ollama"
+      ],
+      "keyProviders": [
+        "TokensHubs",
+        "openrouter",
+        "anthropic"
+      ],
+      "updatedAt": "2026-12-04T00:45:00Z"
     }
   ]
 }

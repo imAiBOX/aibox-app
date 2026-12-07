@@ -68,7 +68,14 @@ export interface ManageState {
 /** registry maintenance 子集（只读需要的字段；形状与 registry app.json 一致） */
 export interface MaintenanceInfo {
   upgrade?: { type?: string; probe?: unknown; notes?: string };
-  uninstall?: { steps?: string[]; residualPaths?: string[]; notes?: string };
+  uninstall?: {
+    /** 跨平台通用步骤；本机平台在 stepsByPlatform 里没条目时用它（老客户端只认这个） */
+    steps?: string[];
+    /** 按平台的手动卸载步骤（registry `maintenance.uninstall.stepsByPlatform`）——**优先**于 steps */
+    stepsByPlatform?: { windows?: string[]; macos?: string[] };
+    residualPaths?: string[];
+    notes?: string;
+  };
   dataPaths?: string[];
   risk?: { onUninstall?: string; backupFirst?: boolean };
 }
@@ -80,10 +87,13 @@ export interface MaintenanceInfo {
  *
  * `opts.residualPaths` = `plan.ts::resolveResidualPaths` 的结果（已含包级 → app 级回落）：
  * 传了就用（**空数组也算传了**：「本平台没有残留」是合法结果），没传才读 app 级。
+ *
+ * `opts.steps` = `plan.ts::resolveUninstallSteps` 的结果（含 `stepsByPlatform` 按平台覆盖）：
+ * 与 Rust 侧同一规则 —— 传了就用，没传才读 app 级 steps（跨平台通用串）。
  */
 export function buildRemovePaths(
   m: MaintenanceInfo | null | undefined,
-  opts?: { packageDataPaths?: string[]; residualPaths?: string[] },
+  opts?: { packageDataPaths?: string[]; residualPaths?: string[]; steps?: string[] },
 ): {
   dataPaths: string[];
   residualPaths: string[];
@@ -99,7 +109,9 @@ export function buildRemovePaths(
   const residualPaths = Array.isArray(opts?.residualPaths)
     ? [...opts!.residualPaths!]
     : Array.isArray(m?.uninstall?.residualPaths) ? [...m.uninstall.residualPaths] : [];
-  const steps = Array.isArray(m?.uninstall?.steps) ? [...m.uninstall.steps] : [];
+  const steps = Array.isArray(opts?.steps)
+    ? [...opts!.steps!]
+    : Array.isArray(m?.uninstall?.steps) ? [...m.uninstall.steps] : [];
   const backupFirst = m?.risk?.backupFirst ?? true; // 缺省 true = 硬规则①
   const riskText = m?.risk?.onUninstall;
   return { dataPaths, residualPaths, steps, backupFirst, ...(riskText ? { riskText } : {}) };

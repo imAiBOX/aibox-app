@@ -300,6 +300,21 @@ describe("路径清单组装（硬规则④：只来自 registry maintenance）"
     expect(r.residualPaths).toEqual(["~/x", "/evil"]);
     expect(m.uninstall!.residualPaths).toEqual(["~/AppData/Roaming/Jan"]);
   });
+
+  it("按平台解析的 steps 覆盖 app 级（与 Rust 侧同一规则，否则白名单比对会拒）", () => {
+    // resolveUninstallSteps 已经把「stepsByPlatform → steps → 空」算完，这里只负责取值。
+    const mac = ["drag Jan.app from /Applications to the Trash"];
+    expect(buildRemovePaths(m, { steps: mac }).steps).toEqual(mac);
+    // 显式空 = 「本平台没有手动步骤」：不能用 app 级的另一系统步骤顶替
+    expect(buildRemovePaths(m, { steps: [] }).steps).toEqual([]);
+    // 没传（undefined）→ 回落 app 级
+    expect(buildRemovePaths(m, { residualPaths: ["~/r"] }).steps).toEqual(m.uninstall!.steps);
+    // 组装结果同样是拷贝
+    const r = buildRemovePaths(m, { steps: mac });
+    r.steps.push("/evil/step");
+    expect(r.steps).toEqual([...mac, "/evil/step"]);
+    expect(m.uninstall!.steps).toEqual(["Windows: Settings → Jan → uninstall"]);
+  });
 });
 
 describe("manage 错误码 → 人话（不给用户看英文原文）", () => {
