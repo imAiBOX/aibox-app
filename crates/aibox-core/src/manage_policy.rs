@@ -1,4 +1,11 @@
 //! Verified registry policy for maintenance IPC. Caller lists are confirmation only.
+//!
+//! The authoritative `dataPaths` are **resolved per host platform**: the installed platform's
+//! app package may override the app-level `maintenance.dataPaths`
+//! (`packages[].dataPaths`, e.g. macOS `~/Library/Application Support/<app>` vs Windows
+//! `~/AppData/Local/<app>`). Backing up the other platform's paths copies nothing at all, which
+//! silently defeats the safety net. The UI resolves the same list (`state/plan.ts::resolveDataPaths`)
+//! and `confirm_backup` refuses any mismatch, so the two sides can never drift apart silently.
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -51,6 +58,15 @@ impl MaintenancePolicy {
     }
 
     fn from_verified_doc(app_id: &str, doc: &Value, source: &str) -> CoreResult<Self> {
+        Self::from_verified_doc_for(app_id, doc, source, host_platform())
+    }
+
+    fn from_verified_doc_for(
+        app_id: &str,
+        doc: &Value,
+        source: &str,
+        platform: &str,
+    ) -> CoreResult<Self> {
         registry::validate_id(app_id)?;
         if !registry::is_network_verified_source(source) {
             return Err(CoreError::new(
@@ -64,7 +80,14 @@ impl MaintenancePolicy {
             ));
         }
         let Some(maintenance) = doc.get("maintenance") else {
-            return Ok(Self::default());
+            // Even without maintenance, a package-level dataPaths list is the app's declaration.
+            return match package_data_paths(doc, platform)? {
+                Some(data_paths) => Ok(Self {
+                    data_paths,
+                    ..Self::default()
+                }),
+                None => Ok(Self::default()),
+            };
         };
         if !maintenance.is_object()
             || ["uninstall", "risk"]
@@ -73,8 +96,12 @@ impl MaintenancePolicy {
         {
             return Err(invalid_policy("Malformed maintenance policy"));
         }
-        let policy: Self = serde_json::from_value(maintenance.clone())
+        let mut policy: Self = serde_json::from_value(maintenance.clone())
             .map_err(|_| invalid_policy("Malformed maintenance policy"))?;
+        // Package-level override wins (same rule as the UI and `config::package_config_target`).
+        if let Some(data_paths) = package_data_paths(doc, platform)? {
+            policy.data_paths = data_paths;
+        }
         for field in [
             &policy.data_paths,
             &policy.uninstall.residual_paths,
@@ -120,6 +147,57 @@ impl MaintenancePolicy {
 
 fn invalid_policy(message: &str) -> CoreError {
     CoreError::new("MANAGE_POLICY_INVALID", message)
+}
+
+/// Host platform in registry vocabulary (`windows` / `macos` / `linux`).
+fn host_platform() -> &'static str {
+    std::env::consts::OS
+}
+
+/// 本平台包的 `packages[].dataPaths`（按平台覆盖）。
+///
+/// Rule (mirrored in `aibox-app/src/state/plan.ts::resolveDataPaths`): the first `kind=app`
+/// package whose `platforms` contains the host platform and that declares a non-empty list.
+/// `None` = no package-level declaration → the app-level `maintenance.dataPaths` stays authoritative.
+fn package_data_paths(doc: &Value, platform: &str) -> CoreResult<Option<Vec<String>>> {
+    if !matches!(platform, "windows" | "macos" | "linux") {
+        return Ok(None);
+    }
+    let Some(packages) = doc.get("packages").and_then(Value::as_array) else {
+        return Ok(None);
+    };
+    for pkg in packages {
+        if pkg.get("kind").and_then(Value::as_str) != Some("app") {
+            continue;
+        }
+        let on_platform = pkg
+            .get("platforms")
+            .and_then(Value::as_array)
+            .is_some_and(|platforms| platforms.iter().any(|os| os.as_str() == Some(platform)));
+        if !on_platform {
+            continue;
+        }
+        let Some(raw) = pkg.get("dataPaths") else {
+            continue;
+        };
+        let Some(items) = raw.as_array() else {
+            return Err(invalid_policy("Package dataPaths must be a list"));
+        };
+        let mut paths = Vec::with_capacity(items.len());
+        for item in items {
+            let Some(path) = item.as_str() else {
+                return Err(invalid_policy("Package dataPaths entries must be strings"));
+            };
+            if path.trim().is_empty() || path.contains('\0') {
+                return Err(invalid_policy("Package dataPaths contain invalid entries"));
+            }
+            paths.push(path.to_owned());
+        }
+        if !paths.is_empty() {
+            return Ok(Some(paths));
+        }
+    }
+    Ok(None)
 }
 
 fn compare(confirmed: &[String], declared: &[String]) -> CoreResult<()> {
@@ -177,6 +255,74 @@ mod tests {
             let doc = json!({"id":"fixture", "maintenance":maintenance});
             assert_eq!(
                 MaintenancePolicy::from_verified_doc("fixture", &doc, "raw")
+                    .unwrap_err()
+                    .code,
+                "MANAGE_POLICY_INVALID"
+            );
+        }
+    }
+
+    #[test]
+    fn package_data_paths_override_the_app_level_list_per_platform() {
+        // Same shape as moneyprinterturbo: one package per platform, different data dirs.
+        let doc = json!({"id":"mpt","maintenance":{"dataPaths":["~/AppData/Local/MoneyPrinterTurbo"]},
+            "packages":[
+                {"id":"mpt-win","kind":"app","platforms":["windows"],
+                 "dataPaths":["~/AppData/Local/MoneyPrinterTurbo"]},
+                {"id":"mpt-mac","kind":"app","platforms":["macos"],
+                 "dataPaths":["~/Library/Application Support/MoneyPrinterTurbo"]}
+            ]});
+        let mac = MaintenancePolicy::from_verified_doc_for("mpt", &doc, "raw", "macos").unwrap();
+        assert_eq!(
+            mac.data_paths,
+            vec!["~/Library/Application Support/MoneyPrinterTurbo".to_string()]
+        );
+        let win = MaintenancePolicy::from_verified_doc_for("mpt", &doc, "raw", "windows").unwrap();
+        assert_eq!(
+            win.data_paths,
+            vec!["~/AppData/Local/MoneyPrinterTurbo".to_string()]
+        );
+        // Confirmation lists must match the resolved policy, not the app-level list.
+        assert!(mac
+            .confirm_backup(&["~/Library/Application Support/MoneyPrinterTurbo".into()])
+            .is_ok());
+        assert_eq!(
+            mac.confirm_backup(&["~/AppData/Local/MoneyPrinterTurbo".into()])
+                .unwrap_err()
+                .code,
+            "MANAGE_POLICY_CHANGED"
+        );
+    }
+
+    #[test]
+    fn package_data_paths_fall_back_when_no_package_declares_them() {
+        let doc = json!({"id":"fixture","maintenance":{"dataPaths":["~/fixture"]},
+            "packages":[
+                {"id":"fixture-win","kind":"app","platforms":["windows"]},
+                {"id":"fixture-mac","kind":"app","platforms":["macos"],"dataPaths":[]},
+                {"id":"fixture-mac","kind":"dependency","platforms":["macos"],"dataPaths":["~/nope"]}
+            ]});
+        let policy = MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "macos").unwrap();
+        assert_eq!(policy.data_paths, vec!["~/fixture".to_string()]);
+        // Package declarations for another platform never apply.
+        let other = json!({"id":"fixture","packages":[
+            {"id":"fixture-win","kind":"app","platforms":["windows"],"dataPaths":["~/win-only"]}]});
+        assert!(MaintenancePolicy::from_verified_doc_for("fixture", &other, "raw", "macos")
+            .unwrap()
+            .data_paths
+            .is_empty());
+    }
+
+    #[test]
+    fn malformed_package_data_paths_are_rejected() {
+        for packages in [
+            json!([{"id":"p","kind":"app","platforms":["macos"],"dataPaths":"~/nope"}]),
+            json!([{"id":"p","kind":"app","platforms":["macos"],"dataPaths":["~/ok", 7]}]),
+            json!([{"id":"p","kind":"app","platforms":["macos"],"dataPaths":[" "]}]),
+        ] {
+            let doc = json!({"id":"fixture","maintenance":{"dataPaths":["~/fixture"]},"packages":packages});
+            assert_eq!(
+                MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "macos")
                     .unwrap_err()
                     .code,
                 "MANAGE_POLICY_INVALID"

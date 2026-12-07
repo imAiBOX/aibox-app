@@ -13,6 +13,7 @@ import {
   pythonPrereqWarning,
   versionSatisfies,
   specOf,
+  resolveDataPaths,
   vscodePrereqWarning,
 } from "./plan";
 import type { AppManifest, RegistryPackage, ScanReport } from "../net/client";
@@ -706,5 +707,66 @@ describe("machine selection never silently yields an uninstallable plan", () => 
     const plan = buildPlan(m, { platform: "macos", arch: "arm64", region: "global", home: "/h", scan: null });
     expect(plan.tasks).toHaveLength(0);
     expect(plan.archFallback).toBeUndefined();
+  });
+});
+
+// ── 2026-12-07：包级 dataPaths 接通（备份范围按平台）──
+describe("resolveDataPaths（备份范围 / 还原白名单 / 完成页展示的唯一来源）", () => {
+  const mpt = (extra: Partial<AppManifest> = {}): AppManifest => ({
+    id: "moneyprinterturbo",
+    name: "MoneyPrinterTurbo",
+    packages: [
+      pkg({
+        id: "mpt-win-portable",
+        kind: "app",
+        platforms: ["windows"],
+        arch: "x64",
+        dataPaths: ["~/AppData/Local/MoneyPrinterTurbo"],
+      }),
+      pkg({
+        id: "mpt-mac-arm64",
+        kind: "app",
+        platforms: ["macos"],
+        arch: "arm64",
+        dataPaths: ["~/Library/Application Support/MoneyPrinterTurbo"],
+      }),
+    ],
+    maintenance: { dataPaths: ["~/AppData/Local/MoneyPrinterTurbo"] },
+    ...extra,
+  });
+
+  it("包级 dataPaths 按平台覆盖 app 级（macOS 不会再用 Windows 路径备份）", () => {
+    expect(resolveDataPaths(mpt(), "macos")).toEqual(["~/Library/Application Support/MoneyPrinterTurbo"]);
+    expect(resolveDataPaths(mpt(), "windows")).toEqual(["~/AppData/Local/MoneyPrinterTurbo"]);
+  });
+
+  it("包未声明 → 回落 app 级 maintenance.dataPaths", () => {
+    const m = mpt({
+      packages: [
+        pkg({ id: "a", kind: "app", platforms: ["macos"] }),
+        pkg({ id: "b", kind: "app", platforms: ["windows"] }),
+      ],
+    });
+    expect(resolveDataPaths(m, "macos")).toEqual(["~/AppData/Local/MoneyPrinterTurbo"]);
+  });
+
+  it("都无 / manifest 缺省 → 空数组（不崩）", () => {
+    expect(resolveDataPaths({ ...mpt(), maintenance: undefined, packages: [] }, "macos")).toEqual([]);
+    expect(resolveDataPaths(null, "macos")).toEqual([]);
+    expect(resolveDataPaths(undefined, undefined)).toEqual([]);
+    // 别的平台的包级声明不算（platform 不匹配 → 不能用）
+    expect(resolveDataPaths({ ...mpt(), maintenance: undefined }, "linux")).toEqual([]);
+  });
+
+  it("buildPlan 把同一份解析结果写进 plan.dataPaths", () => {
+    const plan = buildPlan(mpt(), { platform: "macos", arch: "arm64", region: "global", home: "/h", scan: null });
+    expect(plan.dataPaths).toEqual(["~/Library/Application Support/MoneyPrinterTurbo"]);
+  });
+
+  it("返回副本：调用方改数组不影响 manifest（备份/展示各拿一份）", () => {
+    const m = mpt();
+    const got = resolveDataPaths(m, "macos");
+    got.push("/evil/path");
+    expect(resolveDataPaths(m, "macos")).toEqual(["~/Library/Application Support/MoneyPrinterTurbo"]);
   });
 });

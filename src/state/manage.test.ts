@@ -273,6 +273,15 @@ describe("路径清单组装（硬规则④：只来自 registry maintenance）"
     r.dataPaths.push("/evil/path");
     expect(m.dataPaths).toHaveLength(2);
   });
+
+  it("包级 dataPaths 覆盖 app 级（与备份/还原同一份解析，否则白名单比对会拒）", () => {
+    const r = buildRemovePaths(m, { packageDataPaths: ["~/Library/Application Support/Jan"] });
+    expect(r.dataPaths).toEqual(["~/Library/Application Support/Jan"]);
+    // 其它清单仍来自 registry（覆盖只作用于 dataPaths）
+    expect(r.residualPaths).toEqual(m.uninstall!.residualPaths);
+    // 空数组 = 没声明 → 不覆盖（避免「包级空清单」把 app 级清掉）
+    expect(buildRemovePaths(m, { packageDataPaths: [] }).dataPaths).toEqual(m.dataPaths);
+  });
 });
 
 describe("manage 错误码 → 人话（不给用户看英文原文）", () => {

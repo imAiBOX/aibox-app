@@ -27,6 +27,7 @@ import {
   installCta,
   canBeginInstall,
   retryIntent,
+  resolveDataPaths,
   type ExecuteHandle,
 } from "./state";
 import {
@@ -107,7 +108,7 @@ export default function App() {
   /** 目录重载计数（S1「重试」自增 → 重新拉 registry_index） */
   const [indexRetry, setIndexRetry] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  /** 当前应用的 registry manifest（完成页要显示「装到哪了」→ maintenance.dataPaths） */
+  /** 当前应用的 registry manifest（完成页显示「装到哪了」→ 用 resolveDataPaths 按平台解析，而不是只读 app 级） */
   const [manifest, setManifest] = useState<AppManifest | null>(null);
   /** C5 写入成功后的凭据（内存态，仅供 VERIFY；不进持久化） */
   const [creds, setCreds] = useState<ConfigCreds | null>(null);
@@ -376,6 +377,10 @@ export default function App() {
   const preparingUpgrade = useRef(false);
   const currentStatus = useRef(state.status);
   currentStatus.current = state.status;
+  // 备份范围要按平台解析（包级 dataPaths 覆盖 app 级）；MANAGE 升级可能还没扫过机 →
+  // 记住最近一次 scan 的平台，没有则备份前现扫一次（猜错平台 = 备份错目录）。
+  const platformRef = useRef<string | undefined>(undefined);
+  platformRef.current = state.scan?.os.platform ?? platformRef.current;
 
   /**
    * **装完 10 秒后收进托盘**（可被任何操作取消）。
@@ -636,7 +641,12 @@ export default function App() {
   const backupBeforeUpgrade = useCallback(
     async (appId: string): Promise<string | null> => {
       const manifest = await api.registryApp(appId);
-      const dataPaths = manifest.maintenance?.dataPaths ?? [];
+      // 平台未知（升级路径可能没扫过机）→ 现扫一次：包级 dataPaths 按平台覆盖，
+      // 猜错平台就是「备份了另一个系统的目录」= 用户数据没备份到。
+      const platform = platformRef.current ?? (await api.scanSystem().catch(() => null))?.os.platform;
+      // 与 Rust `manage_policy` 同一份解析（包级 → app 级 → 空）：Rust 的白名单比对
+      // 若与我们给的清单不一致会直接 MANAGE_POLICY_CHANGED，不会错备份。
+      const dataPaths = resolveDataPaths(manifest, platform);
       // Rust must verify even an empty list: the UI may have read an older manifest.
       return completeUpgradeBackup(await api.manageBackup(appId, dataPaths));
     },
@@ -1128,7 +1138,7 @@ export default function App() {
         ) : (
           <S7Done
             state={state}
-            dataPaths={manifest?.maintenance?.dataPaths ?? []}
+            dataPaths={state.plan?.dataPaths ?? resolveDataPaths(manifest, state.scan?.os.platform)}
             onRestart={() => dispatch({ type: "RESTART" })}
           />
         )}

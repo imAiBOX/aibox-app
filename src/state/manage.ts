@@ -73,8 +73,15 @@ export interface MaintenanceInfo {
   risk?: { onUninstall?: string; backupFirst?: boolean };
 }
 
-/** 路径清单组装（硬规则④）：只来自 registry maintenance，绝不掺前端自造路径。 */
-export function buildRemovePaths(m: MaintenanceInfo | null | undefined): {
+/** 路径清单组装（硬规则④）：只来自 registry maintenance，绝不掺前端自造路径。
+ *
+ * `opts.packageDataPaths` = 本平台包的 `packages[].dataPaths`（调用方用 `plan.ts::resolveDataPaths`
+ * 算出）：有值就覆盖 app 级 —— 卸载白名单必须与备份/还原同一份，否则 Rust 白名单比对会拒。
+ */
+export function buildRemovePaths(
+  m: MaintenanceInfo | null | undefined,
+  opts?: { packageDataPaths?: string[] },
+): {
   dataPaths: string[];
   residualPaths: string[];
   steps: string[];
@@ -82,7 +89,10 @@ export function buildRemovePaths(m: MaintenanceInfo | null | undefined): {
   backupFirst: boolean;
   riskText?: string;
 } {
-  const dataPaths = Array.isArray(m?.dataPaths) ? [...m.dataPaths] : [];
+  const pkgDataPaths = Array.isArray(opts?.packageDataPaths) ? opts!.packageDataPaths! : [];
+  const dataPaths = pkgDataPaths.length > 0
+    ? [...pkgDataPaths]
+    : Array.isArray(m?.dataPaths) ? [...m.dataPaths] : [];
   const residualPaths = Array.isArray(m?.uninstall?.residualPaths)
     ? [...m.uninstall.residualPaths]
     : [];

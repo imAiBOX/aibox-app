@@ -223,7 +223,7 @@ describe("真分支四阶段推进（注入 fake api）", () => {
     const persistence = sqlitePersistence(driver);
     const target: Task = { ...task(), role: "target", version: "1.24.4", catalogVersion: "1.24.4" };
     const plan: Plan = {
-      appId: "chatbox", tasks: [target], nodes: [], route: "desktop", channel: "direct", diskMb: 1, estMinutes: 1,
+      appId: "chatbox", tasks: [target], nodes: [], dataPaths: [], route: "desktop", channel: "direct", diskMb: 1, estMinutes: 1,
     };
     let state: MachineState = { ...createInitialState(), status: "EXECUTE", appId: plan.appId, plan, tasks: plan.tasks, upgradeMode: true };
     const h = harness({});

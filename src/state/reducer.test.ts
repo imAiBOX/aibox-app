@@ -37,6 +37,7 @@ const plan: Plan = {
     { id: "node", name: "Node.js", version: "v26", role: "required", phase: "download", status: "pending" },
     { id: "oc", name: "OpenClaw", version: "2026.11.2", role: "target", phase: "download", status: "pending" },
   ],
+  dataPaths: [],
   route: "ghfast.top",
   channel: "ghfast.top",
   diskMb: 700,

@@ -158,6 +158,7 @@ describe("VERIFY 流转与弱判定拒绝", () => {
       plan: {
         appId: "openclaw",
         nodes: [],
+        dataPaths: [],
         tasks: [{ id: "t1", name: "x", version: "1", role: "target", phase: "download", status: "done" }],
         route: "global",
         channel: "ghfast.top",

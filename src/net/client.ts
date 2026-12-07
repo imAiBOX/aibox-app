@@ -172,7 +172,11 @@ export interface RegistryPackage {
    * 未声明 → 用 app 级 `modelProviders.*.configTarget`（同一应用两个平台的配置位置不同时才有值）。
    */
   configTarget?: string;
-  /** 包级数据目录（registry `packages[].dataPaths`）；未声明 → 用 `maintenance.dataPaths`。 */
+  /**
+   * 包级数据目录（registry `packages[].dataPaths`）；未声明 → 用 `maintenance.dataPaths`。
+   * **消费方一律走 `state/plan.ts::resolveDataPaths`**（按平台取包级 → app 级 → 空），
+   * 不要直接读 `maintenance.dataPaths`：mac 上会拿到 Windows 路径 → 用户数据没备份到。
+   */
   dataPaths?: string[];
   /** 机器前置要求（registry `package.requires`；PLAN 据此在下载前给人话提示，**不阻断**） */
   requires?: { python?: string; vscode?: string; node?: string };
@@ -568,6 +572,7 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
     case "install_record":
       return "~/.aibox/install-manifest.json" as T;
     case "manage_backup":
+      // mock：调用方传的就是解析后的清单（resolveDataPaths），这里不再二次解析
       return mockManageBackup(
         String((a as { appId?: string })?.appId ?? ""),
         ((a as { dataPaths?: string[] })?.dataPaths ?? []) as string[],

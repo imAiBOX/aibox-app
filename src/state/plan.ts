@@ -16,6 +16,34 @@ import type {
 } from "../net/client";
 import type { Plan, PlanNode, Task, TaskSpec } from "./types";
 
+/**
+ * 数据目录解析（**备份范围 = 还原白名单 = 完成页展示，三处必须同一份**）：
+ * 本平台包的 `packages[].dataPaths`（按平台覆盖）→ app 级 `maintenance.dataPaths` → 空。
+ *
+ * 为什么要包级：同一应用两个平台的数据目录常常不同（Windows `%LOCALAPPDATA%\<app>` vs
+ * macOS `~/Library/Application Support/<app>`）。只读 app 级就会在 mac 上备份 Windows 路径 =
+ * **用户数据一个都没备份到**。
+ *
+ * 与 Rust `manage_policy::package_data_paths` 同构（改一处必改另一处）：两边都按
+ * 「kind=app + platforms 含本平台的第一条声明」取值 —— 否则 `manage_backup` 的白名单
+ * 比对会 MANAGE_POLICY_CHANGED，或者更糟：备份与还原路径不一致。
+ */
+export function resolveDataPaths(
+  manifest: AppManifest | null | undefined,
+  platform: string | undefined,
+): string[] {
+  if (!manifest) return [];
+  const packages = Array.isArray(manifest.packages) ? manifest.packages : [];
+  const pkgPaths = packages
+    .filter((p) => p.kind === "app")
+    .filter((p) => !!platform && (p.platforms ?? []).includes(platform))
+    .map((p) => p.dataPaths)
+    .find((list) => Array.isArray(list) && list.length > 0);
+  if (pkgPaths) return [...pkgPaths];
+  const appLevel = manifest.maintenance?.dataPaths;
+  return Array.isArray(appLevel) ? [...appLevel] : [];
+}
+
 export interface BuildPlanOptions {
   /** ScanReport.os.platform：windows | macos | linux */
   platform: string;
@@ -466,6 +494,8 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
     appId: manifest.id,
     nodes,
     tasks,
+    // 备份/还原/展示共用的同一份数据目录（Plan 里带一份，避免各消费点各算一遍）
+    dataPaths: resolveDataPaths(manifest, platform),
     route: routeName ?? "direct",
     channel: channel || "direct",
     diskMb,

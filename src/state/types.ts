@@ -118,6 +118,12 @@ export interface Plan {
   appId: string;
   nodes: PlanNode[];
   tasks: Task[];
+  /**
+   * 本次安装的数据目录（**备份范围 / 完成页「装到哪了」的唯一来源**）。
+   * 解析优先级：本平台包的 `packages[].dataPaths` → app 级 `maintenance.dataPaths` → 空。
+   * 见 `plan.ts::resolveDataPaths`。
+   */
+  dataPaths: string[];
   /** 路线（CONFIRM 页明示路线与通道） */
   route: string;
   channel: string;
