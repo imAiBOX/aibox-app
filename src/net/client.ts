@@ -167,6 +167,13 @@ export interface RegistryPackage {
   contentSha256?: string;
   channels: RegistryChannel[];
   install?: RegistryInstall;
+  /**
+   * 包级 CONFIG 写入目标（registry `packages[].configTarget`）：该平台的实际配置文件位置。
+   * 未声明 → 用 app 级 `modelProviders.*.configTarget`（同一应用两个平台的配置位置不同时才有值）。
+   */
+  configTarget?: string;
+  /** 包级数据目录（registry `packages[].dataPaths`）；未声明 → 用 `maintenance.dataPaths`。 */
+  dataPaths?: string[];
   /** 机器前置要求（registry `package.requires`；PLAN 据此在下载前给人话提示，**不阻断**） */
   requires?: { python?: string; vscode?: string; node?: string };
 }

@@ -25,6 +25,24 @@ function fieldValues(field: unknown, format: string): string[] | undefined {
   return undefined;
 }
 
+/**
+ * Package-level config target for this platform (registry `packages[].configTarget`).
+ *
+ * Why: the app-level `provider.configTarget` is one string, but an app's builds keep config in
+ * different places per OS (`%LOCALAPPDATA%\<app>\config.toml` vs `~/Library/Application Support/<app>/config.toml`).
+ * The installed platform's app package may therefore override the app-level value; when it does not
+ * declare one, the app-level value stays authoritative (unchanged behaviour).
+ */
+function packageConfigTarget(profile: Record<string, unknown>, platform: unknown): string | undefined {
+  const packages = profile.packages;
+  if (!Array.isArray(packages)) return undefined;
+  for (const pkg of packages) {
+    if (!isRecord(pkg) || pkg.kind !== 'app' || !Array.isArray(pkg.platforms) || !pkg.platforms.includes(platform)) continue;
+    if (typeof pkg.configTarget === 'string') return pkg.configTarget;
+  }
+  return undefined;
+}
+
 export function configCapability(profile: unknown, appId: string, providerId: string, platform: unknown): ConfigCapability {
   if (!CONFIG_PLATFORMS.some((os) => os === platform) || !isRecord(profile) || profile.id !== appId
     || !Array.isArray(profile.packages) || !profile.packages.some((pkg) => isRecord(pkg) && pkg.kind === 'app'
@@ -52,8 +70,10 @@ export function configCapability(profile: unknown, appId: string, providerId: st
   if (fields.some((field) => !field || field.some((value) => !supportedPlaceholder(value)))
     || !fields.some((field) => field?.some((value) => value.includes('<apiKey>')))) return 'manual';
 
-  // Support explicit home-relative catalog targets. Template.file takes precedence.
-  const target = Object.prototype.hasOwnProperty.call(template, 'file') ? template.file : provider.configTarget;
+  // Support explicit home-relative catalog targets. The installed platform's package target wins,
+  // then Template.file, then the app-level provider target.
+  const target = packageConfigTarget(profile, platform)
+    ?? (Object.prototype.hasOwnProperty.call(template, 'file') ? template.file : provider.configTarget);
   if (typeof target !== 'string' || target.trim() !== target || !target.startsWith('~/')
     || /[\\:%<>\u0000-\u001F\u007F]/.test(target)) return 'manual';
   const parts = target.slice(2).split('/');

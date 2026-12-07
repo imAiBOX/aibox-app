@@ -494,9 +494,101 @@
           }
         }
       }
+    },
+    "moneyprinterturbo": {
+      "id": "moneyprinterturbo",
+      "name": "MoneyPrinterTurbo",
+      "packages": [
+        {
+          "kind": "app",
+          "platforms": [
+            "windows"
+          ],
+          "configTarget": "~/AppData/Local/MoneyPrinterTurbo/config.toml"
+        },
+        {
+          "kind": "app",
+          "platforms": [
+            "macos"
+          ],
+          "configTarget": "~/Library/Application Support/MoneyPrinterTurbo/config.toml"
+        }
+      ],
+      "modelProviders": {
+        "openai": {
+          "authType": "api-key",
+          "configWritable": true,
+          "configTarget": "~/AppData/Local/MoneyPrinterTurbo/config.toml",
+          "configWrite": {
+            "format": "toml",
+            "fields": [
+              {
+                "path": "app.llm_provider",
+                "value": "openai"
+              },
+              {
+                "path": "app.openai_api_key",
+                "value": "<apiKey>"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "package-target-other-platform": {
+      "id": "package-target-other-platform",
+      "packages": [
+        {
+          "kind": "app",
+          "platforms": [
+            "macos"
+          ]
+        },
+        {
+          "kind": "app",
+          "platforms": [
+            "windows"
+          ],
+          "configTarget": "~/AppData/Roaming/Fixture/config.json"
+        }
+      ],
+      "modelProviders": {
+        "openai": {
+          "authType": "api-key",
+          "configWritable": true,
+          "configTarget": "~/AppData/Roaming/Fixture/config.json",
+          "configWrite": {
+            "format": "json",
+            "fields": [
+              {
+                "path": "settings.apiKey",
+                "value": "<apiKey>"
+              }
+            ]
+          }
+        }
+      }
     }
   },
   "cases": [
+    {
+      "appId": "moneyprinterturbo",
+      "provider": "openai",
+      "platform": "macos",
+      "expected": "assisted"
+    },
+    {
+      "appId": "moneyprinterturbo",
+      "provider": "openai",
+      "platform": "windows",
+      "expected": "manual"
+    },
+    {
+      "appId": "package-target-other-platform",
+      "provider": "openai",
+      "platform": "macos",
+      "expected": "manual"
+    },
     {
       "appId": "chatbox",
       "provider": "openai",

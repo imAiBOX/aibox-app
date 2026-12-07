@@ -145,7 +145,14 @@ export function specOf(
     ...(probe ? { probe } : {}),
   };
   return {
-    spec: { download, exec, probe },
+    spec: {
+      download,
+      exec,
+      probe,
+      // 包级 CONFIG 目标透传：CONFIG 阶段优先用它（按平台），无则回落 app 级 provider.configTarget
+      ...(pkg.configTarget ? { configTarget: pkg.configTarget } : {}),
+      ...(pkg.dataPaths?.length ? { dataPaths: pkg.dataPaths } : {}),
+    },
     exeArgs: execArgs,
   };
 }

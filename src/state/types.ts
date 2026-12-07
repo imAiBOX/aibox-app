@@ -10,6 +10,10 @@ export interface TaskSpec {
   download: DownloadTask;
   exec: ExecTask;
   probe?: ProbeSpec;
+  /** 本包声明的 CONFIG 写入目标（registry `packages[].configTarget`）；无 → 用 app 级 */
+  configTarget?: string;
+  /** 本包声明的数据目录（registry `packages[].dataPaths`）；无 → 用 app 级 */
+  dataPaths?: string[];
 }
 
 export type { ScanReport };

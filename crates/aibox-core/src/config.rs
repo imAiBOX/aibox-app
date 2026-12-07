@@ -67,6 +67,23 @@ fn unsupported() -> CoreError {
     )
 }
 
+/// Per-platform config location override: the block for the installed platform may carry its own
+/// `configTarget` (a Windows-only app-level path must never be used to write a macOS config).
+#[cfg(any(target_os = "macos", test))]
+fn package_config_target<'a>(profile: &'a Value, platform: &str) -> Option<&'a str> {
+    profile
+        .get("packages")
+        .and_then(Value::as_array)?
+        .iter()
+        .filter(|pkg| pkg.get("kind").and_then(Value::as_str) == Some("app"))
+        .filter(|pkg| {
+            pkg.get("platforms")
+                .and_then(Value::as_array)
+                .is_some_and(|platforms| platforms.iter().any(|os| os.as_str() == Some(platform)))
+        })
+        .find_map(|pkg| pkg.get("configTarget").and_then(Value::as_str))
+}
+
 /// Native enforcement for config-capability-v1. Fixtures shared with the UI and MCP cover the catalog decisions.
 #[cfg(any(target_os = "macos", test))]
 fn select_template<'a>(
@@ -112,10 +129,11 @@ fn select_template<'a>(
     if !template.supports_assisted_key() {
         return Err(unsupported());
     }
-    let target = raw
-        .get("file")
-        .or_else(|| provider.get("configTarget"))
-        .and_then(Value::as_str)
+    // The installed platform's app package may declare where its build really keeps config
+    // (per-platform override); otherwise the app-level target, or an explicit template file, applies.
+    let target = package_config_target(profile, platform)
+        .or_else(|| raw.get("file").and_then(Value::as_str))
+        .or_else(|| provider.get("configTarget").and_then(Value::as_str))
         .ok_or_else(unsupported)?;
     let relative = target.strip_prefix("~/").ok_or_else(unsupported)?;
     if target.trim() != target

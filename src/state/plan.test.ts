@@ -138,6 +138,21 @@ describe("specOf", () => {
     expect(specOf(pkg({ install: undefined }), "~")).toBeNull();
     expect(specOf(pkg({ install: { type: "dmg" } }), "~")).toBeNull();
   });
+
+  it("包级 configTarget / dataPaths 透传到 spec（按平台覆盖的 CONFIG 目标）", () => {
+    const withTarget = specOf(
+      pkg({ configTarget: "~/Library/Application Support/MoneyPrinterTurbo/config.toml", dataPaths: ["~/Library/Application Support/MoneyPrinterTurbo"] }),
+      "~",
+      "macos",
+    )!;
+    expect(withTarget.spec.configTarget).toBe("~/Library/Application Support/MoneyPrinterTurbo/config.toml");
+    expect(withTarget.spec.dataPaths).toEqual(["~/Library/Application Support/MoneyPrinterTurbo"]);
+    // 未声明 → 字段缺席（CONFIG 阶段回落到 app 级 provider.configTarget）
+    const plain = specOf(pkg(), "~")!;
+    expect(plain.spec.configTarget).toBeUndefined();
+    expect(plain.spec.dataPaths).toBeUndefined();
+    expect("configTarget" in plain.spec).toBe(false);
+  });
 });
 
 describe("buildPlan", () => {
