@@ -1,0 +1,109 @@
+name: Release Retry
+
+# 目的：GitHub 免费池的 macOS 机器会周期性枯竭（排队 15 分钟即被取消，
+# 报「not acquired … capacity constraints, macOS arm64」）。没有这一步时，
+# 唯一办法是人工盯着 gh run rerun —— 与「运营不依赖本机/不依赖人」的原则冲突。
+#
+# 逻辑（每 2 小时一次，纯 GITHUB_TOKEN，无需额外 secret）：
+#   1. 找出最新的 vX.Y.Z tag；
+#   2. 该 tag 已有 Release → 什么都不做；
+#   3. 该 tag 的 release run 还在跑 → 等待；
+#   4. 该 tag 的 run 已完成但 Release 缺失（典型：release-macos 被容量取消）
+#      → rerun-failed-jobs（只重跑失败/取消的 job，复用已通过的产物）；
+#   5. 重试次数用「[ops] release retry <tag>」issue 的评论计数控制：
+#      每次 +1，达到上限就停下并在 issue 里写明「需要人工/等容量恢复」。
+
+on:
+  schedule:
+    # 每 2 小时（:23 避开整点拥堵）；与探活/摘要错开
+    - cron: "23 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+  issues: write
+
+concurrency:
+  group: release-retry
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      MAX_ATTEMPTS: "12"
+    steps:
+      - name: Retry an unpublished release when capacity blocked it
+        run: |
+          set -euo pipefail
+
+          latest=$(gh api "repos/$REPO/git/matching-refs/tags/v" --paginate \
+                     --jq '.[].ref' | sed 's#refs/tags/##' | sort -V | tail -1)
+          if [ -z "${latest:-}" ]; then echo "no version tags found"; exit 0; fi
+          echo "latest tag: $latest"
+
+          if gh api "repos/$REPO/releases/tags/$latest" >/dev/null 2>&1; then
+            echo "release $latest already published — nothing to do"
+            exit 0
+          fi
+
+          # 该 tag 的 release run（tag push 的 run 其 head_branch 就是 tag 名）
+          run_json=$(gh api "repos/$REPO/actions/runs?per_page=60" \
+            --jq "[.workflow_runs[] | select(.head_branch == \"$latest\")] | sort_by(.created_at) | last")
+          run_id=$(echo "$run_json" | jq -r '.id // empty')
+          run_status=$(echo "$run_json" | jq -r '.status // "none"')
+          echo "run=$run_id status=$run_status"
+
+          if [ -z "$run_id" ]; then echo "no run found for $latest (may not have been created yet)"; exit 0; fi
+          if [ "$run_status" != "completed" ]; then echo "run still $run_status — waiting"; exit 0; fi
+
+          # 只有「发布相关 job 被取消/失败」才值得重试；publish 成功则不重试
+          bad=$(gh api "repos/$REPO/actions/runs/$run_id/jobs" \
+                  --jq '[.jobs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | .name] | join(",")')
+          echo "jobs needing retry: ${bad:-none}"
+          if [ -z "$bad" ]; then echo "no failed jobs; nothing to retry"; exit 0; fi
+
+          title="[ops] release retry $latest"
+          issue=$(gh issue list --state open --search "$title in:title" --json number,title \
+                    --jq "[.[] | select(.title == \"$title\")][0].number // empty" || true)
+          if [ -z "$issue" ]; then
+            issue=$(gh issue create --title "$title" \
+              --body "Automated release retry for \`$latest\`.
+
+              Triggered because the release run completed without publishing (typically the macOS
+              runner pool being out of capacity: \`not acquired by Runner of type hosted\`).
+
+              Each comment below is one automatic \`rerun-failed-jobs\` attempt (max $MAX_ATTEMPTS).
+              Close this issue once the release is published — the workflow then stops retrying." \
+              | sed -E 's#.*/issues/([0-9]+).*#\1#')
+            echo "created issue #$issue"
+          fi
+
+          attempts=$(gh api "repos/$REPO/issues/$issue/comments" --paginate --jq 'length')
+          echo "attempts so far: $attempts / $MAX_ATTEMPTS"
+          if [ "$attempts" -ge "$MAX_ATTEMPTS" ]; then
+            gh issue comment "$issue" --body "Reached the retry cap ($MAX_ATTEMPTS). Stop automatic retries.
+              Publish manually when capacity is back: \`gh run rerun $run_id --repo $REPO --failed\`."
+            echo "cap reached — stopping"; exit 0
+          fi
+
+          gh issue comment "$issue" --body "Attempt $((attempts + 1))/$MAX_ATTEMPTS: rerun-failed-jobs for \`$latest\` (jobs: $bad)"
+          gh api -X POST "repos/$REPO/actions/runs/$run_id/rerun-failed-jobs" >/dev/null
+          echo "rerun triggered for run $run_id"
+
+      - name: Close the retry issue once the release exists
+        if: always()
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$REPO/git/matching-refs/tags/v" --paginate \
+                     --jq '.[].ref' | sed 's#refs/tags/##' | sort -V | tail -1)
+          [ -z "${latest:-}" ] && exit 0
+          gh api "repos/$REPO/releases/tags/$latest" >/dev/null 2>&1 || exit 0
+          title="[ops] release retry $latest"
+          num=$(gh issue list --state open --search "$title in:title" --json number,title \
+                  --jq "[.[] | select(.title == \"$title\")][0].number // empty" || true)
+          [ -z "$num" ] && exit 0
+          gh issue close "$num" --comment "Release \`$latest\` is published — automatic retries stopped."
