@@ -44,6 +44,37 @@ export function resolveDataPaths(
   return Array.isArray(appLevel) ? [...appLevel] : [];
 }
 
+/**
+ * 卸载残留清单解析（**风险卡 / 手动卸载指引展示的唯一来源**）：
+ * 本平台包的 `packages[].residualPaths` → app 级 `maintenance.uninstall.residualPaths` → 空。
+ *
+ * 与 `resolveDataPaths` 同一条「按平台取包级」规则，但**空数组语义不同**：
+ * 残留清单里 `[]` 是合法声明（「本平台卸载后什么都不剩」），因此**声明即覆盖**（含空）；
+ * 而 `dataPaths` 不允许空（备份范围为空 = 包写错了），所以那边只认非空列表。
+ *
+ * 为什么要包级：app 级只有一侧平台的路径（例：moneyprinterturbo 只有 Windows 的
+ * `~/AppData/Local/...`）。mac 上按 app 级展示 = 让用户去清一个不存在的目录，
+ * 而真正会留下的目录一个字没提。
+ *
+ * 与 Rust `manage_policy::package_residual_paths` 同构（改一处必改另一处）：
+ * `manage_remove` 的 `confirm_remove` 会拿同一份清单比对，不一致 → MANAGE_POLICY_CHANGED。
+ */
+export function resolveResidualPaths(
+  manifest: AppManifest | null | undefined,
+  platform: string | undefined,
+): string[] {
+  if (!manifest) return [];
+  const packages = Array.isArray(manifest.packages) ? manifest.packages : [];
+  const pkgPaths = packages
+    .filter((p) => p.kind === "app")
+    .filter((p) => !!platform && (p.platforms ?? []).includes(platform))
+    .map((p) => p.residualPaths)
+    .find((list): list is string[] => Array.isArray(list));
+  if (pkgPaths) return [...pkgPaths];
+  const appLevel = manifest.maintenance?.uninstall?.residualPaths;
+  return Array.isArray(appLevel) ? [...appLevel] : [];
+}
+
 export interface BuildPlanOptions {
   /** ScanReport.os.platform：windows | macos | linux */
   platform: string;

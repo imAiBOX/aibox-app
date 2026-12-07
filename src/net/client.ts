@@ -178,6 +178,13 @@ export interface RegistryPackage {
    * 不要直接读 `maintenance.dataPaths`：mac 上会拿到 Windows 路径 → 用户数据没备份到。
    */
   dataPaths?: string[];
+  /**
+   * 包级卸载残留清单（registry `packages[].residualPaths`）；未声明 → 用
+   * `maintenance.uninstall.residualPaths`。**消费方一律走 `state/plan.ts::resolveResidualPaths`**
+   * （按平台：包级 → app 级 → 空）：直接读 app 级会把另一系统的路径当成「会清掉的残留」。
+   * 注意空数组是**合法覆盖**（本平台没有残留），与 dataPaths 的「空 = 未声明」不同。
+   */
+  residualPaths?: string[];
   /** 机器前置要求（registry `package.requires`；PLAN 据此在下载前给人话提示，**不阻断**） */
   requires?: { python?: string; vscode?: string; node?: string };
 }

@@ -14,6 +14,7 @@ import {
   versionSatisfies,
   specOf,
   resolveDataPaths,
+  resolveResidualPaths,
   vscodePrereqWarning,
 } from "./plan";
 import type { AppManifest, RegistryPackage, ScanReport } from "../net/client";
@@ -768,5 +769,59 @@ describe("resolveDataPaths（备份范围 / 还原白名单 / 完成页展示的
     const got = resolveDataPaths(m, "macos");
     got.push("/evil/path");
     expect(resolveDataPaths(m, "macos")).toEqual(["~/Library/Application Support/MoneyPrinterTurbo"]);
+  });
+});
+
+// ── 2026-12-07：包级 residualPaths 接通（卸载残留清单按平台）──
+describe("resolveResidualPaths（风险卡 / 手动卸载指引的唯一来源）", () => {
+  const mpt = (extra: Partial<AppManifest> = {}): AppManifest => ({
+    id: "moneyprinterturbo",
+    name: "MoneyPrinterTurbo",
+    packages: [
+      pkg({
+        id: "mpt-win-portable",
+        kind: "app",
+        platforms: ["windows"],
+        arch: "x64",
+        residualPaths: ["~/AppData/Local/MoneyPrinterTurbo"],
+      }),
+      pkg({ id: "mpt-mac-arm64", kind: "app", platforms: ["macos"], arch: "arm64", residualPaths: [] }),
+    ],
+    maintenance: { uninstall: { residualPaths: ["~/AppData/Local/MoneyPrinterTurbo"], steps: ["x"] } },
+    ...extra,
+  });
+
+  it("包级 residualPaths 按平台覆盖 app 级（macOS 不再报 Windows 目录）", () => {
+    expect(resolveResidualPaths(mpt(), "macos")).toEqual([]);
+    expect(resolveResidualPaths(mpt(), "windows")).toEqual(["~/AppData/Local/MoneyPrinterTurbo"]);
+  });
+
+  it("包未声明 → 回落 app 级 maintenance.uninstall.residualPaths", () => {
+    const m = mpt({
+      packages: [pkg({ id: "a", kind: "app", platforms: ["macos"] })],
+    });
+    expect(resolveResidualPaths(m, "macos")).toEqual(["~/AppData/Local/MoneyPrinterTurbo"]);
+  });
+
+  it("都无 / manifest 缺省 → 空数组（不崩）", () => {
+    expect(resolveResidualPaths({ ...mpt(), maintenance: undefined, packages: [] }, "macos")).toEqual([]);
+    expect(resolveResidualPaths(null, "macos")).toEqual([]);
+    expect(resolveResidualPaths(undefined, undefined)).toEqual([]);
+    // 别的平台的包级声明不算
+    expect(resolveResidualPaths({ ...mpt(), maintenance: undefined }, "linux")).toEqual([]);
+  });
+
+  it("非 app 包（runtime/dependency）不参与解析", () => {
+    const m = mpt({
+      packages: [pkg({ id: "dep", kind: "dependency", platforms: ["macos"], residualPaths: ["~/nope"] })],
+    });
+    expect(resolveResidualPaths(m, "macos")).toEqual(["~/AppData/Local/MoneyPrinterTurbo"]);
+  });
+
+  it("返回副本：调用方改数组不影响 manifest", () => {
+    const m = mpt();
+    const got = resolveResidualPaths(m, "windows");
+    got.push("/evil/path");
+    expect(resolveResidualPaths(m, "windows")).toEqual(["~/AppData/Local/MoneyPrinterTurbo"]);
   });
 });

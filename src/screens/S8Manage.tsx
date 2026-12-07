@@ -6,11 +6,14 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type AppUpdateRow, type ManifestEntry } from "../net/client";
 import { fetchGlobalStats, type GlobalStats } from "../lib/siteStats";
+import { resolveResidualPaths } from "../state/plan";
 
 interface Props {
   onClose: () => void;
   /** Open the standard install flow for an upgrade. */
   onGotoInstall: (appId: string) => void;
+  /** Host platform (ScanReport.os.platform)：残留清单按平台解析（包级 → app 级） */
+  platform?: string;
   focus?: "upgrades" | null;
   onUpgradeAll?: (appIds: string[]) => void;
   upgradeBackup?: { appId: string; path: string; at: number } | null;
@@ -21,10 +24,12 @@ interface Row {
   /** 应用显示名（registry `name`；拿不到才回落 appId）——小白看不懂 `openclaw` 这种裸 id */
   name: string;
   uninstallSteps: string[];
+  /** 本平台会留下的残留目录（`resolveResidualPaths`：包级 → app 级 → 空） */
+  residualPaths: string[];
   update?: AppUpdateRow;
 }
 
-export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, upgradeBackup }: Props) {
+export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUpgradeAll, upgradeBackup }: Props) {
   const { t } = useTranslation();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [loadErr, setLoadErr] = useState(false);
@@ -44,6 +49,7 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
       const loaded = await Promise.all(
         manifest.map(async (entry) => {
           let uninstallSteps: string[] = [];
+          let residualPaths: string[] = [];
           let name = entry.appId;
           try {
             const app = await api.registryApp(entry.appId);
@@ -52,10 +58,13 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
             if (Array.isArray(steps)) {
               uninstallSteps = steps.filter((step) => typeof step === "string" && step.trim().length > 0);
             }
+            // 按本机平台解析（app 级通常只有一侧系统的路径）——直接读 app 级会把
+            // Windows 目录展示到 mac 用户面前，真正会留的那个目录反而没提。
+            residualPaths = resolveResidualPaths(app, platform);
           } catch {
             // Registry unavailable: the guide still points to official instructions.
           }
-          return { entry, name, uninstallSteps, update: updates.find((u) => u.appId === entry.appId) };
+          return { entry, name, uninstallSteps, residualPaths, update: updates.find((u) => u.appId === entry.appId) };
         }),
       );
       setRows(loaded);
@@ -63,7 +72,7 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
     } catch {
       setLoadErr(true);
     }
-  }, []);
+  }, [platform]);
 
   useEffect(() => {
     void reload();
@@ -154,7 +163,7 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
       <PreservedPanel />
 
       <ul className="space-y-3">
-        {orderedRows.map(({ entry, name, uninstallSteps, update }) => {
+        {orderedRows.map(({ entry, name, uninstallSteps, residualPaths, update }) => {
           // 匿名统计行：本机次数（本地 manifest，旧条目无计数则不显示该段）
           // + 全网安装/下载（GET /api/stats；失败 → 「暂无统计」，不假装 0）
           const statsParts = [
@@ -214,6 +223,16 @@ export default function S8Manage({ onClose, onGotoInstall, focus, onUpgradeAll, 
                 </>
               ) : (
                 <p className="mt-2">{t("s8.manualNoSteps")}</p>
+              )}
+              {residualPaths.length > 0 && (
+                <>
+                  <p className="mt-2">{t("s8.manualResidualPaths")}</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 font-mono text-[11px]">
+                    {residualPaths.map((p) => (
+                      <li key={p} className="break-all">{p}</li>
+                    ))}
+                  </ul>
+                </>
               )}
               <p className="mt-2">{t("s8.manualReinstall")}</p>
               <p className="mt-2">{t("s8.manualRecord")}</p>

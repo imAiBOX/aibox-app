@@ -282,6 +282,24 @@ describe("路径清单组装（硬规则④：只来自 registry maintenance）"
     // 空数组 = 没声明 → 不覆盖（避免「包级空清单」把 app 级清掉）
     expect(buildRemovePaths(m, { packageDataPaths: [] }).dataPaths).toEqual(m.dataPaths);
   });
+
+  it("按平台解析的 residualPaths 覆盖 app 级（空数组也是结论：本平台没有残留）", () => {
+    // resolveResidualPaths 已经把「包级 → app 级 → 空」算完，这里只负责取值。
+    expect(buildRemovePaths(m, { residualPaths: ["~/Library/Caches/Jan"] }).residualPaths).toEqual([
+      "~/Library/Caches/Jan",
+    ]);
+    // 显式空 = 「不会被删的残留」：不能用 app 级的 Windows 目录顶替
+    expect(buildRemovePaths(m, { residualPaths: [] }).residualPaths).toEqual([]);
+    // 没传（undefined）→ 回落 app 级
+    expect(buildRemovePaths(m, { packageDataPaths: ["~/d"] }).residualPaths).toEqual(
+      m.uninstall!.residualPaths,
+    );
+    // 组装结果同样是拷贝
+    const r = buildRemovePaths(m, { residualPaths: ["~/x"] });
+    r.residualPaths.push("/evil");
+    expect(r.residualPaths).toEqual(["~/x", "/evil"]);
+    expect(m.uninstall!.residualPaths).toEqual(["~/AppData/Roaming/Jan"]);
+  });
 });
 
 describe("manage 错误码 → 人话（不给用户看英文原文）", () => {

@@ -77,10 +77,13 @@ export interface MaintenanceInfo {
  *
  * `opts.packageDataPaths` = 本平台包的 `packages[].dataPaths`（调用方用 `plan.ts::resolveDataPaths`
  * 算出）：有值就覆盖 app 级 —— 卸载白名单必须与备份/还原同一份，否则 Rust 白名单比对会拒。
+ *
+ * `opts.residualPaths` = `plan.ts::resolveResidualPaths` 的结果（已含包级 → app 级回落）：
+ * 传了就用（**空数组也算传了**：「本平台没有残留」是合法结果），没传才读 app 级。
  */
 export function buildRemovePaths(
   m: MaintenanceInfo | null | undefined,
-  opts?: { packageDataPaths?: string[] },
+  opts?: { packageDataPaths?: string[]; residualPaths?: string[] },
 ): {
   dataPaths: string[];
   residualPaths: string[];
@@ -93,9 +96,9 @@ export function buildRemovePaths(
   const dataPaths = pkgDataPaths.length > 0
     ? [...pkgDataPaths]
     : Array.isArray(m?.dataPaths) ? [...m.dataPaths] : [];
-  const residualPaths = Array.isArray(m?.uninstall?.residualPaths)
-    ? [...m.uninstall.residualPaths]
-    : [];
+  const residualPaths = Array.isArray(opts?.residualPaths)
+    ? [...opts!.residualPaths!]
+    : Array.isArray(m?.uninstall?.residualPaths) ? [...m.uninstall.residualPaths] : [];
   const steps = Array.isArray(m?.uninstall?.steps) ? [...m.uninstall.steps] : [];
   const backupFirst = m?.risk?.backupFirst ?? true; // 缺省 true = 硬规则①
   const riskText = m?.risk?.onUninstall;

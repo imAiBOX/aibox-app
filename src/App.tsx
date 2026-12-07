@@ -1054,6 +1054,8 @@ export default function App() {
           ) : overlay === "manage" ? (
             <S8Manage
               focus={manageFocus}
+              // 残留清单按平台解析（包级 → app 级）；升级路径可能还没扫过机 → 用记住的平台
+              platform={state.scan?.os.platform ?? platformRef.current}
               upgradeBackup={upgradeBackup}
               onClose={() => {
                 setOverlay("none");

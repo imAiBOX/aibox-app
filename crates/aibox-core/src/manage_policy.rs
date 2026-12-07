@@ -79,28 +79,31 @@ impl MaintenancePolicy {
                 "Registry app identity does not match the requested app",
             ));
         }
-        let Some(maintenance) = doc.get("maintenance") else {
-            // Even without maintenance, a package-level dataPaths list is the app's declaration.
-            return match package_data_paths(doc, platform)? {
-                Some(data_paths) => Ok(Self {
-                    data_paths,
-                    ..Self::default()
-                }),
-                None => Ok(Self::default()),
-            };
+        let mut policy: Self = match doc.get("maintenance") {
+            None => Self::default(),
+            Some(maintenance) => {
+                if !maintenance.is_object()
+                    || ["uninstall", "risk"]
+                        .iter()
+                        .any(|key| maintenance.get(key).is_some_and(|v| !v.is_object()))
+                {
+                    return Err(invalid_policy("Malformed maintenance policy"));
+                }
+                serde_json::from_value(maintenance.clone())
+                    .map_err(|_| invalid_policy("Malformed maintenance policy"))?
+            }
         };
-        if !maintenance.is_object()
-            || ["uninstall", "risk"]
-                .iter()
-                .any(|key| maintenance.get(key).is_some_and(|v| !v.is_object()))
-        {
-            return Err(invalid_policy("Malformed maintenance policy"));
-        }
-        let mut policy: Self = serde_json::from_value(maintenance.clone())
-            .map_err(|_| invalid_policy("Malformed maintenance policy"))?;
-        // Package-level override wins (same rule as the UI and `config::package_config_target`).
+        // Package-level overrides win (same rule as the UI and `config::package_config_target`).
+        // An app may have no maintenance block at all and still declare per-platform lists.
         if let Some(data_paths) = package_data_paths(doc, platform)? {
             policy.data_paths = data_paths;
+        }
+        // Residual lists use the same platform rule, but an **explicit empty list is a real
+        // declaration** ("this platform leaves nothing behind"), so it replaces the app-level list.
+        // `dataPaths` cannot be empty (a backup scope of nothing is a manifest bug), hence the
+        // asymmetry: non-empty wins there, declared wins here.
+        if let Some(residual_paths) = package_residual_paths(doc, platform)? {
+            policy.uninstall.residual_paths = residual_paths;
         }
         for field in [
             &policy.data_paths,
@@ -160,6 +163,29 @@ fn host_platform() -> &'static str {
 /// package whose `platforms` contains the host platform and that declares a non-empty list.
 /// `None` = no package-level declaration → the app-level `maintenance.dataPaths` stays authoritative.
 fn package_data_paths(doc: &Value, platform: &str) -> CoreResult<Option<Vec<String>>> {
+    package_paths(doc, platform, "dataPaths", true)
+}
+
+/// 本平台包的 `packages[].residualPaths`（按平台覆盖）。
+///
+/// Rule (mirrored in `aibox-app/src/state/plan.ts::resolveResidualPaths`): the first `kind=app`
+/// package shipping on the host platform that **declares** `residualPaths` wins — an explicit empty
+/// list included ("this platform leaves nothing behind"). Otherwise the app-level
+/// `maintenance.uninstall.residualPaths` stays authoritative.
+fn package_residual_paths(doc: &Value, platform: &str) -> CoreResult<Option<Vec<String>>> {
+    package_paths(doc, platform, "residualPaths", false)
+}
+
+/// Shared per-platform package list reader. `Some(list)` = a package declared `field` for this
+/// platform; `None` = nothing declared → app level applies.
+/// `require_non_empty` = keep scanning past an empty declaration (`dataPaths` cannot be empty);
+/// `false` = an empty declaration is itself the answer (`residualPaths`).
+fn package_paths(
+    doc: &Value,
+    platform: &str,
+    field: &str,
+    require_non_empty: bool,
+) -> CoreResult<Option<Vec<String>>> {
     if !matches!(platform, "windows" | "macos" | "linux") {
         return Ok(None);
     }
@@ -177,25 +203,30 @@ fn package_data_paths(doc: &Value, platform: &str) -> CoreResult<Option<Vec<Stri
         if !on_platform {
             continue;
         }
-        let Some(raw) = pkg.get("dataPaths") else {
+        let Some(raw) = pkg.get(field) else {
             continue;
         };
         let Some(items) = raw.as_array() else {
-            return Err(invalid_policy("Package dataPaths must be a list"));
+            return Err(invalid_policy(&format!("Package {field} must be a list")));
         };
         let mut paths = Vec::with_capacity(items.len());
         for item in items {
             let Some(path) = item.as_str() else {
-                return Err(invalid_policy("Package dataPaths entries must be strings"));
+                return Err(invalid_policy(&format!(
+                    "Package {field} entries must be strings"
+                )));
             };
             if path.trim().is_empty() || path.contains('\0') {
-                return Err(invalid_policy("Package dataPaths contain invalid entries"));
+                return Err(invalid_policy(&format!(
+                    "Package {field} contain invalid entries"
+                )));
             }
             paths.push(path.to_owned());
         }
-        if !paths.is_empty() {
-            return Ok(Some(paths));
+        if require_non_empty && paths.is_empty() {
+            continue;
         }
+        return Ok(Some(paths));
     }
     Ok(None)
 }
@@ -321,6 +352,92 @@ mod tests {
             json!([{"id":"p","kind":"app","platforms":["macos"],"dataPaths":[" "]}]),
         ] {
             let doc = json!({"id":"fixture","maintenance":{"dataPaths":["~/fixture"]},"packages":packages});
+            assert_eq!(
+                MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "macos")
+                    .unwrap_err()
+                    .code,
+                "MANAGE_POLICY_INVALID"
+            );
+        }
+    }
+
+    #[test]
+    fn package_residual_paths_override_the_app_level_list_per_platform() {
+        // Same shape as moneyprinterturbo: the app-level list is the Windows one, macOS declares none.
+        let doc = json!({"id":"mpt","maintenance":{
+            "dataPaths":["~/AppData/Local/MoneyPrinterTurbo"],
+            "uninstall":{"residualPaths":["~/AppData/Local/MoneyPrinterTurbo"],"steps":["delete the folder"]}},
+            "packages":[
+                {"id":"mpt-win","kind":"app","platforms":["windows"],
+                 "residualPaths":["~/AppData/Local/MoneyPrinterTurbo"]},
+                {"id":"mpt-mac","kind":"app","platforms":["macos"],"residualPaths":[]}
+            ]});
+        let mac = MaintenancePolicy::from_verified_doc_for("mpt", &doc, "raw", "macos").unwrap();
+        // An explicit empty list is a declaration: macOS never inherits the Windows folder.
+        assert!(mac.uninstall.residual_paths.is_empty());
+        assert!(mac
+            .confirm_remove(&[], &["~/AppData/Local/MoneyPrinterTurbo".into()], &["delete the folder".into()], None)
+            .is_ok());
+        assert_eq!(
+            mac.confirm_remove(
+                &["~/AppData/Local/MoneyPrinterTurbo".into()],
+                &["~/AppData/Local/MoneyPrinterTurbo".into()],
+                &["delete the folder".into()],
+                None
+            )
+            .unwrap_err()
+            .code,
+            "MANAGE_POLICY_CHANGED"
+        );
+        let win = MaintenancePolicy::from_verified_doc_for("mpt", &doc, "raw", "windows").unwrap();
+        assert_eq!(
+            win.uninstall.residual_paths,
+            vec!["~/AppData/Local/MoneyPrinterTurbo".to_string()]
+        );
+    }
+
+    #[test]
+    fn package_residual_paths_fall_back_to_the_app_level_and_work_without_maintenance() {
+        // Not declared on this platform → the app-level list applies.
+        let doc = json!({"id":"fixture","maintenance":{
+            "uninstall":{"residualPaths":["~/fixture-cache"]}},
+            "packages":[
+                {"id":"fixture-win","kind":"app","platforms":["windows"],"residualPaths":["~/win-cache"]},
+                {"id":"fixture-mac","kind":"app","platforms":["macos"]},
+                {"id":"fixture-dep","kind":"dependency","platforms":["macos"],"residualPaths":["~/nope"]}
+            ]});
+        let policy =
+            MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "macos").unwrap();
+        assert_eq!(
+            policy.uninstall.residual_paths,
+            vec!["~/fixture-cache".to_string()]
+        );
+        // No maintenance block at all: the package list alone is a usable manifest.
+        let doc = json!({"id":"fixture","packages":[
+            {"id":"fixture-mac","kind":"app","platforms":["macos"],"residualPaths":["~/fixture-cache"]}]});
+        let policy =
+            MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "macos").unwrap();
+        assert_eq!(
+            policy.uninstall.residual_paths,
+            vec!["~/fixture-cache".to_string()]
+        );
+        assert!(policy
+            .confirm_remove(&["~/fixture-cache".into()], &[], &[], None)
+            .unwrap());
+        // Unknown host platform → nothing resolves, nothing crashes.
+        let policy =
+            MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "linux").unwrap();
+        assert!(policy.uninstall.residual_paths.is_empty());
+    }
+
+    #[test]
+    fn malformed_package_residual_paths_are_rejected() {
+        for packages in [
+            json!([{"id":"p","kind":"app","platforms":["macos"],"residualPaths":"~/nope"}]),
+            json!([{"id":"p","kind":"app","platforms":["macos"],"residualPaths":["~/ok", 7]}]),
+            json!([{"id":"p","kind":"app","platforms":["macos"],"residualPaths":[" "]}]),
+        ] {
+            let doc = json!({"id":"fixture","maintenance":{"uninstall":{"residualPaths":["~/fixture"]}},"packages":packages});
             assert_eq!(
                 MaintenancePolicy::from_verified_doc_for("fixture", &doc, "raw", "macos")
                     .unwrap_err()

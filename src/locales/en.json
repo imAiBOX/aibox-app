@@ -494,6 +494,7 @@
     "manualUninstall": "Quit the app and back up any data you want to keep. Prefer the app's official uninstaller or your system's app settings if available.",
     "manualPublishedSteps": "Published steps for reference only. Follow only the steps for your system and keep your data unless you mean to remove it.",
     "manualNoSteps": "No published steps are available here. Check the app's official documentation for your system.",
+    "manualResidualPaths": "Folders this app leaves behind on your system (caches, logs, the app's own install folder). Safe to remove once you no longer need the app:",
     "manualReinstall": "After removing the app, install it again from the AiBOX catalog or the app's official source.",
     "manualRecord": "AiBOX keeps this record after manual uninstall. Check your system settings to confirm removal.",
     "errRemovePaused": "Automatic uninstall is paused. See the manual uninstall guide.",
