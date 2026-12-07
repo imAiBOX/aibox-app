@@ -67,10 +67,10 @@ jobs:
           if [ -z "$bad" ]; then echo "no failed jobs; nothing to retry"; exit 0; fi
 
           title="[ops] release retry $latest"
-          issue=$(gh issue list --state open --search "$title in:title" --json number,title \
+          issue=$(gh issue list --repo "$REPO" --state open --search "$title in:title" --json number,title \
                     --jq "[.[] | select(.title == \"$title\")][0].number // empty" || true)
           if [ -z "$issue" ]; then
-            issue=$(gh issue create --title "$title" \
+            issue=$(gh issue create --repo "$REPO" --title "$title" \
               --body "Automated release retry for \`$latest\`.
 
               Triggered because the release run completed without publishing (typically the macOS
@@ -85,12 +85,12 @@ jobs:
           attempts=$(gh api "repos/$REPO/issues/$issue/comments" --paginate --jq 'length')
           echo "attempts so far: $attempts / $MAX_ATTEMPTS"
           if [ "$attempts" -ge "$MAX_ATTEMPTS" ]; then
-            gh issue comment "$issue" --body "Reached the retry cap ($MAX_ATTEMPTS). Stop automatic retries.
+            gh issue comment "$issue" --repo "$REPO" --body "Reached the retry cap ($MAX_ATTEMPTS). Stop automatic retries.
               Publish manually when capacity is back: \`gh run rerun $run_id --repo $REPO --failed\`."
             echo "cap reached — stopping"; exit 0
           fi
 
-          gh issue comment "$issue" --body "Attempt $((attempts + 1))/$MAX_ATTEMPTS: rerun-failed-jobs for \`$latest\` (jobs: $bad)"
+          gh issue comment "$issue" --repo "$REPO" --body "Attempt $((attempts + 1))/$MAX_ATTEMPTS: rerun-failed-jobs for \`$latest\` (jobs: $bad)"
           gh api -X POST "repos/$REPO/actions/runs/$run_id/rerun-failed-jobs" >/dev/null
           echo "rerun triggered for run $run_id"
 
@@ -103,7 +103,7 @@ jobs:
           if [ -z "${latest:-}" ]; then exit 0; fi
           if ! gh api "repos/$REPO/releases/tags/$latest" >/dev/null 2>&1; then exit 0; fi
           title="[ops] release retry $latest"
-          num=$(gh issue list --state open --search "$title in:title" --json number,title \
+          num=$(gh issue list --repo "$REPO" --state open --search "$title in:title" --json number,title \
                   --jq "[.[] | select(.title == \"$title\")][0].number // empty" || true)
           if [ -z "$num" ]; then exit 0; fi
-          gh issue close "$num" --comment "Release \`$latest\` is published — automatic retries stopped."
+          gh issue close "$num" --repo "$REPO" --comment "Release \`$latest\` is published — automatic retries stopped."
