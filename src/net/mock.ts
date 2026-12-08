@@ -35,6 +35,8 @@ import type {
   SelfUpdateCheck,
   StageOutcome,
   StagedRelease,
+  ApplyOutcome,
+  SelfUpdateNotice,
 } from "./client";
 import { diffAppUpdates } from "../state/appUpdates";
 
@@ -769,6 +771,20 @@ export function mockSelfUpdateStage(): StageOutcome {
     version: MOCK_SELFUPDATE_VERSION,
     path: mockSelfUpdateStaged.path,
   };
+}
+
+/**
+ * 重启并更新 mock：有暂存 → handed-off（真实文件替换只在真 Tauri 发生，
+ * 开发态不假装能重启）；没暂存 → no-staged。
+ */
+export function mockSelfUpdateApply(): ApplyOutcome {
+  if (!mockSelfUpdateStaged) return { status: "no-staged" };
+  return { status: "handed-off", version: mockSelfUpdateStaged.version };
+}
+
+/** 上次更新提示 mock：开发态恒 null（不伪造回滚，避免假告警） */
+export function mockSelfUpdateNotice(): SelfUpdateNotice | null {
+  return null;
 }
 
 const localesCache: Record<string, Record<string, string>> = {

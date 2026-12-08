@@ -1,11 +1,16 @@
 /**
- * 本体自动更新（阶段 1）编排：**启动 60s 后查一次，之后每 6h**。
+ * 本体自动更新编排：**启动 60s 后查一次，之后每 6h**。
  *
- * 职责（只做「拿到新版本并暂存」，不做自我替换）：
+ * 职责：
  * 1. 定时检查（`selfupdate_check`，双源 + 5min 缓存）；
  * 2. 有新版 + 空闲 + 档位不是 off → `selfupdate_stage`（下载 + 校验 + 暂存）；
  * 3. 订阅 `selfupdate_progress` 事件给出真实进度；
- * 4. 记录「上次检查时间」（只用于展示，不参与安全判定）。
+ * 4. 记录「上次检查时间」（只用于展示，不参与安全判定）；
+ * 5. 启动时取一次「上次更新留下的提示」（`selfupdate_notice`，读完即删）——
+ *    回滚/替换失败的说明只能拿一次，存进状态给设置页显示。
+ *
+ * 真正的替换在用户点「重启并更新」（`selfupdate_apply`）时才发生：交出去之后
+ * App 会自己退出，所以调用方不应期待进程还在。
  *
  * 安全边界全在 Rust：只认本项目 https Releases、摘要不符即丢弃、绝不降级。
  * 这里任何失败都静默（下轮再试）—— 自动更新不该在界面上制造噪音。
@@ -14,8 +19,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   onEvent,
+  type ApplyOutcome,
   type SelfUpdateAuto,
   type SelfUpdateCheck,
+  type SelfUpdateNotice,
   type SelfUpdateSource,
   type SelfUpdateState,
 } from "../net/client";
@@ -23,6 +30,7 @@ import {
   SELFUPDATE_PERIOD_MS,
   SELFUPDATE_START_DELAY_MS,
   createSelfUpdateMemoryStore,
+  noticeId,
   shouldAutoDownload,
 } from "../state/selfUpdate";
 
@@ -48,6 +56,13 @@ export interface SelfUpdateRuntime {
   setSource: (source: SelfUpdateSource) => Promise<void>;
   /** 已暂存（下好 + 校验通过）的新版本 */
   staged: SelfUpdateState["staged"];
+  /** 当前暂存版本被「替换/启动失败」自动封禁的原因（有值 → 这版自动安装已暂停） */
+  stagedBlocked?: string;
+  /** 上次更新留下的提示（回滚/替换失败）；可关闭，关掉后本次不再显示 */
+  notice: SelfUpdateNotice | null;
+  dismissNotice: () => void;
+  /** 重启并更新：交给帮助进程换文件（handed-off → App 约 400ms 后自己退出） */
+  apply: () => Promise<ApplyOutcome>;
 }
 
 export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
@@ -56,8 +71,18 @@ export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
   const [progress, setProgress] = useState<SelfUpdateProgress | null>(null);
   const [checking, setChecking] = useState(false);
   const [lastCheckMs, setLastCheckMs] = useState<number | null>(null);
+  const [notice, setNotice] = useState<SelfUpdateNotice | null>(null);
   const store = useRef(createSelfUpdateMemoryStore()).current;
   const inFlight = useRef(false);
+  // 提示去重：状态接口与单独接口都可能取到同一条（同 kind+version+时间 → 只展示一条）
+  const seenNotices = useRef<Set<string>>(new Set());
+  const acceptNotice = useCallback((n: SelfUpdateNotice | null | undefined) => {
+    if (!n) return;
+    const id = noticeId(n);
+    if (seenNotices.current.has(id)) return;
+    seenNotices.current.add(id);
+    setNotice(n);
+  }, []);
   // 异步回调里读最新「是否在装上应用」——不因闭包捕获旧值而抢占带宽
   const busyRef = useRef(busy);
   busyRef.current = busy;
@@ -70,6 +95,7 @@ export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
       try {
         const st = await api.selfUpdateStatus();
         setState(st);
+        acceptNotice(st.notice);
         setLastCheckMs((await store.load()).lastCheckMs ?? null);
         if (st.auto === "off" && !force) return;
         const result = await api.selfUpdateCheck(force);
@@ -90,17 +116,29 @@ export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
         setProgress(null);
       }
     },
-    [store],
+    [store, acceptNotice],
   );
 
   // 首屏状态（纯本地读，无网络）
   useEffect(() => {
     void api
       .selfUpdateStatus()
-      .then(setState)
+      .then((st) => {
+        setState(st);
+        acceptNotice(st.notice);
+      })
       .catch(() => undefined);
     void store.load().then((m) => setLastCheckMs(m.lastCheckMs ?? null));
-  }, [store]);
+  }, [store, acceptNotice]);
+
+  // 启动时单独取一次「上次更新留下的提示」（后端读完即删 → 只能取一次）。
+  // 失败静默：提示是「额外的解释」，宁可不打扰也不能阻塞启动。
+  useEffect(() => {
+    void api
+      .selfUpdateNotice()
+      .then((n) => acceptNotice(n))
+      .catch(() => undefined);
+  }, [acceptNotice]);
 
   // 节奏：启动 60s 后首查，之后每 6h（定时器在窗口隐藏时同样有效）
   useEffect(() => {
@@ -139,6 +177,11 @@ export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
     }
   }, []);
 
+  const dismissNotice = useCallback(() => setNotice(null), []);
+
+  // 重启并更新：**不回读状态**（handed-off 后进程就要没了），错误交给调用方展示。
+  const apply = useCallback(async () => api.selfUpdateApply(), []);
+
   return {
     state,
     check,
@@ -149,5 +192,9 @@ export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
     setAuto,
     setSource,
     staged: state?.staged,
+    stagedBlocked: state?.stagedBlocked,
+    notice,
+    dismissNotice,
+    apply,
   };
 }

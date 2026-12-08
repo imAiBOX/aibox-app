@@ -24,9 +24,11 @@
 //! | [`verify_send`] | VERIFY：经 provider 发真实 "Say OK"（max_tokens=8） |
 //! | [`update`] | update_check：GitHub releases/latest（调用方做 5min 缓存） |
 //! | [`selfupdate`] | 本体自动更新阶段 1：releases 选包 → 下载 → **size+sha256 校验** → `~/.aibox/updates/` 暂存（不自我替换） |
+//! | [`applyupdate`] | 本体自动更新阶段 2：帮助进程替换自身 + 启动校验（boot-ok）+ 自动回滚 + 失败版本封禁 |
 //! | [`stats`] | 旧版统计 IPC 兼容（无 I/O） |
 //! | [`telemetry`] | 匿名使用遥测：设备画像（只读）+ 事件上报（5s 超时/节流/后台线程，默认开可关） |
 
+pub mod applyupdate;
 pub mod config;
 pub mod config_tpl;
 pub mod content_digest;

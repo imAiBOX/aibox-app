@@ -29,6 +29,59 @@ fn clear_macos_saved_state() {
 }
 
 fn main() {
+    // ── 本体更新帮助进程（阶段 2）───────────────────────────────────
+    // 必须**最先**处理：此时不进 Tauri、不建窗口，只做「等父进程退出 → 替换自身 →
+    // 重启 → 校验启动证据 → 必要时回滚」。详见 `aibox_core::applyupdate`。
+    let argv: Vec<String> = std::env::args().collect();
+    if argv.iter().any(|a| a == aibox_core::applyupdate::HELPER_FLAG) {
+        if let Some(idx) = argv
+            .iter()
+            .position(|a| a == aibox_core::applyupdate::HELPER_FLAG)
+        {
+            if let Some(plan) = argv.get(idx + 1) {
+                let out = aibox_core::applyupdate::run_helper(std::path::Path::new(plan));
+                // 没控制台可打印（windows_subsystem="windows"）→ 结果靠任务日志
+                let _ = aibox_core::tasklog::append(
+                    "aibox",
+                    "selfupdate",
+                    &format!(
+                        "helper done: applied={} verified={} rolled_back={} ({})",
+                        out.applied, out.verified, out.rolled_back, out.detail
+                    ),
+                );
+            }
+        }
+        std::process::exit(0);
+    }
+
+    // ── 更新交接：档位=自动安装 + 已有暂存的新版本 → 先换再进 ────────
+    // 用户看到的就是「打开就是新版」，不需要手动点重启（也不在用户退出时
+    // 偷偷把常驻程序又拉起来）。失败由帮助进程回滚并封禁该版本，下次不再自动试。
+    if aibox_core::applyupdate::try_auto_apply_at(
+        &aibox_core::applyupdate::root_dir(),
+        env!("CARGO_PKG_VERSION"),
+    ) {
+        std::process::exit(0);
+    }
+
+    // 启动证据 + 上次更新残留清理（帮助进程靠 `boot-ok.json` 判定新版本起没起来）
+    aibox_core::applyupdate::on_start_at(
+        &aibox_core::applyupdate::root_dir(),
+        env!("CARGO_PKG_VERSION"),
+        std::process::id(),
+    );
+    // 延迟写启动证据：太早写等于「窗口还没出来就算成功」，坏版本崩在初始化就蒙混过关
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(
+            aibox_core::applyupdate::BOOT_OK_DELAY_MS,
+        ));
+        let _ = aibox_core::applyupdate::write_boot_ok_at(
+            &aibox_core::applyupdate::root_dir(),
+            env!("CARGO_PKG_VERSION"),
+            std::process::id(),
+        );
+    });
+
     // macOS「Saved Application State」自愈（2026-12-03 批4 实锤：损坏的
     // `~/Library/Saved Application State/im.aibox.app.savedState` 会让重启后**永远没有窗口**，
     // 唯一恢复法是手动 rm 它）。
@@ -109,6 +162,8 @@ fn main() {
             commands::selfupdate_auto_set,
             commands::selfupdate_check,
             commands::selfupdate_stage,
+            commands::selfupdate_apply,
+            commands::selfupdate_notice,
             commands::selfupdate_source_set,
             // 匿名使用遥测（默认开，可一键关；只发设备画像 + 事件类型）
             commands::telemetry_status,

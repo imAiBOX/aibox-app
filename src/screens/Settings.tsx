@@ -26,6 +26,10 @@ const EMPTY_SELF_UPDATE: SelfUpdateRuntime = {
   setAuto: async () => undefined,
   setSource: async () => undefined,
   staged: undefined,
+  stagedBlocked: undefined,
+  notice: null,
+  dismissNotice: () => undefined,
+  apply: async () => ({ status: "no-staged" }),
 };
 
 export default function Settings({

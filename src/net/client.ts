@@ -35,6 +35,8 @@ import {
   mockSelfUpdateCheck,
   mockSelfUpdateStage,
   mockSelfUpdateSourceSet,
+  mockSelfUpdateApply,
+  mockSelfUpdateNotice,
   mockTelemetryStatus,
   mockTelemetrySetEnabled,
   mockTelemetryResetId,
@@ -481,6 +483,19 @@ export interface StagedRelease {
   stagedAtMs: number;
 }
 
+/**
+ * 上次更新留下的提示（回滚 / 替换失败）。
+ * **后端读完即删** —— 这个对象只能被取到一次，前端存下来给设置页用。
+ */
+export interface SelfUpdateNotice {
+  /** `rollback`（新版本启动失败已回退）| `apply-failed`（替换失败） */
+  kind: string;
+  version: string;
+  /** 人话原因（Rust 侧给，可能含路径） */
+  reason: string;
+  atMs: number;
+}
+
 /** 自动更新状态（selfupdate_status；纯本地读，无网络） */
 export interface SelfUpdateState {
   currentVersion: string;
@@ -489,6 +504,19 @@ export interface SelfUpdateState {
   stagingDir: string;
   /** 下载源顺序（auto = GitHub 优先 → 镜像） */
   source: SelfUpdateSource;
+  /** 当前暂存版本被「替换/启动失败」自动封禁的原因（有值 → 这版自动安装已暂停） */
+  stagedBlocked?: string;
+  /** 上次更新留下的提示（读完即删；与 `selfupdate_notice` 同一个槽） */
+  notice?: SelfUpdateNotice;
+}
+
+/** 一次「重启并更新」的结果（selfupdate_apply） */
+export interface ApplyOutcome {
+  /** handed-off（已交给帮助进程，App 会退出）| no-staged | failed */
+  status: string;
+  version?: string;
+  /** 失败的人话原因（status=failed/no-staged 时给） */
+  detail?: string;
 }
 
 /**
@@ -703,6 +731,10 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
       return mockSelfUpdateCheck() as T;
     case "selfupdate_stage":
       return mockSelfUpdateStage() as T;
+    case "selfupdate_apply":
+      return mockSelfUpdateApply() as T;
+    case "selfupdate_notice":
+      return mockSelfUpdateNotice() as T;
     case "selfupdate_source_set":
       return mockSelfUpdateSourceSet(String(args.source ?? "auto") as SelfUpdateSource) as T;
     case "telemetry_status":
@@ -823,6 +855,14 @@ export const api = {
   /** 写下载源顺序（auto | mirror | github；未知值 Rust 侧拒绝） */
   selfUpdateSourceSet: (source: SelfUpdateSource) =>
     invoke<SelfUpdateState>("selfupdate_source_set", { source }),
+  /**
+   * 重启并更新（阶段 2）：把已校验的暂存版本交给帮助进程 → **App 约 400ms 后自己退出**，
+   * 帮助进程换完文件再重新拉起（启动校验不过会自动回滚）。
+   * 用户主动点不受「该版本被自动封禁」限制（Rust 侧会先清封禁记录）。
+   */
+  selfUpdateApply: () => invoke<ApplyOutcome>("selfupdate_apply"),
+  /** 取走「上次更新留下的提示」（回滚/替换失败）；读完即删 → 只能取一次 */
+  selfUpdateNotice: () => invoke<SelfUpdateNotice | null>("selfupdate_notice"),
   /** 匿名遥测开关 + 标识预览（设置-隐私页首屏） */
   telemetryStatus: () => invoke<TelemetryState>("telemetry_status"),
   /** 关掉后一条都不再上报（本地开关，不追回已发出的） */

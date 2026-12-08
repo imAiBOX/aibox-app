@@ -54,7 +54,7 @@ import S8Manage from "./screens/S8Manage";
 import SmartScreen from "./screens/SmartScreen";
 import { useUpdateBanner, OFFICIAL_DOWNLOAD_URL } from "./hooks/useUpdateBanner";
 import { useSelfUpdate } from "./hooks/useSelfUpdate";
-import { isBusyStatus, progressPercent } from "./state/selfUpdate";
+import { isBusyStatus, noticeTextKey, progressPercent } from "./state/selfUpdate";
 import { useUpdateChecks } from "./hooks/useUpdateChecks";
 import { usePrefetch } from "./hooks/usePrefetch";
 import { buildTrayLabels } from "./state/tray";
@@ -1023,7 +1023,29 @@ export default function App() {
         onOpenSmartScreen={() => setOverlay("smartscreen")}
         onOpenManage={() => setOverlay("manage")}
         banner={
-          banner.visible ? (
+          // 上次更新的结局（回滚 / 替换失败）优先于普通更新提示：它说明「你刚才那步没成」，
+          // 只在设置页里说等于没说（用户根本没打开设置）。后端读完即删 → 只说一次，可关。
+          selfUpdate.notice ? (
+            <div
+              className="flex items-center justify-between gap-3 bg-aibox-danger/20 px-5 py-2 text-xs text-aibox-text1"
+              role="status"
+              data-testid="core-update-notice"
+            >
+              <span>
+                {t(noticeTextKey(selfUpdate.notice.kind), {
+                  version: selfUpdate.notice.version,
+                  reason: selfUpdate.notice.reason,
+                })}
+              </span>
+              <button
+                type="button"
+                className="shrink-0 font-mono text-[11px] text-aibox-text2 hover:text-aibox-green"
+                onClick={selfUpdate.dismissNotice}
+              >
+                {t("update.noticeDismiss")}
+              </button>
+            </div>
+          ) : banner.visible ? (
             <div className="flex items-center justify-between bg-[#f5c518] px-5 py-2 text-sm text-aibox-bg">
               <span>
                 {t("update.banner", { version: banner.version ?? "?" })}

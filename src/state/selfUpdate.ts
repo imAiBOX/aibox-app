@@ -157,3 +157,41 @@ export function stageStatusKey(status: string): string {
       return "update.statusFailed";
   }
 }
+
+/* ── 阶段 2（重启并更新）的 UI 归一化 ───────────────────────────────
+ * 为什么单独一层：Rust `ApplyOutcome.status` 是机器码，界面上只能有三种结果。
+ * 未知码一律当失败（宁可说「没能开始」，也不编造一个好的结果）。
+ */
+
+/** 一次「重启并更新」在界面上的三种归宿（`idle` = 还没点过） */
+export type ApplyUiPhase = "idle" | "handed-off" | "no-staged" | "failed";
+
+/** `selfupdate_apply` 状态 → UI 状态（未知值 → failed） */
+export function applyUiPhase(status: string): Exclude<ApplyUiPhase, "idle"> {
+  switch (status) {
+    case "handed-off":
+      return "handed-off";
+    case "no-staged":
+      return "no-staged";
+    default:
+      return "failed";
+  }
+}
+
+/**
+ * 提示条文案 key：`rollback` → 「已自动回退」；其余（含未知）→ 「安装失败」。
+ * 不确知发生过回滚就不说回滚 —— 两种提示给用户的下一步完全不同。
+ */
+export function noticeTextKey(
+  kind: string,
+): "update.noticeRollback" | "update.noticeApplyFailed" {
+  return kind === "rollback" ? "update.noticeRollback" : "update.noticeApplyFailed";
+}
+
+/**
+ * 提示身份（去重）：后端「读完即删」，但状态接口与单独接口可能各取到一次；
+ * 同一条提示（kind + version + 时间）只应展示一条。
+ */
+export function noticeId(n: { kind: string; version: string; atMs: number }): string {
+  return `${n.kind}:${n.version}:${n.atMs}`;
+}

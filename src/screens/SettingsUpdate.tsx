@@ -2,15 +2,17 @@
  * 设置-更新：本体自动更新的**用户决定权**。
  *
  * 为什么单独一栏：AiBOX 常驻后「自动更新」既可能是最大的省心，也可能是最大的惊吓。
- * 所以三档必须显式可选、默认值要写清楚、并且**如实说明阶段 1 的边界** ——
- * 现在只做「下好 + 校验 + 放好并告诉你」，不会自己替换程序（这点不吹）。
+ * 所以三档必须显式可选、默认值要写清楚、并且**如实说明边界** ——
+ * 自动那一段只做「下好 + 校验 + 放好并告诉你」；真正的替换是用户点
+ * 「重启并更新」才发生的（阶段 2），且提示会如实告诉用户「App 现在会自己退出」。
  *
- * 安全信息也如实展示：只从本项目 Releases 走 https、下载后按 sha256 校验、绝不降级。
+ * 安全信息也如实展示：只从本项目 Releases 走 https、下载后按 sha256 校验、绝不降级；
+ * 新版本启动不成功会自动回滚，并把原因写在提示条里（`notice`，后端读完即删）。
  */
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "../lib/format";
-import { progressPercent } from "../state/selfUpdate";
+import { applyUiPhase, noticeTextKey, progressPercent } from "../state/selfUpdate";
 import type { SelfUpdateAuto, SelfUpdateSource } from "../net/client";
 import { api } from "../net/client";
 import type { SelfUpdateRuntime } from "../hooks/useSelfUpdate";
@@ -38,6 +40,12 @@ function whenText(ms: number, lang: string): string {
 export default function SettingsUpdate({ rt }: { rt: SelfUpdateRuntime }) {
   const { t, i18n } = useTranslation();
   const [revealErr, setRevealErr] = useState(false);
+  /** 正在提交「重启并更新」（按钮 busy 态，防重复点击） */
+  const [applying, setApplying] = useState(false);
+  /** 已交给帮助进程的版本（有值 → 说明「正在重启并更新」，按钮不再可点） */
+  const [handedOff, setHandedOff] = useState<string | null>(null);
+  /** 没能开始更新的人话原因（后端 detail 优先，其次通用文案） */
+  const [applyErr, setApplyErr] = useState<string | null>(null);
   // 档位以 Rust 侧真值为准；本地只在提交瞬间乐观更新（失败会回读覆盖）
   const [mode, setMode] = useState<SelfUpdateAuto | null>(null);
   useEffect(() => {
@@ -69,9 +77,60 @@ export default function SettingsUpdate({ rt }: { rt: SelfUpdateRuntime }) {
   const current = rt.state?.currentVersion ?? rt.check?.currentVersion ?? "—";
   const latest = rt.check?.latestVersion ?? "—";
   const staged = rt.staged;
+  const stagedVersion = staged?.version;
+
+  /**
+   * 重启并更新（阶段 2）：成功交出去后 App 约 400ms 就自己退出，
+   * 所以**不回读状态、不期待进程还在** —— 只把「正在重启并更新」说清楚。
+   * 失败/没得装 → 把人话原因留在原位，按钮恢复可点。
+   */
+  const runApply = useCallback(async () => {
+    if (applying || handedOff !== null) return;
+    setApplying(true);
+    setApplyErr(null);
+    try {
+      const out = await rt.apply();
+      const phase = applyUiPhase(out.status);
+      if (phase === "handed-off") {
+        setHandedOff(out.version ?? stagedVersion ?? "");
+      } else if (phase === "no-staged") {
+        setApplyErr(out.detail ?? t("update.applyNoStaged"));
+      } else {
+        setApplyErr(out.detail ?? t("update.applyFailed"));
+      }
+    } catch {
+      // 命令本身就失败（IPC/后端拒绝）→ 人话提示，绝不假装已开始
+      setApplyErr(t("update.applyFailed"));
+    } finally {
+      setApplying(false);
+    }
+  }, [applying, handedOff, rt, stagedVersion, t]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+      {/* 上次更新的结局（回滚 / 替换失败）：后端读完即删 → 这里只说一次，可关闭 */}
+      {rt.notice && (
+        <div
+          className="flex items-start justify-between gap-3 rounded-[6px] border border-aibox-danger/60 bg-aibox-danger/10 px-3 py-2"
+          role="status"
+          data-testid="selfupdate-notice"
+        >
+          <p className="text-xs leading-relaxed text-aibox-text1">
+            {t(noticeTextKey(rt.notice.kind), {
+              version: rt.notice.version,
+              reason: rt.notice.reason,
+            })}
+          </p>
+          <button
+            type="button"
+            onClick={rt.dismissNotice}
+            className="shrink-0 font-mono text-[11px] text-aibox-text2 hover:text-aibox-green"
+          >
+            {t("update.noticeDismiss")}
+          </button>
+        </div>
+      )}
+
       <p className="text-xs leading-relaxed text-aibox-text2">{t("update.intro")}</p>
 
       {/* 三档：默认「自动下载」（阶段 1 = 自动下好 + 校验 + 通知） */}
@@ -209,7 +268,7 @@ export default function SettingsUpdate({ rt }: { rt: SelfUpdateRuntime }) {
         )}
       </section>
 
-      {/* 已准备好（阶段 1 不做替换：文案只承诺「下好并校验好」） */}
+      {/* 已准备好：阶段 2 = 用户点了「重启并更新」才真的换文件（换完自己重启） */}
       {staged && (
         <section className="rounded-[6px] border border-aibox-green/60 bg-aibox-green/5 p-4">
           <h3 className="font-display text-sm font-semibold text-aibox-green">
@@ -219,13 +278,47 @@ export default function SettingsUpdate({ rt }: { rt: SelfUpdateRuntime }) {
             {t("update.readyBody", { size: formatBytes(staged.size) })}
           </p>
           <p className="mt-2 break-all font-mono text-[11px] text-aibox-text2">{staged.path}</p>
-          <button
-            type="button"
-            onClick={() => void openFolder()}
-            className="mt-3 rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
-          >
-            {t("update.openFolder")}
-          </button>
+
+          {/* 这版被「替换/启动失败」自动封禁 → 说明清楚，手动点按钮即视为重试 */}
+          {rt.stagedBlocked && (
+            <p
+              className="mt-2 text-[11px] leading-relaxed text-aibox-danger"
+              data-testid="selfupdate-blocked"
+            >
+              {t("update.applyBlocked", { reason: rt.stagedBlocked })}
+            </p>
+          )}
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={applying || handedOff !== null}
+              onClick={() => void runApply()}
+              className="rounded-[4px] border border-aibox-green bg-aibox-green/15 px-3 py-1.5 font-mono text-xs font-semibold text-aibox-green hover:bg-aibox-green/25 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {applying || handedOff !== null
+                ? t("update.restarting")
+                : t("update.restartAndUpdate")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void openFolder()}
+              className="rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
+            >
+              {t("update.openFolder")}
+            </button>
+          </div>
+
+          {handedOff !== null && (
+            <p className="mt-2 text-xs leading-relaxed text-aibox-green">
+              {t("update.restartingBody")}
+            </p>
+          )}
+          {applyErr && (
+            <p className="mt-2 font-mono text-[11px] leading-relaxed text-aibox-danger" role="alert">
+              {applyErr}
+            </p>
+          )}
           {revealErr && (
             <p className="mt-2 font-mono text-[11px] text-aibox-danger" role="alert">
               {t("update.openFailed")}

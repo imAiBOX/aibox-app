@@ -36,6 +36,11 @@ rustix = { version = "1", features = ["fs", "process"] }
 
 # Windows 系统信息读取（GetDiskFreeSpaceExW / GlobalMemoryStatusEx）——windows-sys 纯绑定无 C 构建
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation", "Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_Storage_FileSystem",
+] }
 # Windows 区域信号（locale/Geo/时区）只读注册表（netdoctor 同款依赖，winreg 纯 Rust）
 winreg = "0.56"

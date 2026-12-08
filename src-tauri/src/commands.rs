@@ -1267,6 +1267,12 @@ pub struct SelfUpdateState {
     pub staging_dir: String,
     /// 下载源顺序：`auto`（GitHub 优先）| `mirror`（镜像优先）| `github`（只走直连）
     pub source: String,
+    /// 暂存版本被「替换/启动失败」封禁时的原因（有值 → UI 说明「这版自动安装已暂停，可手动重试」）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub staged_blocked: Option<String>,
+    /// 上次更新留下的提示（回滚/替换失败），读完即删
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notice: Option<aibox_core::applyupdate::Notice>,
 }
 
 /// 一次检查的结果（`selfupdate_check` 返回；带 5min 缓存）。
@@ -1309,12 +1315,23 @@ fn stage_outcome(status: &str, version: Option<String>, path: Option<String>, de
 
 fn selfupdate_state() -> CoreResult<SelfUpdateState> {
     let root = selfupdate::staging_root();
+    let staged = selfupdate::latest_staged_at(&root);
+    // 封禁原因：只报「当前暂存版本」的，别的版本的历史记录不打扰用户
+    let staged_blocked = staged.as_ref().and_then(|s| {
+        aibox_core::applyupdate::read_blocked_at(&root)
+            .versions
+            .into_iter()
+            .find(|e| e.version == s.version.trim_start_matches('v'))
+            .map(|e| e.reason)
+    });
     Ok(SelfUpdateState {
         current_version: env!("CARGO_PKG_VERSION").to_string(),
         auto: selfupdate::auto().as_str().to_string(),
-        staged: selfupdate::latest_staged_at(&root),
+        staged,
         staging_dir: root.to_string_lossy().into_owned(),
         source: selfupdate::source().as_str().to_string(),
+        staged_blocked,
+        notice: aibox_core::applyupdate::take_notice_at(&root),
     })
 }
 
@@ -1413,7 +1430,19 @@ pub async fn selfupdate_stage(app: AppHandle) -> Cmd<StageOutcome> {
         if !selfupdate::needs_staging(&current, &rel.version) {
             return Ok(stage_outcome("no-update", Some(rel.version.clone()), None, None));
         }
-        // ④ 已下好同一版本（ready.json 在 + 文件还在）→ 幂等
+        // ④ 这版以前「替换/启动失败」过 → 不重复下载（用户可在设置里手动重试）
+        if aibox_core::applyupdate::is_blocked(
+            &aibox_core::applyupdate::read_blocked_at(&root),
+            &rel.version,
+        ) {
+            return Ok(stage_outcome(
+                "blocked",
+                Some(rel.version.clone()),
+                None,
+                Some("previous attempt failed to start".into()),
+            ));
+        }
+        // ⑤ 已下好同一版本（ready.json 在 + 文件还在）→ 幂等
         if let Some(staged) = selfupdate::latest_staged_at(&root) {
             if staged.version == rel.version && std::path::Path::new(&staged.path).is_file() {
                 return Ok(stage_outcome(
@@ -1466,6 +1495,91 @@ pub async fn selfupdate_stage(app: AppHandle) -> Cmd<StageOutcome> {
             Ok(stage_outcome("failed", None, None, Some(e.human)))
         }
     }
+}
+
+/// 一次「立即重启并更新」的结果（`selfupdate_apply` 返回）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyOutcome {
+    /// handed-off（已交给帮助进程，App 会退出）| no-staged | failed
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// 立即重启并更新：把暂存版本交给帮助进程 → **App 退出**（帮助进程换完文件会重新拉起）。
+///
+/// 用户主动点时不受「该版本被自动封禁」限制（手动重试一次是合理的），
+/// 但会先清掉封禁记录，失败的话帮助进程会重新封禁。
+#[tauri::command]
+pub async fn selfupdate_apply(app: AppHandle) -> Cmd<ApplyOutcome> {
+    let root = selfupdate::staging_root();
+    let Some(staged) = selfupdate::latest_staged_at(&root) else {
+        return Ok(ApplyOutcome {
+            status: "no-staged".into(),
+            version: None,
+            detail: None,
+        });
+    };
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    if !selfupdate::needs_staging(&current, &staged.version) {
+        return Ok(ApplyOutcome {
+            status: "no-staged".into(),
+            version: Some(staged.version.clone()),
+            detail: Some("already on this version".into()),
+        });
+    }
+    let version = staged.version.clone();
+    let handoff = blocking(move || {
+        aibox_core::applyupdate::clear_blocked_at(&root, &version)?;
+        // 安装/预下载在跑时不动文件（换成新版本后这些任务本来就白做了）
+        if !state::jobs().is_empty() {
+            return Err(CoreError::new(
+                "SELFUPDATE_BUSY",
+                "任务进行中，等它跑完再更新",
+            ));
+        }
+        let exe = std::env::current_exe()
+            .map_err(|e| CoreError::new("SELFUPDATE_NO_EXE", format!("current_exe: {e}")))?;
+        aibox_core::applyupdate::handoff(&root, &staged, &exe)
+    })
+    .await;
+    match handoff {
+        Ok(plan) => {
+            tasklog_append_selfupdate(&format!(
+                "apply requested by user: {} (parent pid {})",
+                plan.version,
+                plan.parent_pid
+            ));
+            // 帮助进程正等我们退出；给 IPC 回包留一点时间再退出
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(400));
+                handle.exit(0);
+            });
+            Ok(ApplyOutcome {
+                status: "handed-off".into(),
+                version: Some(plan.version),
+                detail: None,
+            })
+        }
+        Err(e) => {
+            tasklog_append_selfupdate(&format!("apply failed [{}]: {}", e.code, e.human));
+            Ok(ApplyOutcome {
+                status: "failed".into(),
+                version: Some(e.code),
+                detail: Some(e.human),
+            })
+        }
+    }
+}
+
+/// 取走「上次更新留下的提示」（回滚 / 替换失败）；无 → null。
+#[tauri::command]
+pub async fn selfupdate_notice() -> Cmd<Option<aibox_core::applyupdate::Notice>> {
+    blocking(|| Ok(aibox_core::applyupdate::take_notice_at(&selfupdate::staging_root()))).await
 }
 
 /// 自动更新自己的任务日志（`~/.aibox/logs/aibox/`；诊断包收录）。
