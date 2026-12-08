@@ -9,7 +9,8 @@ import { MANAGE_ERROR_KEYS } from "./state/manage";
 import { isMacPlatform } from "./platform";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
-import { setLang } from "./i18n";
+import { resolveStartupLang, setLang } from "./i18n";
+import type { Lang } from "./i18n";
 import { READY_LANG_METAS, langMeta } from "./lib/langs";
 import { hotLoadInto } from "./i18n/loader";
 import i18n from "./i18n";
@@ -205,6 +206,10 @@ export default function App() {
    * 语言真源 reconcile（**只跑一次**）：`settings.json` 的 `ui.lang` 是可备份的真源，
    * localStorage 只负责「首屏同步不闪」。两者不一致时以设置文件为准。
    *
+   * 没显式选过（`ui.lang` 缺失）→ 问 Rust 要**系统首选 UI 语言**：
+   * WebView 的 `navigator.languages` 是浏览器进程的语言（中文 Windows 上实测恒
+   * `en-US`），中文用户会被错给英文界面（2026-12-08 真机发现）。
+   *
    * 注意别写成死循环：只在值确实不同才 setLang，且 setLang 会回写同一个值。
    */
   useEffect(() => {
@@ -212,16 +217,17 @@ export default function App() {
     langReconciled.current = true;
     // 浏览器 `vite dev` / preview 没有命令通道 → 只信 navigator 探测结果，别制造控制台噪音
     if (!isTauriEnv()) return;
-    void api
-      .uiLangGet()
-      .then((saved) => {
-        if (!saved || saved === i18n.resolvedLanguage) return;
-        setLang(saved);
-      })
-      .catch((e: unknown) => {
+    void (async () => {
+      try {
+        const saved = await api.uiLangGet();
+        const system = saved ? "" : await api.uiLangSystem();
+        const next = resolveStartupLang(saved, system, i18n.resolvedLanguage ?? "en");
+        if (next !== i18n.resolvedLanguage) setLang(next as Lang);
+      } catch (e: unknown) {
         // 非 Tauri / 旧版本 / 设置文件坏了 → 保持 localStorage 探测结果，不打扰用户
-        console.warn("[aibox] ui_lang_get failed, keeping detected language:", e);
-      });
+        console.warn("[aibox] ui_lang reconcile failed, keeping detected language:", e);
+      }
+    })();
   }, []);
 
   /** 语言下拉：点菜单外面 / 按 Esc 关闭（<details> 原生只管点 summary） */

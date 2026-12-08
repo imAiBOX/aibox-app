@@ -41,6 +41,8 @@ windows-sys = { version = "0.61", features = [
   "Win32_System_SystemInformation",
   "Win32_System_Threading",
   "Win32_Storage_FileSystem",
+  # GetUserDefaultUILanguage + LCIDToLocaleName（系统首选 UI 语言）
+  "Win32_Globalization",
 ] }
 # Windows 区域信号（locale/Geo/时区）只读注册表（netdoctor 同款依赖，winreg 纯 Rust）
 winreg = "0.56"

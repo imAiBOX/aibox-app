@@ -5,7 +5,7 @@
  * 依然落到 en（zh-* 落到简体），菜单里只有 en / zh-CN。
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyDocumentLang, detect, matchLang } from "./i18n";
+import { applyDocumentLang, detect, matchLang, resolveStartupLang } from "./i18n";
 
 /** 造一个最小 localStorage（detect 只调用 getItem） */
 function stubStorage(value: string | null) {
@@ -111,5 +111,32 @@ describe("applyDocumentLang", () => {
 
   it("没有 document（node / 测试环境）不抛异常", () => {
     expect(() => applyDocumentLang("zh-CN")).not.toThrow();
+  });
+});
+
+describe("resolveStartupLang（显式选择 > 系统 UI 语言 > 探测值）", () => {
+  it("settings.json 里选过 → 用它（即使系统语言不同）", () => {
+    expect(resolveStartupLang("en", "zh-CN", "zh-CN")).toBe("en");
+    expect(resolveStartupLang("zh-CN", "en-US", "en")).toBe("zh-CN");
+  });
+
+  it("没选过 → 系统 UI 语言（中文 Windows 上 WebView 报 en-US 也要给中文）", () => {
+    expect(resolveStartupLang(null, "zh-CN", "en")).toBe("zh-CN");
+    expect(resolveStartupLang("", "zh-Hans-CN", "en")).toBe("zh-CN");
+    expect(resolveStartupLang(undefined, "zh-TW", "en")).toBe("zh-CN"); // 繁体先落简体
+  });
+
+  it("系统语言未就绪（日/德…）→ 退回探测值", () => {
+    expect(resolveStartupLang(null, "ja-JP", "en")).toBe("en");
+    expect(resolveStartupLang(null, "de-DE", "zh-CN")).toBe("zh-CN");
+  });
+
+  it("系统语言读不到（空串）→ 退回探测值", () => {
+    expect(resolveStartupLang(null, "", "en")).toBe("en");
+    expect(resolveStartupLang(null, undefined, "zh-CN")).toBe("zh-CN");
+  });
+
+  it("settings.json 里的脏值不算显式选择（不把内部值当用户选择）", () => {
+    expect(resolveStartupLang("klingon", "zh-CN", "en")).toBe("zh-CN");
   });
 });

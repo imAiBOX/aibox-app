@@ -72,6 +72,27 @@ export function detect(): string {
 }
 
 /**
+ * 启动时的语言裁决（纯函数，可单测）：
+ *
+ * 1. 用户显式选过（`settings.json` 的 `ui.lang`）→ 用它（可备份的真源）；
+ * 2. 否则用**系统首选 UI 语言**（Rust 侧 `GetUserDefaultUILanguage` / `AppleLanguages`）；
+ * 3. 再否则用首屏探测值（`detect()`：localStorage / navigator）。
+ *
+ * 为什么不能只靠 `detect()`：WebView2 的 `navigator.languages` 是**浏览器进程**的语言，
+ * 中文 Windows 上实测恒为 `en-US` → 中文用户被错给英文界面（2026-12-08 真机发现）。
+ */
+export function resolveStartupLang(
+  saved: string | null | undefined,
+  systemLocale: string | null | undefined,
+  detected: string,
+): string {
+  if (saved && READY_LANGS.includes(saved)) return saved;
+  const fromSystem = systemLocale ? matchLang(systemLocale) : null;
+  if (fromSystem) return fromSystem;
+  return READY_LANGS.includes(detected) ? detected : "en";
+}
+
+/**
  * 把当前语言写进 `<html lang>`（正确性不是为了好看：
  * 屏幕阅读器、`text-transform`、字体回退、CJK 断行都读它）。
  *

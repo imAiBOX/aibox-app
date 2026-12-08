@@ -48,6 +48,61 @@ pub fn normalize_ui_lang(raw: &str) -> String {
     }
 }
 
+/// 系统「首选 UI 语言」原始串（`zh-CN` / `en-US` / `zh-Hans-CN` …）；读不到 → 空串。
+///
+/// **为什么不用 WebView 的 `navigator.languages`**：那是 WebView2 **浏览器进程**的语言，
+/// 在 profile 创建时就定死了（本机 2026-12-08 实测：中文 Windows 上恒报 `en-US`），
+/// 与用户系统的显示语言无关 → 中文用户会得到英文界面。系统 API 才是权威。
+///
+/// 返回**未归一化**的原始串：归一（→ 13 语种 id）交给 `normalize_ui_lang`，
+/// 「繁体先落简体」这类产品决策留在前端 `matchLang` 一处，不在两层各写一份。
+#[cfg(windows)]
+pub fn system_ui_locale() -> String {
+    use windows_sys::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
+
+    /// `LOCALE_NAME_MAX_LENGTH`
+    const NAME_MAX: usize = 85;
+    let langid = unsafe { GetUserDefaultUILanguage() };
+    let mut buf = [0u16; NAME_MAX];
+    // 返回写入的字符数（含结尾 NUL）；0 = 失败
+    let n = unsafe { LCIDToLocaleName(langid as u32, buf.as_mut_ptr(), NAME_MAX as i32, 0) };
+    if n <= 0 {
+        return String::new();
+    }
+    let end = (n as usize - 1).min(NAME_MAX);
+    String::from_utf16_lossy(&buf[..end])
+}
+
+/// macOS：`AppleLanguages` 数组首项（`zh-Hans-CN`），退回 `LANG`。
+#[cfg(target_os = "macos")]
+pub fn system_ui_locale() -> String {
+    // `defaults read -g AppleLanguages` → `(\n    "zh-Hans-CN",\n    "en-US"\n)`
+    let raw = std::process::Command::new("defaults")
+        .args(["read", "-g", "AppleLanguages"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    if let Some(first) = raw.lines().map(str::trim).find(|l| l.starts_with('"')) {
+        let name = first.trim_matches(|c| c == '"' || c == ',').trim();
+        if !name.is_empty() {
+            return name.to_string();
+        }
+    }
+    std::env::var("LC_ALL")
+        .or_else(|_| std::env::var("LANG"))
+        .unwrap_or_default()
+}
+
+/// Linux：`LC_ALL` > `LANG`（桌面环境自身也是这两者的语义）。
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn system_ui_locale() -> String {
+    std::env::var("LC_ALL")
+        .or_else(|_| std::env::var("LANG"))
+        .unwrap_or_default()
+}
+
 /// 读 `ui.lang`（未设置/不认识 → `None`）。
 pub fn ui_lang() -> Option<String> {
     ui_lang_at(&paths::settings_file())
@@ -176,5 +231,16 @@ mod tests {
         crate::fsops::write_json_atomic(&path, &json!({ "ui": { "lang": "klingon" } })).unwrap();
         assert_eq!(ui_lang_at(&path), None, "脏值当未设置（遥测发空串）");
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// 系统 UI 语言只能真机验（CI 环境各不相同）：这里只钉「不 panic + 归一结果要么空要么合法」。
+    #[test]
+    fn system_ui_locale_is_safe_to_normalize() {
+        let raw = system_ui_locale();
+        let id = normalize_ui_lang(&raw);
+        assert!(
+            id.is_empty() || is_ui_lang(&id),
+            "系统语言 {raw:?} 必须能归一成空串或 13 语种之一（得到 {id:?}）"
+        );
     }
 }

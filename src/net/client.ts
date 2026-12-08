@@ -778,6 +778,12 @@ export const api = {
    */
   uiLangGet: () => invoke<string | null>("ui_lang_get"),
   uiLangSet: (lang: string) => invoke<void>("ui_lang_set", { lang }),
+  /**
+   * 系统首选 UI 语言（原始串，如 `zh-CN`；读不到 → `""`）。
+   * 用户没显式选过语言时用它：WebView 的 `navigator.languages` 是浏览器进程的语言，
+   * 中文 Windows 上实测恒 `en-US` → 不能当系统语言用。
+   */
+  uiLangSystem: () => invoke<string>("ui_lang_system"),
   netProbe: () => invoke<NetProbeRow[]>("net_probe"),
   netdoctorRun: (items?: string[]) => invoke<DiagReport>("netdoctor_run", { items }),
   downloadStart: (task: DownloadTask) => invoke<string>("download_start", task),

@@ -189,6 +189,15 @@ pub fn ui_lang_set(lang: String) -> Cmd<()> {
     aibox_core::uiprefs::set_ui_lang(&lang).map_err(CommandError::from)
 }
 
+/// 系统首选 UI 语言（原始串，如 `zh-CN` / `en-US`；读不到 → 空串）。
+///
+/// 前端在「用户没显式选过语言」时用它定首屏语言：WebView 的 `navigator.languages`
+/// 是浏览器进程的语言（中文 Windows 上实测恒 `en-US`），不能当系统语言用。
+#[tauri::command]
+pub fn ui_lang_system() -> Cmd<String> {
+    Ok(aibox_core::uiprefs::system_ui_locale())
+}
+
 /// net_probe 行（ProbeResult 超集：D4 同源测速表）。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

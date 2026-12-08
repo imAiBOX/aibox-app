@@ -143,6 +143,7 @@ fn main() {
             // UI 偏好（语言进 settings.json → 跟着备份/诊断走）
             commands::ui_lang_get,
             commands::ui_lang_set,
+            commands::ui_lang_system,
             commands::net_probe,
             commands::netdoctor_run,
             // 执行任务（EXECUTE 四阶段）
