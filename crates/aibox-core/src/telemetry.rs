@@ -536,7 +536,10 @@ fn os_version() -> String {
     let inner = raw
         .split("Version")
         .nth(1)
-        .map(|s| s.trim().trim_matches(|c| c == ']' || c == '[' || c.is_whitespace()))
+        .map(|s| {
+            s.trim()
+                .trim_matches(|c: char| c == ']' || c == '[' || c.is_whitespace())
+        })
         .unwrap_or("");
     let out = fit_os_version(inner);
     if out.is_empty() {
