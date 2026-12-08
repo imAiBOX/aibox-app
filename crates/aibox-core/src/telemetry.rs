@@ -395,7 +395,6 @@ pub fn parse_windows_inventory(text: &str) -> WindowsInventory {
     };
     let cs = jget(&v, "computer");
     let cpu = first_row(jget(&v, "cpu"));
-    let gpu = first_row(jget(&v, "gpu"));
 
     // 机型：Manufacturer + Model；占位串（虚拟机/裸板）不拼
     let manufacturer = cs.map(|c| jstr(c, "Manufacturer")).unwrap_or_default();
@@ -417,30 +416,76 @@ pub fn parse_windows_inventory(text: &str) -> WindowsInventory {
     };
 
     let cpu_cores = cpu.map(|c| juint(c, "NumberOfCores")).unwrap_or(0);
-    let screen = gpu
-        .map(|g| {
-            normalize_screen(
-                juint(g, "CurrentHorizontalResolution"),
-                juint(g, "CurrentVerticalResolution"),
-            )
+
+    // 一台机器常有多个显示适配器（独显 + 核显 + 远程/虚拟显示器 IDD）。
+    // 早先只取第一条：虚拟适配器排在前面时，既报出假 GPU 又丢掉分辨率
+    // （真机实测 Windows 首条是 `…IddDriver Device`，screen 直接为空）。
+    let adapters: Vec<&Value> = match jget(&v, "gpu") {
+        Some(Value::Array(a)) => a.iter().collect(),
+        Some(other) => vec![other],
+        None => Vec::new(),
+    };
+    let primary = adapters.iter().copied().max_by_key(|a| adapter_score(a));
+    let screen = adapters
+        .iter()
+        .filter_map(|a| {
+            let s = normalize_screen(
+                juint(a, "CurrentHorizontalResolution"),
+                juint(a, "CurrentVerticalResolution"),
+            );
+            screen_area(&s).map(|area| (area, s))
         })
+        .max_by_key(|(area, _)| *area)
+        .map(|(_, s)| s)
         .unwrap_or_default();
 
     WindowsInventory {
         device_model: fit_text(&device_model, STR_MAX),
         cpu: fit_text(&cpu.map(|c| jstr(c, "Name")).unwrap_or_default(), STR_MAX),
         cpu_cores: (cpu_cores as u32).min(512),
-        gpu: fit_text(&gpu.map(|g| jstr(g, "Name")).unwrap_or_default(), STR_MAX),
+        gpu: fit_text(&primary.map(|g| jstr(g, "Name")).unwrap_or_default(), STR_MAX),
         // 驱动版本只 40 字符（站端列宽），超长宁可空着也不截半
-        gpu_driver: {
-            let s = fit_text(
-                &gpu.map(|g| jstr(g, "DriverVersion")).unwrap_or_default(),
-                40,
-            );
-            s
-        },
+        gpu_driver: fit_text(
+            &primary.map(|g| jstr(g, "DriverVersion")).unwrap_or_default(),
+            40,
+        ),
         screen,
     }
+}
+
+/// 虚拟/间接显示适配器名字特征（IDD = Indirect Display Driver，远程串流会装）。
+fn is_virtual_adapter(name: &str) -> bool {
+    let l = name.to_ascii_lowercase();
+    [
+        "idd",
+        "indirect",
+        "virtual",
+        "basic display",
+        "basic render",
+        "mirror driver",
+        "remote display",
+    ]
+    .iter()
+    .any(|p| l.contains(p))
+}
+
+/// 选「主显卡」的排序键：有分辨率 > 无；非虚拟 > 虚拟；同档取面积大的。
+fn adapter_score(adapter: &Value) -> (u8, u8, u64) {
+    let name = jstr(adapter, "Name");
+    let res = normalize_screen(
+        juint(adapter, "CurrentHorizontalResolution"),
+        juint(adapter, "CurrentVerticalResolution"),
+    );
+    let area = screen_area(&res).unwrap_or(0);
+    (u8::from(area > 0), u8::from(!is_virtual_adapter(&name)), area)
+}
+
+/// `1920x1080` → 2073600；非法 → None。
+fn screen_area(s: &str) -> Option<u64> {
+    let (w, h) = s.split_once('x')?;
+    let w: u64 = w.parse().ok()?;
+    let h: u64 = h.parse().ok()?;
+    (w > 0 && h > 0).then_some(w.saturating_mul(h))
 }
 
 /// `df -kP <path>` 的 (总量 KB, 可用 KB)。
@@ -531,22 +576,68 @@ fn windows_inventory() -> WindowsInventory {
 
 #[cfg(windows)]
 fn os_version() -> String {
-    let raw = run_capture("cmd", &["/C", "ver"]).unwrap_or_default();
-    // `Microsoft Windows [Version 10.0.22631.4460]` → `10.0.22631.4460`
-    let inner = raw
-        .split("Version")
-        .nth(1)
-        .map(|s| {
-            s.trim()
-                .trim_matches(|c: char| c == ']' || c == '[' || c.is_whitespace())
-        })
-        .unwrap_or("");
-    let out = fit_os_version(inner);
-    if out.is_empty() {
-        "10.0".to_string()
-    } else {
-        out
+    // 首选注册表：与系统语言无关（`cmd /C ver` 在中文系统输出「版本 10.0.x」→
+    // 按 "Version" 切会拿不到 → 以前真机上报的 osVersion 恒为「10.0」）。
+    if let Some(v) = windows_registry_version() {
+        return v;
     }
+    let raw = run_capture("cmd", &["/C", "ver"]).unwrap_or_default();
+    extract_version_token(&raw)
+}
+
+/// `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion` → `10.0.22631.4460`。
+#[cfg(windows)]
+fn windows_registry_version() -> Option<String> {
+    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
+    use winreg::RegKey;
+    let key = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", KEY_READ)
+        .ok()?;
+    let build = key.get_value::<String, _>("CurrentBuildNumber").ok()?;
+    let build = build.trim();
+    if build.is_empty() {
+        return None;
+    }
+    let major: u32 = key.get_value("CurrentMajorVersionNumber").unwrap_or(10);
+    let minor: u32 = key.get_value("CurrentMinorVersionNumber").unwrap_or(0);
+    let ubr: u32 = key.get_value("UBR").unwrap_or(0);
+    let out = if ubr > 0 {
+        fit_os_version(&format!("{major}.{minor}.{build}.{ubr}"))
+    } else {
+        fit_os_version(&format!("{major}.{minor}.{build}"))
+    };
+    (!out.is_empty()).then_some(out)
+}
+
+/// 从任意输出里抓第一个 `数字.数字…` 片段（`Microsoft Windows [版本 10.0.22631.4460]` →
+/// `10.0.22631.4460`）；抓不到 → `""`。
+pub fn extract_version_token(raw: &str) -> String {
+    // 逐个扫 [0-9.] 的「极大区段」——从区段的**开头**取，才能拿到 "10.0.22631.4460"
+    // 而不是 "0.0.22631.4460"（旧写法从单个数字位置起切，就会把首段拆掉）。
+    let is_ver_char = |c: char| c.is_ascii_digit() || c == '.';
+    let mut run = String::new();
+    for c in raw.chars().chain(std::iter::once('\u{0}')) {
+        if is_ver_char(c) {
+            run.push(c);
+            continue;
+        }
+        let trimmed = run.trim_matches('.');
+        // 至少形如 `x.y`：有小数点、两端都是数字、且总长 ≥ 3
+        let ok = trimmed.len() >= 3
+            && trimmed.contains('.')
+            && trimmed.starts_with(|c: char| c.is_ascii_digit())
+            && trimmed
+                .split('.')
+                .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+        if ok {
+            let out = fit_os_version(trimmed);
+            if !out.is_empty() {
+                return out;
+            }
+        }
+        run.clear();
+    }
+    String::new()
 }
 
 #[cfg(windows)]
@@ -589,12 +680,15 @@ fn disk_bytes() -> (u64, u64) {
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
-    let mut free: u64 = 0;
-    let mut total_free: u64 = 0;
+    let mut avail: u64 = 0;
     let mut total: u64 = 0;
+    let mut total_free: u64 = 0;
     unsafe {
-        if GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total_free, &mut total) != 0 {
-            return (total, free);
+        // 签名：GetDiskFreeSpaceExW(dir, 可用字节, 卷总字节, 卷空闲字节)
+        // ——「总字节」是 3 号参数。早先把 3/4 号传反了，`disk_gb` 实际拿到的是
+        // 「卷空闲」，于是总量永远 == 可用（真机实测 122/122）。
+        if GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, &mut total, &mut total_free) != 0 {
+            return (total, avail);
         }
     }
     (0, 0)
@@ -904,6 +998,13 @@ pub fn spawn_send(event: TelemetryEvent) {
 /// 常驻应用不需要定时器框架：一个 sleep 线程足够，且进程退出时随线程结束。
 pub fn spawn_background() {
     std::thread::spawn(|| {
+        // 首次启动（本地还没有 install-id）→ 这台机器第一次装上 AiBOX：先报一条
+        // `install`。语义：**装上并至少启动过一次**。
+        // （旧实现只在「用 AiBOX 装完一个应用」时发 install，于是官网「已安装 N 台」
+        //  实际统计的是「用 AiBOX 装过应用」的机器，口径不对。）
+        if read_install_id_at(&install_id_file()).is_none() {
+            let _ = send_event(TelemetryEvent::Install);
+        }
         std::thread::sleep(Duration::from_secs(START_DELAY_SECS));
         let _ = send_event(TelemetryEvent::Start);
         loop {
@@ -1083,6 +1184,44 @@ mod tests {
         assert_eq!(inv.screen, "", "没分辨率就是空（不猜）");
         assert_eq!(parse_windows_inventory("not json"), WindowsInventory::default());
         assert_eq!(parse_windows_inventory(""), WindowsInventory::default());
+    }
+
+    // 真机回归（2026-12-08 v0.1.45 首条真实遥测）：虚拟显示器排在首条 →
+    // 旧实现报出 `…IddDriver Device` 且 screen 为空。
+    #[test]
+    fn windows_inventory_picks_real_adapter_over_virtual() {
+        let text = r#"{"computer":{"Manufacturer":"LENOVO","Model":"21R0"},"cpu":{"Name":"Intel(R) Core(TM) Ultra 9 275HX","NumberOfCores":24},"gpu":[{"Name":"wjIddDriver Device","DriverVersion":"14.50.11.381","CurrentHorizontalResolution":null,"CurrentVerticalResolution":null},{"Name":"NVIDIA GeForce RTX 5070 Ti Laptop GPU","DriverVersion":"32.0.15.6070","CurrentHorizontalResolution":2560,"CurrentVerticalResolution":1600},{"Name":"Intel(R) Graphics","DriverVersion":"32.0.101.6314","CurrentHorizontalResolution":1920,"CurrentVerticalResolution":1080}]}"#;
+        let inv = parse_windows_inventory(text);
+        assert_eq!(inv.gpu, "NVIDIA GeForce RTX 5070 Ti Laptop GPU");
+        assert_eq!(inv.gpu_driver, "32.0.15.6070");
+        assert_eq!(inv.screen, "2560x1600", "取所有适配器里最大的真实分辨率");
+    }
+
+    #[test]
+    fn windows_inventory_single_virtual_adapter_still_parses() {
+        // 只有虚拟适配器（无头服务器/远程会话）也不能崩：GPU 有名字、屏幕留空
+        let text = r#"{"gpu":{"Name":"Microsoft Basic Display Adapter","DriverVersion":"10.0.19041.1"}}"#;
+        let inv = parse_windows_inventory(text);
+        assert_eq!(inv.gpu, "Microsoft Basic Display Adapter");
+        assert_eq!(inv.screen, "");
+    }
+
+    #[test]
+    fn windows_os_version_token_extraction_is_locale_proof() {
+        // 英文系统
+        assert_eq!(
+            extract_version_token("Microsoft Windows [Version 10.0.22631.4460]"),
+            "10.0.22631.4460"
+        );
+        // 中文系统（旧实现按 "Version" 切 → 恒为 fallback "10.0"）
+        assert_eq!(
+            extract_version_token("Microsoft Windows [版本 10.0.26100.2314]"),
+            "10.0.26100.2314"
+        );
+        // 无关文本 / 空 → 空（不再伪造 "10.0"）
+        assert_eq!(extract_version_token("Microsoft Windows"), "");
+        assert_eq!(extract_version_token(""), "");
+        assert_eq!(extract_version_token("build 2026 ok"), "");
     }
 
     #[test]
