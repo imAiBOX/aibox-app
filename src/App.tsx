@@ -9,7 +9,8 @@ import { MANAGE_ERROR_KEYS } from "./state/manage";
 import { isMacPlatform } from "./platform";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
-import { setLang, SUPPORTED_LANGS, type Lang } from "./i18n";
+import { setLang } from "./i18n";
+import { READY_LANG_METAS, langMeta } from "./lib/langs";
 import { hotLoadInto } from "./i18n/loader";
 import i18n from "./i18n";
 import {
@@ -62,7 +63,8 @@ import { logDrawer } from "./state/logDrawer";
 import { siteUrl } from "./lib/links";
 import { reportInstall } from "./lib/siteStats";
 import { hasSeenFirstRun, markFirstRunSeen } from "./state/firstRun";
-import { notifyDesktop, trayLocationHint } from "./lib/notify";
+import { isTauriEnv } from "./state/persistence-sqlite";
+import { notifyDesktop, trayWhereKey } from "./lib/notify";
 import {
   DEFAULT_NOTIFY_PREFS,
   createNotifyStore,
@@ -95,6 +97,13 @@ export default function App() {
   const [showFirstRun, setShowFirstRun] = useState(() => !hasSeenFirstRun());
   /** startInstall 的最新引用（托盘动作在声明之前 → 用 ref 避免 TDZ） */
   const startInstallRef = useRef<((appId?: string) => void) | null>(null);
+  /** 语言下拉是否展开（<details> 是非受控的，这里只镜像 open 状态用于「点外面关闭」） */
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const langMenuRef = useRef<HTMLDetailsElement | null>(null);
+  /** settings.json 的语言只 reconcile 一次（避免来回覆盖成死循环） */
+  const langReconciled = useRef(false);
+  /** 当前语言 id（切换语言时 react-i18next 会触发重渲染，这里读的就是最新值） */
+  const currentLang = i18n.resolvedLanguage ?? "en";
   /** 免打扰结束时的重评触发器（时段结束要主动补发，不能等下一次 4 小时轮询） */
   const [quietTick, setQuietTick] = useState(0);
   /** 通知偏好（用户说了算；持久化） */
@@ -192,6 +201,50 @@ export default function App() {
       .catch(() => undefined);
   }, []);
 
+  /**
+   * 语言真源 reconcile（**只跑一次**）：`settings.json` 的 `ui.lang` 是可备份的真源，
+   * localStorage 只负责「首屏同步不闪」。两者不一致时以设置文件为准。
+   *
+   * 注意别写成死循环：只在值确实不同才 setLang，且 setLang 会回写同一个值。
+   */
+  useEffect(() => {
+    if (langReconciled.current) return;
+    langReconciled.current = true;
+    // 浏览器 `vite dev` / preview 没有命令通道 → 只信 navigator 探测结果，别制造控制台噪音
+    if (!isTauriEnv()) return;
+    void api
+      .uiLangGet()
+      .then((saved) => {
+        if (!saved || saved === i18n.resolvedLanguage) return;
+        setLang(saved);
+      })
+      .catch((e: unknown) => {
+        // 非 Tauri / 旧版本 / 设置文件坏了 → 保持 localStorage 探测结果，不打扰用户
+        console.warn("[aibox] ui_lang_get failed, keeping detected language:", e);
+      });
+  }, []);
+
+  /** 语言下拉：点菜单外面 / 按 Esc 关闭（<details> 原生只管点 summary） */
+  useEffect(() => {
+    if (!langMenuOpen) return;
+    const close = () => {
+      if (langMenuRef.current) langMenuRef.current.open = false;
+      setLangMenuOpen(false);
+    };
+    const onDown = (e: MouseEvent) => {
+      if (!langMenuRef.current?.contains(e.target as Node)) close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [langMenuOpen]);
+
   // 启动热加载 registry locales（失败静默回落内置 en）
   useEffect(() => {
     void hotLoadInto(i18n, i18next.resolvedLanguage ?? "en");
@@ -252,7 +305,7 @@ export default function App() {
           // 自己处理：先提示（**按平台说清在哪**：Windows=右下角任务栏，macOS=右上角菜单栏），再隐藏
           if (alive) {
             channelToast.show(
-              t("tray.closedHint", { where: trayLocationHint(i18next.resolvedLanguage) }),
+              t("tray.closedHint", { where: t(trayWhereKey()) }),
             );
           }
           event.preventDefault();
@@ -369,7 +422,7 @@ export default function App() {
         await notifyDesktop(
           t("notify.startedHiddenTitle"),
           t("notify.startedHiddenBody", {
-            where: trayLocationHint(i18next.resolvedLanguage),
+            where: t(trayWhereKey()),
           }),
         );
       }
@@ -1099,7 +1152,7 @@ export default function App() {
               setNotifyPrefs(p);
               void notifyStoreRef.current.savePrefs(p);
             }}
-            trayHint={trayLocationHint(i18next.resolvedLanguage)}
+            trayHint={t(trayWhereKey())}
             selfUpdate={selfUpdate}
           />
           ) : overlay === "manage" ? (
@@ -1386,19 +1439,56 @@ export default function App() {
         />
       </AppShell>
 
-      {/* 语言切换（右下角常驻）：en ↔ zh-CN 循环，按钮显示下一个语言 */}
-      <button
-        type="button"
-        onClick={() => {
-          const cur = (i18next.resolvedLanguage ?? "en") as Lang;
-          const idx = SUPPORTED_LANGS.indexOf(cur);
-          setLang(SUPPORTED_LANGS[(idx + 1) % SUPPORTED_LANGS.length]);
-        }}
-        className="fixed bottom-14 right-3 z-30 rounded-[4px] border border-aibox-line bg-aibox-raised px-2.5 py-1 font-mono text-[11px] text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
-        aria-label="switch language"
+      {/*
+        语言切换（右下角常驻）：下拉菜单，**只列已就绪的语种**（READY_LANGS；
+        未就绪的不摆「敬请期待」占位 —— 点了没反应的入口比没有更糟）。
+        `<details>` 原生就有键盘可达性；外层自身 `fixed` → 菜单用 `absolute bottom-full`
+        向上展开，天然不受任何父容器 `overflow-hidden` 裁剪（fixed 元素不是被裁剪的后代）。
+      */}
+      <details
+        ref={langMenuRef}
+        className="fixed bottom-14 right-3 z-30"
+        onToggle={(e) => setLangMenuOpen(e.currentTarget.open)}
       >
-        {t("app.langSwitch")}
-      </button>
+        <summary
+          className="cursor-pointer list-none rounded-[4px] border border-aibox-line bg-aibox-raised px-2.5 py-1 font-mono text-[11px] text-aibox-text2 hover:border-aibox-green hover:text-aibox-green [&::-webkit-details-marker]:hidden"
+          aria-label={t("app.langSwitch")}
+          aria-haspopup="menu"
+          title={t("app.langSwitch")}
+        >
+          {langMeta(currentLang)?.nativeName ?? "English"}
+        </summary>
+        <ul
+          role="menu"
+          aria-label={t("app.langSwitch")}
+          className="absolute bottom-full right-0 mb-1 min-w-[9.5rem] overflow-hidden rounded-[4px] border border-aibox-line bg-aibox-bg py-1 shadow-lg"
+        >
+          {READY_LANG_METAS.map((m) => (
+            <li key={m.id} role="none">
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={m.id === currentLang}
+                aria-current={m.id === currentLang ? "true" : undefined}
+                lang={m.bcp47}
+                onClick={() => {
+                  setLang(m.id);
+                  if (langMenuRef.current) langMenuRef.current.open = false;
+                  setLangMenuOpen(false);
+                }}
+                className={`flex w-full items-center justify-between gap-3 px-2.5 py-1 text-left font-mono text-[11px] ${
+                  m.id === currentLang
+                    ? "text-aibox-green"
+                    : "text-aibox-text1 hover:bg-aibox-raised hover:text-aibox-green"
+                }`}
+              >
+                <span>{m.nativeName}</span>
+                {m.id === currentLang ? <span aria-hidden="true">✓</span> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </details>
 
       {/* 版本角标（信任细节：关于页可扩展） */}
       <span className="fixed bottom-14 left-20 z-30 font-mono text-[10px] text-aibox-text2/60">

@@ -4,6 +4,10 @@
  * 1) 代码里静态引用的 t("key") / labelKey/messageKey 字面量必须存在于 en.json；
  * 2) 动态模板前缀（net.status.${...} 等）按已知族抽查存在；
  * 3) 输出 en.json 中零引用的候选 key（人工复核后删除，勿自动删）。
+ *
+ * 复数键（i18next v25 / JSON v4 的 `key_one` / `key_other`）：代码里仍然是
+ * `t("key", { count })`，字典里却是带后缀的键 —— 所以基键「有 suffix 就算命中」，
+ * 反向也把 `*_one|_other|…` 视作被基键的引用覆盖（否则 27 个族全成零引用噪音）。
  * 用法：node scripts/check-tkeys.mjs
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -40,7 +44,12 @@ const DYNAMIC_FAMILIES = [
   "nav.",
   "app.category.",
   "first.",
+  // 托盘位置人话（notify.ts 的 trayWhereKey() 动态选 win/mac）
+  "tray.where.",
 ];
+
+/** 复数后缀（与 check-i18n.mjs 同一份语义） */
+const PLURAL_RE = /_(?:zero|one|two|few|many|other)$/;
 
 function walk(dir, acc = []) {
   for (const name of readdirSync(dir)) {
@@ -70,8 +79,18 @@ for (const file of walk(join(root, "src"))) {
   }
 }
 
+/** 基键是否可在字典里找到（本体命中，或它的某个复数后缀命中） */
+const hasKey = (k) => {
+  if (keys.has(k)) return true;
+  const base = k.replace(PLURAL_RE, "");
+  for (const suffix of ["zero", "one", "two", "few", "many", "other"]) {
+    if (keys.has(`${base}_${suffix}`)) return true;
+  }
+  return false;
+};
+
 let failed = false;
-const missing = [...used].filter((k) => !k.includes("${") && !keys.has(k)).sort();
+const missing = [...used].filter((k) => !k.includes("${") && !hasKey(k)).sort();
 if (missing.length) {
   failed = true;
   console.error("[check-tkeys] MISSING keys (used in code, absent in en.json):");
@@ -89,6 +108,9 @@ for (const fam of DYNAMIC_FAMILIES) {
 // 零引用候选（仅提示；测试文件与动态族覆盖的不算）
 const covered = (k) => {
   if (used.has(k)) return true;
+  // 复数键：基键被引用即算覆盖（t("key", { count }) 是唯一调用形态）
+  const base = k.replace(PLURAL_RE, "");
+  if (base !== k && used.has(base)) return true;
   return DYNAMIC_FAMILIES.some((f) => k.startsWith(f));
 };
 const unused = [...keys].filter((k) => !covered(k)).sort();

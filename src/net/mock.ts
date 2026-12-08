@@ -700,6 +700,18 @@ export function mockAutostartSet(enabled: boolean): AutostartState {
   return { ...mockAutostart };
 }
 
+/**
+ * UI 语言 mock（内存值；真源是 `~/.aibox/settings.json` 的 `ui.lang`）。
+ * 测试/开发态用它验证「设置里的语言能覆盖 localStorage」这条 reconcile 链。
+ */
+let mockUiLang: string | null = null;
+export function mockUiLangGet(): string | null {
+  return mockUiLang;
+}
+export function mockUiLangSet(lang: string): void {
+  mockUiLang = lang;
+}
+
 /** 后台预下载 mock（内存开关；start 恒 busy = 开发态不真下） */
 let mockPrefetch: PrefetchState = { enabled: true };
 export function mockPrefetchGet(): PrefetchState {

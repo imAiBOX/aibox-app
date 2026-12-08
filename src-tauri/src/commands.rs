@@ -177,6 +177,18 @@ pub async fn net_region_set(v: String) -> Cmd<()> {
     blocking(move || aibox_core::region::set_region(&v).map(|_| ())).await
 }
 
+/// UI 语言（`~/.aibox/settings.json` → `ui.lang`；未设置 → `None`）。
+#[tauri::command]
+pub fn ui_lang_get() -> Cmd<Option<String>> {
+    Ok(aibox_core::uiprefs::ui_lang())
+}
+
+/// 写 UI 语言（合并写 + 回读校验；13 语种 id 之外 → `UI_LANG_BAD_VALUE`）。
+#[tauri::command]
+pub fn ui_lang_set(lang: String) -> Cmd<()> {
+    aibox_core::uiprefs::set_ui_lang(&lang).map_err(CommandError::from)
+}
+
 /// net_probe 行（ProbeResult 超集：D4 同源测速表）。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1538,7 +1550,7 @@ pub async fn selfupdate_apply(app: AppHandle) -> Cmd<ApplyOutcome> {
         if !state::jobs().is_empty() {
             return Err(CoreError::new(
                 "SELFUPDATE_BUSY",
-                "任务进行中，等它跑完再更新",
+                "A task is running; update after it finishes",
             ));
         }
         let exe = std::env::current_exe()

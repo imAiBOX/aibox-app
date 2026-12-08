@@ -283,4 +283,13 @@ describe("mock dispatch：维护命令", () => {
     expect(res.restored).toBe(0);
     expect(res.skipped?.[0]?.code).toBeTruthy();
   });
+
+  it("ui_lang_get / ui_lang_set 派发到 mock（语言设置进 settings.json 的链路）", async () => {
+    vi.stubEnv("VITE_AIBOX_MOCK", "1");
+    await api.uiLangSet("zh-CN");
+    await expect(api.uiLangGet()).resolves.toBe("zh-CN");
+    // 首次（未设置）→ null，前端据此回落 localStorage / navigator
+    await api.uiLangSet("en");
+    await expect(api.uiLangGet()).resolves.toBe("en");
+  });
 });

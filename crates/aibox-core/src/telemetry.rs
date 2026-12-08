@@ -846,6 +846,7 @@ pub fn build_payload(
     install_id: &str,
     profile: &HardwareProfile,
     managed: &[String],
+    ui_lang: &str,
 ) -> Value {
     json!({
         "v": PAYLOAD_VERSION,
@@ -867,6 +868,9 @@ pub fn build_payload(
         "locale": fit_text(&profile.locale, 20),
         "managedApps": managed.iter().take(MANAGED_APPS_MAX).cloned().collect::<Vec<_>>(),
         "source": event.source(),
+        // UI 语言（13 语种 id；未设置/不认识 → ""）。**不是**系统 locale：
+        // 用户可能把界面切成英文而系统是中文，两者要分开统计。
+        "uiLang": crate::uiprefs::normalize_ui_lang(ui_lang),
     })
 }
 
@@ -970,7 +974,13 @@ pub fn send_event_with(
         return Ok(false);
     }
     let install_id = ensure_install_id()?;
-    let payload = build_payload(event, &install_id, &hardware_profile(), &managed_apps());
+    let payload = build_payload(
+        event,
+        &install_id,
+        &hardware_profile(),
+        &managed_apps(),
+        &crate::uiprefs::ui_lang_normalized(),
+    );
     if !payload_sendable(&payload) {
         return Ok(false);
     }
@@ -1258,6 +1268,7 @@ mod tests {
             id,
             &profile(),
             &["openclaw".to_string(), "zed".to_string()],
+            "zh-CN",
         );
         let obj = payload.as_object().unwrap();
         let mut keys: Vec<&str> = obj.keys().map(String::as_str).collect();
@@ -1283,6 +1294,7 @@ mod tests {
                 "osVersion",
                 "screen",
                 "source",
+                "uiLang",
                 "v"
             ],
             "只发白名单字段（多一个都是泄漏面）"
@@ -1291,6 +1303,7 @@ mod tests {
         assert_eq!(obj["event"], "daily");
         assert_eq!(obj["source"], "daily");
         assert_eq!(obj["managedApps"], serde_json::json!(["openclaw", "zed"]));
+        assert_eq!(obj["uiLang"], "zh-CN");
         assert!(payload_sendable(&payload));
     }
 
@@ -1298,18 +1311,18 @@ mod tests {
     fn payload_rejects_bad_identity_or_platform() {
         let id = "3f6c1f7e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
         let mut p = profile();
-        assert!(payload_sendable(&build_payload(TelemetryEvent::Start, id, &p, &[])));
+        assert!(payload_sendable(&build_payload(TelemetryEvent::Start, id, &p, &[], "")));
 
         p.os = "linux".into();
-        assert!(!payload_sendable(&build_payload(TelemetryEvent::Start, id, &p, &[])),
+        assert!(!payload_sendable(&build_payload(TelemetryEvent::Start, id, &p, &[], "")),
             "站端只收 windows/macos → 别的平台不发");
 
         p.os = "macos".into();
         p.arch = "riscv64".into();
-        assert!(!payload_sendable(&build_payload(TelemetryEvent::Start, id, &p, &[])));
+        assert!(!payload_sendable(&build_payload(TelemetryEvent::Start, id, &p, &[], "")));
 
         p.arch = "arm64".into();
-        assert!(!payload_sendable(&build_payload(TelemetryEvent::Start, "bad-id", &p, &[])));
+        assert!(!payload_sendable(&build_payload(TelemetryEvent::Start, "bad-id", &p, &[], "")));
     }
 
     #[test]
@@ -1318,9 +1331,28 @@ mod tests {
         let mut p = profile();
         p.cpu = "x".repeat(400);
         p.gpu_driver = "9".repeat(80);
-        let payload = build_payload(TelemetryEvent::Start, id, &p, &[]);
+        let payload = build_payload(TelemetryEvent::Start, id, &p, &[], "");
         assert_eq!(payload["cpu"].as_str().unwrap().chars().count(), STR_MAX);
         assert_eq!(payload["gpuDriver"].as_str().unwrap().chars().count(), 40);
+    }
+
+    #[test]
+    fn payload_ui_lang_is_normalized_or_empty() {
+        let id = "3f6c1f7e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
+        let p = profile();
+        // 13 语种 id 原样通过
+        assert_eq!(
+            build_payload(TelemetryEvent::Start, id, &p, &[], "zh-TW")["uiLang"],
+            "zh-TW"
+        );
+        // 系统 locale 形态 → 落到清单里的 id
+        assert_eq!(
+            build_payload(TelemetryEvent::Start, id, &p, &[], "en_US.UTF-8")["uiLang"],
+            "en"
+        );
+        // 不认识 / 未设置 → 空串（服务端不需要看见脏值）
+        assert_eq!(build_payload(TelemetryEvent::Start, id, &p, &[], "xx")["uiLang"], "");
+        assert_eq!(build_payload(TelemetryEvent::Start, id, &p, &[], "")["uiLang"], "");
     }
 
     #[test]
@@ -1390,7 +1422,7 @@ mod tests {
         // 不碰真实 settings/标识：这里只验证「payload 合规 + 重试 1 次」的核心契约，
         // 走 send_event_with 的纯函数面（`enabled()` 读真实 settings，默认开）。
         let id = "3f6c1f7e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
-        let payload = build_payload(TelemetryEvent::Install, id, &profile(), &[]);
+        let payload = build_payload(TelemetryEvent::Install, id, &profile(), &[], "");
         assert!(payload_sendable(&payload));
 
         let calls = std::cell::RefCell::new(Vec::<String>::new());

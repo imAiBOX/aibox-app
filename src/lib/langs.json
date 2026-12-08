@@ -1,0 +1,18 @@
+{
+  "langs": [
+    { "id": "en", "nativeName": "English", "bcp47": "en" },
+    { "id": "zh-CN", "nativeName": "简体中文", "bcp47": "zh-CN" },
+    { "id": "zh-TW", "nativeName": "繁體中文", "bcp47": "zh-TW" },
+    { "id": "ja", "nativeName": "日本語", "bcp47": "ja" },
+    { "id": "ko", "nativeName": "한국어", "bcp47": "ko" },
+    { "id": "hi", "nativeName": "हिन्दी", "bcp47": "hi" },
+    { "id": "vi", "nativeName": "Tiếng Việt", "bcp47": "vi" },
+    { "id": "tr", "nativeName": "Türkçe", "bcp47": "tr" },
+    { "id": "pt", "nativeName": "Português", "bcp47": "pt" },
+    { "id": "id", "nativeName": "Bahasa Indonesia", "bcp47": "id" },
+    { "id": "fr", "nativeName": "Français", "bcp47": "fr" },
+    { "id": "de", "nativeName": "Deutsch", "bcp47": "de" },
+    { "id": "es", "nativeName": "Español", "bcp47": "es" }
+  ],
+  "ready": ["en", "zh-CN"]
+}

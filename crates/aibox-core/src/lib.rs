@@ -27,6 +27,7 @@
 //! | [`applyupdate`] | 本体自动更新阶段 2：帮助进程替换自身 + 启动校验（boot-ok）+ 自动回滚 + 失败版本封禁 |
 //! | [`stats`] | 旧版统计 IPC 兼容（无 I/O） |
 //! | [`telemetry`] | 匿名使用遥测：设备画像（只读）+ 事件上报（5s 超时/节流/后台线程，默认开可关） |
+//! | [`uiprefs`] | UI 偏好（`settings.json` → `ui.lang`；13 语种 id 校验 + 归一化） |
 
 pub mod applyupdate;
 pub mod config;
@@ -56,6 +57,7 @@ pub mod selfupdate;
 pub mod stats;
 pub mod tasklog;
 pub mod telemetry;
+pub mod uiprefs;
 pub mod update;
 pub mod verify;
 pub mod verify_send;

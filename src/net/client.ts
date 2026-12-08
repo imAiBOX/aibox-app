@@ -24,6 +24,8 @@ import {
   mockCheckAppUpdates,
   mockAutostartGet,
   mockAutostartSet,
+  mockUiLangGet,
+  mockUiLangSet,
   mockPrefetchGet,
   mockPrefetchSet,
   mockPrefetchStart,
@@ -711,6 +713,10 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
       return undefined as T;
     case "app_quit":
       return undefined as T;
+    case "ui_lang_get":
+      return mockUiLangGet() as T;
+    case "ui_lang_set":
+      return mockUiLangSet(String(args.lang ?? "")) as T;
     case "autostart_get":
       return mockAutostartGet() as T;
     case "autostart_set":
@@ -766,6 +772,12 @@ export const api = {
   netUseSystemProxyGet: () => invoke<boolean>("net_use_system_proxy_get"),
   netUseSystemProxySet: (enabled: boolean) =>
     invoke<boolean>("net_use_system_proxy_set", { enabled }),
+  /**
+   * UI 语言（`~/.aibox/settings.json` → `ui.lang`）：进备份/诊断，换机后语言跟着走。
+   * 未设置 → `null`（前端回落到 localStorage / navigator）。
+   */
+  uiLangGet: () => invoke<string | null>("ui_lang_get"),
+  uiLangSet: (lang: string) => invoke<void>("ui_lang_set", { lang }),
   netProbe: () => invoke<NetProbeRow[]>("net_probe"),
   netdoctorRun: (items?: string[]) => invoke<DiagReport>("netdoctor_run", { items }),
   downloadStart: (task: DownloadTask) => invoke<string>("download_start", task),

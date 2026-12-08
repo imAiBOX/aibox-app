@@ -55,17 +55,16 @@ export async function notificationAllowed(): Promise<boolean> {
 }
 
 /**
- * 「AiBOX 现在在哪」的人话说明（**按平台自适应**）。
+ * 「AiBOX 现在在哪」的 i18n key（**按平台自适应**；文案在字典里，代码里不写死中文）。
  *
- * - Windows：右下角**任务栏图标区**（托盘）
- * - macOS：**菜单栏右上角**（macOS 没有右下角托盘；Tauri 托盘在 macOS 就是菜单栏图标）
+ * - Windows：右下角**任务栏图标区**（托盘）→ `tray.where.win`
+ * - macOS：**菜单栏右上角**（macOS 没有右下角托盘；Tauri 托盘在 macOS 就是菜单栏图标）→ `tray.where.mac`
+ *
+ * 为什么返回 key 而不是文案：原来这里按 lang 参数拼中文/英文两套字符串，
+ * 新语种一上就得改代码。现在只做「选哪个键」，翻译全部归 i18n。
  */
-export function trayLocationHint(lang?: string): string {
-  const zh = (lang ?? "en").toLowerCase().startsWith("zh");
-  if (isMacPlatform()) {
-    return zh
-      ? "屏幕右上角的菜单栏图标里"
-      : "the menu bar at the top-right of your screen";
-  }
-  return zh ? "屏幕右下角的任务栏图标区里" : "the taskbar tray at the bottom-right";
+export type TrayWhereKey = "tray.where.win" | "tray.where.mac";
+
+export function trayWhereKey(): TrayWhereKey {
+  return isMacPlatform() ? "tray.where.mac" : "tray.where.win";
 }

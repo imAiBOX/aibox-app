@@ -54,12 +54,15 @@ describe("buildIssueUrl", () => {
     expect(url).not.toContain("zzztopsecret");
   });
 
-  it("中文模板（lang=zh-CN）", () => {
+  it("模板统一英文（lang 参数已 deprecated，不影响输出）", () => {
     const url = buildIssueUrl({ ...base, lang: "zh-CN" });
     const body = decodeURIComponent(url.split("body=")[1]);
-    expect(body).toContain("发生了什么");
-    expect(body).toContain("版本：");
-    expect(decodeURIComponent(url.split("title=")[1].split("&")[0])).toContain("【AiBOX 安装问题】");
+    expect(body).toContain("What happened");
+    expect(body).toContain("Version: AiBOX v0.0.1");
+    expect(body).not.toContain("发生了什么");
+    expect(decodeURIComponent(url.split("title=")[1].split("&")[0])).toContain(
+      "[AiBOX install issue]",
+    );
   });
 
   it("无 errorCode 也有兜底", () => {
