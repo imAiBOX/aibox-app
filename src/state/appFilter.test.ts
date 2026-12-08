@@ -132,4 +132,28 @@ describe("deriveCategories（数据推导，不硬编码）", () => {
   it("空列表 → 空 chips", () => {
     expect(deriveCategories([])).toEqual([]);
   });
+  it("categoriesOrder 决定顺序，未列出的分类按首次出现跟在后面", () => {
+    const ordered = deriveCategories(apps, ["coding", "agent", "chat"]);
+    expect(ordered.map((c) => c.id)).toEqual(["coding", "chat", "local-llm", "brain", "other"]);
+    // 顺序表里的分类在该批数据里没有应用 → 不产生空 chip
+    expect(deriveCategories(apps, ["agent", "coding"]).map((c) => c.id)).toEqual([
+      "coding",
+      "local-llm",
+      "chat",
+      "brain",
+      "other",
+    ]);
+  });
+  it("脏顺序（非字符串/空白/重复/undefined）不影响 chips 正确性", () => {
+    const dirty = [" chat ", "chat", "", "  ", 42, null, undefined] as unknown as string[];
+    expect(deriveCategories(apps, dirty).map((c) => c.id)).toEqual([
+      "chat",
+      "local-llm",
+      "coding",
+      "brain",
+      "other",
+    ]);
+    // 计数必须与顺序无关
+    expect(deriveCategories(apps, dirty).reduce((n, c) => n + c.count, 0)).toBe(apps.length);
+  });
 });

@@ -1,8 +1,55 @@
 {
-  "registryVersion": "2026.12.04.1",
-  "generatedAt": "2026-12-04T00:45:00Z",
+  "registryVersion": "2026.12.08.3",
+  "generatedAt": "2026-12-08T16:55:00Z",
   "note": "SSOT for AiBOX.im (aibox-site + AiBOX installer both read this repo). Data baselines were live-verified on 2026-11-09/11/12/14 (see README).",
+  "categoriesOrder": [
+    "agent",
+    "coding",
+    "chat",
+    "local-llm",
+    "local-server",
+    "audio",
+    "video",
+    "image-tool",
+    "notes",
+    "translate",
+    "knowledge",
+    "media",
+    "devtool",
+    "automation",
+    "productivity",
+    "utility",
+    "other"
+  ],
   "apps": [
+    {
+      "id": "aidog",
+      "name": "AiDog",
+      "category": "agent",
+      "tagline": {
+        "zh-CN": "本地运行的个人 AI 伙伴：接 Telegram、飞书、钉钉，网页控制台自己管",
+        "en": "Self-hosted personal AI companion — talks to you on Telegram, Feishu and DingTalk, managed from a local web console"
+      },
+      "icon": "icons/aidog.png",
+      "difficulty": 2,
+      "popularity": 1,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "openrouter",
+        "openai-compatible",
+        "ollama"
+      ],
+      "keyProviders": [
+        "TokensHubs",
+        "openrouter",
+        "openai-compatible"
+      ],
+      "updatedAt": "2026-12-03T11:04:00Z"
+    },
     {
       "id": "openclaw",
       "name": "OpenClaw",
@@ -33,6 +80,150 @@
         "anthropic",
         "openai",
         "google"
+      ]
+    },
+    {
+      "id": "hermes-agent",
+      "name": "Hermes Agent",
+      "category": "agent",
+      "tagline": {
+        "zh-CN": "Nous Research 出品的开源个人 Agent：一条命令装好，终端里越用越懂你",
+        "en": "Open-source personal agent from Nous Research — one-command install, grows with you in your terminal"
+      },
+      "icon": "icons/hermes-agent.png",
+      "difficulty": 3,
+      "popularity": 5,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "openrouter",
+        "openai",
+        "anthropic",
+        "nous-portal"
+      ],
+      "keyProviders": [
+        "TokensHubs",
+        "openrouter",
+        "openai",
+        "anthropic"
+      ],
+      "updatedAt": "2026-12-03T11:06:17Z"
+    },
+    {
+      "id": "nanobot",
+      "name": "nanobot",
+      "category": "agent",
+      "tagline": {
+        "zh-CN": "超轻量个人 Agent：浏览器、终端、聊天应用里都能干活，数据存本地",
+        "en": "Ultra-lightweight personal agent that works in your browser, terminal or chat app — your data stays local"
+      },
+      "icon": "icons/nanobot.png",
+      "difficulty": 2,
+      "popularity": 4,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "openai",
+        "anthropic",
+        "ollama"
+      ],
+      "keyProviders": [
+        "openai",
+        "anthropic"
+      ],
+      "updatedAt": "2026-11-12T12:30:00Z"
+    },
+    {
+      "id": "cowagent",
+      "name": "CowAgent",
+      "category": "agent",
+      "tagline": {
+        "zh-CN": "中文圈个人 AI 助手：网页控制台一站式聊天、连渠道、装技能",
+        "en": "Personal AI assistant with a one-stop web console — chat, connect channels and install skills"
+      },
+      "icon": "icons/cowagent.png",
+      "difficulty": 2,
+      "popularity": 4,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "openai",
+        "anthropic",
+        "google",
+        "custom"
+      ],
+      "keyProviders": [
+        "openai",
+        "anthropic",
+        "google"
+      ],
+      "updatedAt": "2026-11-12T12:30:00Z"
+    },
+    {
+      "id": "openhands",
+      "name": "OpenHands",
+      "category": "agent",
+      "tagline": {
+        "zh-CN": "AI 软件开发智能体：给它任务，它自己写代码跑命令",
+        "en": "AI software developer agent — writes and runs code for you"
+      },
+      "icon": "icons/openhands.png",
+      "difficulty": 2,
+      "popularity": 5,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "anthropic",
+        "openai",
+        "openrouter",
+        "ollama"
+      ],
+      "keyProviders": [
+        "TokensHubs",
+        "anthropic",
+        "openai",
+        "openrouter"
+      ]
+    },
+    {
+      "id": "goose",
+      "name": "Goose",
+      "category": "agent",
+      "tagline": {
+        "zh-CN": "开源 AI 智能体：装依赖、跑命令、改代码，全交给它",
+        "en": "Open-source AI agent: installs, executes and edits for you"
+      },
+      "icon": "icons/goose.png",
+      "difficulty": 2,
+      "popularity": 5,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "anthropic",
+        "openai",
+        "openrouter",
+        "ollama"
+      ],
+      "keyProviders": [
+        "TokensHubs",
+        "anthropic",
+        "openai",
+        "openrouter"
       ]
     },
     {
@@ -122,7 +313,7 @@
     {
       "id": "jan",
       "name": "Jan",
-      "category": "chat",
+      "category": "local-llm",
       "tagline": {
         "zh-CN": "离线优先的本地 AI 工作台，数据留在自己电脑",
         "en": "Offline-first local AI workspace that keeps your data on your own computer"
@@ -149,120 +340,6 @@
         "google"
       ],
       "updatedAt": "2026-11-11T21:45:00Z"
-    },
-    {
-      "id": "aidog",
-      "name": "AiDog",
-      "category": "agent",
-      "tagline": {
-        "zh-CN": "本地运行的个人 AI 伙伴：接 Telegram、飞书、钉钉，网页控制台自己管",
-        "en": "Self-hosted personal AI companion — talks to you on Telegram, Feishu and DingTalk, managed from a local web console"
-      },
-      "icon": "icons/aidog.png",
-      "difficulty": 2,
-      "popularity": 1,
-      "platforms": [
-        "windows",
-        "macos"
-      ],
-      "status": "stable",
-      "providers": [
-        "openrouter",
-        "openai-compatible",
-        "ollama"
-      ],
-      "keyProviders": [
-        "TokensHubs",
-        "openrouter",
-        "openai-compatible"
-      ],
-      "updatedAt": "2026-12-03T11:04:00Z"
-    },
-    {
-      "id": "hermes-agent",
-      "name": "Hermes Agent",
-      "category": "agent",
-      "tagline": {
-        "zh-CN": "Nous Research 出品的开源个人 Agent：一条命令装好，终端里越用越懂你",
-        "en": "Open-source personal agent from Nous Research — one-command install, grows with you in your terminal"
-      },
-      "icon": "icons/hermes-agent.png",
-      "difficulty": 3,
-      "popularity": 5,
-      "platforms": [
-        "windows",
-        "macos"
-      ],
-      "status": "stable",
-      "providers": [
-        "openrouter",
-        "openai",
-        "anthropic",
-        "nous-portal"
-      ],
-      "keyProviders": [
-        "TokensHubs",
-        "openrouter",
-        "openai",
-        "anthropic"
-      ],
-      "updatedAt": "2026-12-03T11:06:17Z"
-    },
-    {
-      "id": "nanobot",
-      "name": "nanobot",
-      "category": "agent",
-      "tagline": {
-        "zh-CN": "超轻量个人 Agent：浏览器、终端、聊天应用里都能干活，数据存本地",
-        "en": "Ultra-lightweight personal agent that works in your browser, terminal or chat app — your data stays local"
-      },
-      "icon": "icons/nanobot.png",
-      "difficulty": 2,
-      "popularity": 4,
-      "platforms": [
-        "windows",
-        "macos"
-      ],
-      "status": "stable",
-      "providers": [
-        "openai",
-        "anthropic",
-        "ollama"
-      ],
-      "keyProviders": [
-        "openai",
-        "anthropic"
-      ],
-      "updatedAt": "2026-11-12T12:30:00Z"
-    },
-    {
-      "id": "cowagent",
-      "name": "CowAgent",
-      "category": "agent",
-      "tagline": {
-        "zh-CN": "中文圈个人 AI 助手：网页控制台一站式聊天、连渠道、装技能",
-        "en": "Personal AI assistant with a one-stop web console — chat, connect channels and install skills"
-      },
-      "icon": "icons/cowagent.png",
-      "difficulty": 2,
-      "popularity": 4,
-      "platforms": [
-        "windows",
-        "macos"
-      ],
-      "status": "stable",
-      "providers": [
-        "openai",
-        "anthropic",
-        "google",
-        "custom"
-      ],
-      "keyProviders": [
-        "openai",
-        "anthropic",
-        "google"
-      ],
-      "updatedAt": "2026-11-12T12:30:00Z"
     },
     {
       "id": "cline",
@@ -613,67 +690,9 @@
       ]
     },
     {
-      "id": "openhands",
-      "name": "OpenHands",
-      "category": "agent",
-      "tagline": {
-        "zh-CN": "AI 软件开发智能体：给它任务，它自己写代码跑命令",
-        "en": "AI software developer agent — writes and runs code for you"
-      },
-      "icon": "icons/openhands.png",
-      "difficulty": 2,
-      "popularity": 5,
-      "platforms": [
-        "windows",
-        "macos"
-      ],
-      "status": "stable",
-      "providers": [
-        "anthropic",
-        "openai",
-        "openrouter",
-        "ollama"
-      ],
-      "keyProviders": [
-        "TokensHubs",
-        "anthropic",
-        "openai",
-        "openrouter"
-      ]
-    },
-    {
-      "id": "goose",
-      "name": "Goose",
-      "category": "agent",
-      "tagline": {
-        "zh-CN": "开源 AI 智能体：装依赖、跑命令、改代码，全交给它",
-        "en": "Open-source AI agent: installs, executes and edits for you"
-      },
-      "icon": "icons/goose.png",
-      "difficulty": 2,
-      "popularity": 5,
-      "platforms": [
-        "windows",
-        "macos"
-      ],
-      "status": "stable",
-      "providers": [
-        "anthropic",
-        "openai",
-        "openrouter",
-        "ollama"
-      ],
-      "keyProviders": [
-        "TokensHubs",
-        "anthropic",
-        "openai",
-        "openrouter"
-      ]
-    },
-    {
       "id": "codex",
       "name": "Codex",
-      "category": "agent",
+      "category": "coding",
       "tagline": {
         "zh-CN": "OpenAI 编程智能体：终端里替你写代码跑命令",
         "en": "OpenAI coding agent: code and run commands from your terminal"
@@ -696,7 +715,7 @@
     {
       "id": "opencode",
       "name": "OpenCode",
-      "category": "agent",
+      "category": "coding",
       "tagline": {
         "zh-CN": "AI 编程工作台：桌面+终端，接任意模型写代码",
         "en": "AI coding workbench: desktop + terminal, any model"
@@ -749,7 +768,7 @@
     {
       "id": "5ire",
       "name": "5ire",
-      "category": "agent",
+      "category": "chat",
       "tagline": {
         "zh-CN": "开源桌面 AI 助手兼 MCP 客户端：聊天、知识库、本地嵌入，中英双语",
         "en": "Open-source desktop AI assistant and MCP client: chat, knowledge base, local embeddings, bilingual UI"
@@ -779,7 +798,7 @@
     {
       "id": "dyad",
       "name": "Dyad",
-      "category": "agent",
+      "category": "coding",
       "tagline": {
         "zh-CN": "开源本地 AI 应用生成器：说句话就能做出能跑的应用，代码归你",
         "en": "Open-source local AI app builder: describe it, get a working app, keep the code"
@@ -805,7 +824,7 @@
     {
       "id": "pi",
       "name": "Pi",
-      "category": "agent",
+      "category": "coding",
       "tagline": {
         "zh-CN": "AI 编码智能体：终端里读写文件、跑命令、管会话",
         "en": "AI coding agent: edit files, run commands, manage sessions"
@@ -917,6 +936,290 @@
         "anthropic"
       ],
       "updatedAt": "2026-12-04T00:45:00Z"
+    },
+    {
+      "id": "handy",
+      "name": "Handy",
+      "category": "audio",
+      "tagline": {
+        "zh-CN": "说话变文字的离线听写（本地模型，全局快捷键）",
+        "en": "Offline dictation — speak and the text lands wherever you type"
+      },
+      "icon": "icons/handy.png",
+      "difficulty": 2,
+      "popularity": 3,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "local"
+      ],
+      "keyProviders": [],
+      "updatedAt": "2026-12-08T00:00:00Z"
+    },
+    {
+      "id": "concat",
+      "name": "Concat",
+      "category": "video",
+      "tagline": {
+        "zh-CN": "无水印无账号的开源视频剪辑（自动字幕 + 人声分离）",
+        "en": "Open-source video editor — auto captions, vocal separation, no watermark"
+      },
+      "icon": "icons/concat.png",
+      "difficulty": 3,
+      "popularity": 2,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "local"
+      ],
+      "keyProviders": [],
+      "updatedAt": "2026-12-08T00:00:00Z"
+    },
+    {
+      "id": "nextai-translator",
+      "name": "NextAI Translator",
+      "category": "translate",
+      "tagline": {
+        "zh-CN": "划词/截图即译的桌面翻译器（OpenAI 兼容，一个 key 通吃）",
+        "en": "Select-and-translate desktop translator (OpenAI-compatible, one key)"
+      },
+      "icon": "icons/nextai-translator.png",
+      "difficulty": 2,
+      "popularity": 3,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "openai",
+        "openrouter"
+      ],
+      "keyProviders": [
+        "openai",
+        "openrouter"
+      ],
+      "updatedAt": "2026-12-08T00:00:00Z"
+    },
+    {
+      "id": "meetily",
+      "name": "Meetily",
+      "category": "notes",
+      "tagline": {
+        "zh-CN": "会议录音→实时转写→自动纪要（默认全本地，音视频不出机）",
+        "en": "Meeting recorder with local transcription and auto summaries"
+      },
+      "icon": "icons/meetily.png",
+      "difficulty": 3,
+      "popularity": 3,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "ollama",
+        "openai"
+      ],
+      "keyProviders": [
+        "openai"
+      ],
+      "updatedAt": "2026-12-08T00:00:00Z"
+    },
+    {
+      "id": "open-webui-desktop",
+      "name": "Open WebUI Desktop",
+      "category": "local-server",
+      "tagline": {
+        "zh-CN": "把开源的 Open WebUI 装成本机应用：文档问答 + 知识库 + 多模型聊天",
+        "en": "The open-source Open WebUI as a desktop app: document chat, knowledge base, many models"
+      },
+      "icon": "icons/open-webui-desktop.png",
+      "difficulty": 3,
+      "popularity": 4,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "ollama",
+        "openai"
+      ],
+      "keyProviders": [
+        "openai"
+      ],
+      "updatedAt": "2026-12-08T00:00:00Z"
+    },
+    {
+      "id": "vidbee",
+      "name": "VidBee",
+      "category": "video",
+      "tagline": {
+        "zh-CN": "视频/音频 → 可搜索文字库：本地转写、摘要、翻译、问答",
+        "en": "Video/audio into a searchable text library: local transcription, summaries, translation"
+      },
+      "icon": "icons/vidbee.png",
+      "difficulty": 3,
+      "popularity": 2,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "ollama",
+        "openai"
+      ],
+      "keyProviders": [
+        "openai"
+      ],
+      "updatedAt": "2026-12-08T00:00:00Z"
+    },
+    {
+      "id": "toonflow",
+      "name": "Toonflow",
+      "category": "video",
+      "tagline": {
+        "zh-CN": "AI 短剧/漫剧创作工作台：剧本 → 分镜 → 出图出片，无限画布",
+        "en": "AI short-drama studio: script → storyboard → images and video on an infinite canvas"
+      },
+      "icon": "icons/toonflow.png",
+      "difficulty": 4,
+      "popularity": 2,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "openai",
+        "ollama"
+      ],
+      "keyProviders": [
+        "openai"
+      ],
+      "updatedAt": "2026-12-08T00:00:00Z"
+    },
+    {
+      "id": "anarlog",
+      "name": "Anarlog",
+      "category": "notes",
+      "tagline": {
+        "zh-CN": "本地优先的会议笔记（原 Hyprnote）：录音转写 + 自动摘要 + 待办",
+        "en": "Local-first meeting notes (formerly Hyprnote): recording, transcript, summary, todos"
+      },
+      "icon": "icons/anarlog.png",
+      "difficulty": 3,
+      "popularity": 2,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "ollama",
+        "openai"
+      ],
+      "keyProviders": [
+        "openai"
+      ],
+      "updatedAt": "2026-12-08T00:00:00Z"
+    },
+    {
+      "id": "upscayl",
+      "name": "Upscayl",
+      "category": "image-tool",
+      "tagline": {
+        "zh-CN": "糊图变清晰：一键 AI 放大（离线免费，无需 key）",
+        "en": "Turn blurry photos sharp with one-click AI upscaling (offline, free, no key)"
+      },
+      "icon": "icons/upscayl.png",
+      "difficulty": 1,
+      "popularity": 4,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "local"
+      ],
+      "keyProviders": [],
+      "updatedAt": "2026-12-08T00:00:00Z"
+    },
+    {
+      "id": "chainner",
+      "name": "chaiNNer",
+      "category": "image-tool",
+      "tagline": {
+        "zh-CN": "节点式图像后期：批量放大/去噪/修复，拖一条链跑完",
+        "en": "Node-based image post-processing: batch upscale, denoise and restore with one chain"
+      },
+      "icon": "icons/chainner.png",
+      "difficulty": 4,
+      "popularity": 3,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "local"
+      ],
+      "keyProviders": [],
+      "updatedAt": "2026-12-08T00:00:00Z"
+    },
+    {
+      "id": "localai-launcher",
+      "name": "LocalAI Launcher",
+      "category": "local-server",
+      "tagline": {
+        "zh-CN": "本地模型服务：OpenAI/Anthropic 兼容接口，装完就能给别的软件当后端",
+        "en": "A local model server with OpenAI/Anthropic-compatible APIs for your other tools"
+      },
+      "icon": "icons/localai-launcher.png",
+      "difficulty": 3,
+      "popularity": 2,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "local",
+        "openai"
+      ],
+      "keyProviders": [],
+      "updatedAt": "2026-12-08T00:00:00Z"
+    },
+    {
+      "id": "unsloth-desktop",
+      "name": "Unsloth Desktop",
+      "category": "local-llm",
+      "tagline": {
+        "zh-CN": "本地跑模型 + 微调（Unsloth 官方桌面端，轻量客户端）",
+        "en": "Run and fine-tune models locally (Unsloth's official desktop client)"
+      },
+      "icon": "icons/unsloth-desktop.png",
+      "difficulty": 3,
+      "popularity": 3,
+      "platforms": [
+        "windows",
+        "macos"
+      ],
+      "status": "stable",
+      "providers": [
+        "local"
+      ],
+      "keyProviders": [],
+      "updatedAt": "2026-12-08T00:00:00Z"
     }
   ]
 }

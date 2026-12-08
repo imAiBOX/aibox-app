@@ -145,6 +145,11 @@ export interface AppIndex {
   note?: string;
   /** 网络+缓存全挂 → 构建时嵌入快照兜底（S1 渲染「离线目录（快照）」徽章） */
   offlineSnapshot?: boolean;
+  /**
+   * 分类 chips 的显示顺序（registry index 顶层 `categoriesOrder`，后台可改）。
+   * 缺省 → chips 按 apps[] 中首次出现顺序（旧行为）。
+   */
+  categoriesOrder?: string[];
   apps: AppIndexEntry[];
 }
 

@@ -19,14 +19,34 @@ export function categoryOf(a: AppIndexEntry): string {
   return c ? c : "other";
 }
 
-/** 分类 chips 数据源：按首次出现顺序去重 + 计数（未知 id 原样保留） */
-export function deriveCategories(apps: AppIndexEntry[]): CategoryCount[] {
+/**
+ * 分类 chips 数据源：去重 + 计数（未知 id 原样保留）。
+ *
+ * 顺序：`order`（registry index 顶层 `categoriesOrder`，后台可改）里列出的分类按它排；
+ * 其余按在 apps[] 中的**首次出现顺序**（老 index 没有该字段时的旧行为）。
+ * 无数据 / 空列表照样不炸：chips 只由真实应用推导。
+ */
+export function deriveCategories(apps: AppIndexEntry[], order?: readonly string[]): CategoryCount[] {
   const map = new Map<string, number>();
   for (const a of apps) {
     const id = categoryOf(a);
     map.set(id, (map.get(id) ?? 0) + 1);
   }
-  return [...map.entries()].map(([id, count]) => ({ id, count }));
+  const rank = new Map<string, number>();
+  (order ?? []).forEach((k, i) => {
+    const id = typeof k === "string" ? k.trim() : "";
+    if (id && !rank.has(id)) rank.set(id, i);
+  });
+  const entries = [...map.entries()];
+  const appearance = new Map(entries.map(([id], i) => [id, i] as const));
+  const pos = (id: string) => rank.get(id) ?? Number.POSITIVE_INFINITY;
+  entries.sort(([a], [b]) => {
+    const pa = pos(a);
+    const pb = pos(b);
+    if (pa !== pb) return pa - pb;
+    return (appearance.get(a) ?? 0) - (appearance.get(b) ?? 0);
+  });
+  return entries.map(([id, count]) => ({ id, count }));
 }
 
 /** 查询命中：name 或 tagline（任一语言值），大小写不敏感；空查询恒命中 */

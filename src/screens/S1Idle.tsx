@@ -122,11 +122,12 @@ export default function S1Idle({
   const allApps = index?.apps ?? [];
   /** 先分类后搜索的组合过滤（纯函数，见 state/appFilter） */
   const visible = filterApps(allApps, debouncedQuery, category);
-  /** chips 数据源从 index 推导（不硬编码分类枚举）；计数随搜索收窄 */
+  /** chips 数据源从 index 推导（不硬编码分类枚举）；计数随搜索收窄；顺序取 registry categoriesOrder */
   const searchHit = filterApps(allApps, debouncedQuery, ALL_CATEGORIES);
   const chips = [
     { id: ALL_CATEGORIES, count: searchHit.length },
-    ...deriveCategories(searchHit),
+    // 顺序真源 = registry `categoriesOrder`（后台可改）；缺失则回落首次出现顺序
+    ...deriveCategories(searchHit, index?.categoriesOrder),
   ];
   /** 一键清空：搜索 + 分类同时复位 */
   const clearFilters = () => {
