@@ -6,6 +6,13 @@ on:
     tags: ["v*"]
   pull_request:
     branches: [main]
+  # 仅供 release-retry 在「macOS 池容量枯竭」时换池重跑（tag ref + 指定 runner）
+  workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: "macOS runner label (empty = repo var / macos-15)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -172,9 +179,12 @@ jobs:
   # ── Stage the macOS Universal dmg (ad-hoc signed). ──
   release-macos:
     if: startsWith(github.ref, 'refs/tags/')
-    # 2026-12-04: macos-latest(=macos-26-arm64) 池持续容量枯竭（15min 排队即取消）；
-    # 标签探测 run 47236265269 实测 macos-15 可抢到 → 固定该池。universal 构建双 target+lipo 架构无关。
-    runs-on: macos-15
+    # 2026-12-04: macos-latest(=macos-26-arm64) 池持续容量枯竭（15min 排队即取消）→ 固定 macos-15。
+    # 2026-12-08: macos-15 也连续被容量取消（v0.1.47/v0.1.48 共 6 次）：改成**仓库变量可切**
+    #   （`vars.MACOS_RUNNER`，缺省 macos-15），这样不必改代码+重打 tag 就能换池；
+    #   release-retry 会在重试时自动轮换 macos-15 → macos-14 → macos-13。
+    # universal 构建双 target+lipo 与宿主架构无关（x64 宿主也能交叉编 aarch64）。
+    runs-on: ${{ inputs.macos_runner || vars.MACOS_RUNNER || 'macos-15' }}
     env:
       # 无 Apple 开发者证书 → ad-hoc 签名（Tauri 默认）；显式声明避免身份探测挂起
       APPLE_SIGNING_IDENTITY: "-"

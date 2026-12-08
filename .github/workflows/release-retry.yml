@@ -90,6 +90,18 @@ jobs:
             echo "cap reached — stopping"; exit 0
           fi
 
+          # macOS 免费池容量会周期性枯竭（排队 15 min 即被取消）。前两次先原池重试；之后每次
+          # 换一个池重跑（macos-15 → macos-14 → macos-13；universal 构建与宿主架构无关），
+          # 让「等容量」变成「换一个更可能空的池」——不需要人盯着，也不改代码/重打 tag。
+          pools=(macos-15 macos-14 macos-13)
+          if [ "$attempts" -ge 2 ] && printf '%s' "$bad" | grep -q "release-macos"; then
+            pool=${pools[$((attempts % 3))]}
+            gh issue comment "$issue" --repo "$REPO" --body "Attempt $((attempts + 1))/$MAX_ATTEMPTS: the macOS pool looks saturated — re-running \`$latest\` on **$pool**."
+            echo "dispatching fresh run on $pool"
+            gh workflow run ci.yml --repo "$REPO" --ref "$latest" -f macos_runner="$pool"
+            exit 0
+          fi
+
           gh issue comment "$issue" --repo "$REPO" --body "Attempt $((attempts + 1))/$MAX_ATTEMPTS: rerun-failed-jobs for \`$latest\` (jobs: $bad)"
           gh api -X POST "repos/$REPO/actions/runs/$run_id/rerun-failed-jobs" >/dev/null
           echo "rerun triggered for run $run_id"
