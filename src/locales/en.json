@@ -392,7 +392,13 @@
     "readyTitle": "Version {{version}} is ready",
     "readyBody": "Downloaded and verified ({{size}}), kept aside in AiBOX's own folder. The app you are running is untouched — swapping it in comes in a later step.",
     "openFolder": "Show the folder",
-    "openFailed": "Could not open the folder. You can open it yourself from the path above."
+    "openFailed": "Could not open the folder. You can open it yourself from the path above.",
+    "sourceTitle": "Download source",
+    "sourceHint": "Whichever path is used, the file must match the sha256 published on GitHub — a mirror cannot slip you a different build.",
+    "sourceAuto": "Automatic (recommended)",
+    "sourceAutoDesc": "Try this project's GitHub Releases first, then the aibox.im mirror if GitHub is unreachable.",
+    "sourceMirror": "Prefer the mirror",
+    "sourceMirrorDesc": "Try aibox.im first (useful when GitHub is slow or blocked), falling back to GitHub Releases."
   },
   "scan": {
     "os": "OS version",
@@ -704,5 +710,25 @@
   "batch.pickHint": "Pick at least one app above.",
   "batch.tokensHubsHint": "TokensHubs keys work with the apps listed below, but AiBOX can't write them into app settings automatically yet — follow each app's guide to set it up by hand.",
   "batch.summary": "Done: {{ok}} succeeded, {{failed}} failed.",
-  "batch.backupAt": "backup:"
+  "batch.backupAt": "backup:",
+  "privacy": {
+    "tab": "Privacy",
+    "intro": "AiBOX can send anonymous usage data so we know which systems to support and where crashes cluster. It is on by default and you can turn it off completely — the switch below is the only place it is decided.",
+    "enabledTitle": "Anonymous usage data",
+    "enabledDesc": "On. AiBOX sends a device profile and a few events (install, start, once a day). No account, no browsing history, no files.",
+    "disabledDesc": "Off. Nothing is sent from this computer. Your identifier stays on disk and is reused if you turn it back on.",
+    "collectLabel": "We collect",
+    "collectWhat": "OS and version, architecture, device model, CPU model and core count, memory and disk size, GPU model and driver version, screen resolution, locale, which AiBOX apps are installed, and app events (install / start / daily).",
+    "neverLabel": "We never collect",
+    "neverWhat": "Your name or username, hostname, serial numbers, file contents, window titles, clipboard, IP address, or any account identity.",
+    "openPolicy": "Read the privacy policy",
+    "idTitle": "Anonymous identifier",
+    "idDesc": "A random ID generated on this computer the first time it reports. It is not linked to an account and can be reset at any time — after that, past reports can no longer be connected to this install.",
+    "reset": "Reset identifier",
+    "resetConfirm": "Yes, reset it",
+    "resetCancel": "Cancel",
+    "resetWarning": "Statistics for this install will break from here on.",
+    "resetDone": "Identifier reset. A new random ID will be used from now on.",
+    "failed": "Could not save the setting. Try again."
+  }
 }

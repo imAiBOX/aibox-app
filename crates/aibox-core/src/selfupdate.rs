@@ -7,6 +7,8 @@
 //! 2. [`pick_asset`] —— 按平台/架构挑安装包（Windows `.exe` / macOS `.dmg`）；
 //! 3. [`download_and_verify`] —— 下到 `~/.aibox/updates/<version>/`，**校验字节数 + sha256**
 //!    （来源 = GitHub API `assets[].digest`），通过后写 `ready.json`；任一步失败清理半成品；
+//!    下载源双通道：[`asset_candidates`] = GitHub Releases → `https://aibox.im/dl/<asset>`
+//!    （边缘镜像；摘要永不取自镜像，仍以 GitHub API 的 digest 为准）；
 //! 4. [`prune_old_staging`] —— 只留最近一个版本目录（旧版本留作回滚基准，不再往回删）。
 //!
 //! 安全红线（不可放宽）：
@@ -30,6 +32,9 @@ const RELEASES_URL: &str = "https://api.github.com/repos/imAiBOX/aibox-app/relea
 /// 受控代理源（site 边缘缓存）：优先，失败/坏体回落直连。
 const PROXY_LATEST_URL: &str =
     "https://aibox.im/api/github?path=repos/imAiBOX/aibox-app/releases/latest";
+/// 安装包镜像源（CF Pages 边缘缓存，`/dl/<asset-name>`）：
+/// GitHub 被墙/限速时的第二条路；**摘要仍只认 GitHub API**（镜像不可信）。
+pub const MIRROR_BASE: &str = "https://aibox.im/dl";
 
 /// 单包上限（防御性：API 报的 size 不可信时不至于把磁盘写满）。
 const MAX_STAGED_BYTES: u64 = 512 * 1024 * 1024;
@@ -148,6 +153,118 @@ pub fn set_auto_at(path: &Path, mode: AutoMode) -> CoreResult<()> {
 /// 写档位（真实 settings.json）。
 pub fn set_auto(mode: AutoMode) -> CoreResult<()> {
     set_auto_at(&paths::settings_file(), mode)
+}
+
+/// 下载源顺序（`~/.aibox/settings.json` 的 `update.source`，默认 `auto`）。
+///
+/// 存在意义：GitHub 在部分网络不可达/极慢，镜像（`aibox.im/dl`）仍可用；
+/// 反过来镜像挂掉时也要能退回直连。**摘要永远来自 GitHub API**，换源不换信任根。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourcePref {
+    /// GitHub Releases 优先 → 镜像
+    Auto,
+    /// 镜像优先 → GitHub Releases（GitHub 被墙时手动选它）
+    Mirror,
+    /// 只走 GitHub Releases（镜像出问题时手动选它）
+    Github,
+}
+
+impl SourcePref {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SourcePref::Auto => "auto",
+            SourcePref::Mirror => "mirror",
+            SourcePref::Github => "github",
+        }
+    }
+
+    /// 未知值 → None（调用方兜底，不静默猜测）。
+    pub fn parse(s: &str) -> Option<SourcePref> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "auto" | "default" => Some(SourcePref::Auto),
+            "mirror" | "mirror-first" | "cn" => Some(SourcePref::Mirror),
+            "github" | "direct" | "upstream" => Some(SourcePref::Github),
+            _ => None,
+        }
+    }
+}
+
+/// 从已读出的 settings 取源顺序（缺省/未知 → `auto`）。
+pub fn source_from(settings: &serde_json::Value) -> SourcePref {
+    settings
+        .pointer("/update/source")
+        .and_then(|v| v.as_str())
+        .and_then(SourcePref::parse)
+        .unwrap_or(SourcePref::Auto)
+}
+
+/// 读当前源顺序（真实 settings.json）。
+pub fn source() -> SourcePref {
+    source_from(&crate::region::read_settings())
+}
+
+/// 写源顺序（合并保键 + 原子写 + 回读校验；路径可注入，单测离线）。
+pub fn set_source_at(path: &Path, pref: SourcePref) -> CoreResult<()> {
+    crate::region::write_settings_at(
+        path,
+        &serde_json::json!({ "update": { "source": pref.as_str() } }),
+    )
+    .map(|_| ())
+}
+
+/// 写源顺序（真实 settings.json）。
+pub fn set_source(pref: SourcePref) -> CoreResult<()> {
+    set_source_at(&paths::settings_file(), pref)
+}
+
+/// 镜像地址（`https://aibox.im/dl/<asset-name>`）；名字非法（含 `/`、`..`）→ None。
+pub fn mirror_url(asset_name: &str) -> Option<String> {
+    let name = asset_name.trim();
+    let ok = !name.is_empty()
+        && name.len() <= 160
+        && name != "."
+        && name != ".."
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'));
+    ok.then(|| format!("{MIRROR_BASE}/{name}"))
+}
+
+/// 镜像地址是否可信到「可以尝试下载」（仍需摘要校验）：
+/// 必须 https + `aibox.im/dl/` + 单段合法文件名（防路径穿越/任意路径）。
+pub fn mirror_source_allowed(url: &str) -> bool {
+    let Some(rest) = url.trim().strip_prefix("https://aibox.im/dl/") else {
+        return false;
+    };
+    !rest.is_empty()
+        && rest.len() <= 160
+        && !rest.contains('/')
+        && rest != "."
+        && rest != ".."
+        && rest
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
+}
+
+/// 一次下载的候选地址（按尝试顺序；GitHub 资产地址本身必须过白名单）。
+pub fn asset_candidates(asset: &Asset, pref: SourcePref) -> Vec<String> {
+    let github = asset_source_allowed(&asset.url).then(|| asset.url.clone());
+    let mirror = mirror_url(&asset.name).filter(|u| mirror_source_allowed(u));
+    let ordered = match pref {
+        // 默认：本项目 Releases 优先，失败/被墙再走镜像
+        SourcePref::Auto => vec![github, mirror],
+        // GitHub 不可达时手动选：镜像优先，镜像挂了仍退直连
+        SourcePref::Mirror => vec![mirror, github],
+        // 镜像有问题时手动选：只走 GitHub
+        SourcePref::Github => vec![github],
+    };
+    let mut out: Vec<String> = Vec::new();
+    for u in ordered.into_iter().flatten() {
+        if !out.contains(&u) {
+            out.push(u);
+        }
+    }
+    out
 }
 
 // ── 暂存目录 ─────────────────────────────────────────────────────────
@@ -482,6 +599,31 @@ pub fn download_and_verify_with(
     platform: &str,
     arch: &str,
     open: impl Fn(&str) -> CoreResult<Box<dyn Read + Send>>,
+    on_progress: impl FnMut(u64, Option<u64>),
+) -> CoreResult<StagedRelease> {
+    download_and_verify_pref(
+        release,
+        dest_dir,
+        platform,
+        arch,
+        SourcePref::Auto,
+        open,
+        on_progress,
+    )
+}
+
+/// 带源顺序的版本（设置项 `update.source` 通过 [`source`] 传进来）。
+///
+/// 双源回退语义：**候选按顺序逐个尝试**，任一源下完且 `size` + `sha256` 与
+/// GitHub API 公布值一致即通过；两源都失败 → 返回最后一个错误（调用方静默，下轮再试）。
+/// 摘要**永远**来自 GitHub API（镜像只提供字节，不可信）。
+pub fn download_and_verify_pref(
+    release: &LatestRelease,
+    dest_dir: &Path,
+    platform: &str,
+    arch: &str,
+    pref: SourcePref,
+    open: impl Fn(&str) -> CoreResult<Box<dyn Read + Send>>,
     mut on_progress: impl FnMut(u64, Option<u64>),
 ) -> CoreResult<StagedRelease> {
     let asset = pick_asset(release, platform, arch).ok_or_else(|| {
@@ -499,6 +641,7 @@ pub fn download_and_verify_with(
             "Package is not served from this project's GitHub Releases over https",
         ));
     }
+    // 没有摘要 = 不知道下了什么 → 换源也没意义（镜像同样无从校验）
     let expected = asset.sha256.clone().ok_or_else(|| {
         CoreError::new(
             "SELFUPDATE_NO_DIGEST",
@@ -514,62 +657,62 @@ pub fn download_and_verify_with(
     let part_path = dest_dir.join(format!("{}.part", asset.name));
     remove_quiet(&final_path);
 
-    let copy_result = (|| -> CoreResult<u64> {
-        let mut reader = open(&asset.url)?;
-        let mut file = std::fs::File::create(&part_path)
-            .map_err(|e| io_err(format!("create {}", part_path.display()), e))?;
-        // 64KB 缓冲：19MB 包 ≈ 300 次写；进度按块上抛（UI 不必每字节刷新）
-        let mut buf = vec![0u8; 64 * 1024];
-        let mut written: u64 = 0;
-        loop {
-            let n = reader
-                .read(&mut buf)
-                .map_err(|e| io_err("read download stream", e))?;
-            if n == 0 {
-                break;
-            }
-            written += n as u64;
-            if written > hard_cap {
-                return Err(CoreError::new(
-                    "SELFUPDATE_SIZE_MISMATCH",
-                    format!("Downloaded more than the announced {hard_cap} bytes"),
-                ));
-            }
-            file.write_all(&buf[..n])
-                .map_err(|e| io_err(format!("write {}", part_path.display()), e))?;
-            on_progress(written, expected_size);
-        }
-        file.flush()
-            .map_err(|e| io_err(format!("flush {}", part_path.display()), e))?;
-        Ok(written)
-    })();
-
-    let written = match copy_result {
-        Ok(n) => n,
-        Err(e) => {
-            remove_quiet(&part_path);
-            return Err(e);
-        }
-    };
-
-    if let Some(size) = expected_size {
-        if written != size {
-            remove_quiet(&part_path);
-            return Err(CoreError::new(
-                "SELFUPDATE_SIZE_MISMATCH",
-                format!("Expected {size} bytes, got {written}"),
-            ));
-        }
-    }
-    let actual = aibox_net::sha256_file(&part_path)
-        .map_err(|e| io_err(format!("hash {}", part_path.display()), e))?;
-    if !actual.eq_ignore_ascii_case(&expected) {
-        remove_quiet(&part_path);
+    let candidates = asset_candidates(asset, pref);
+    if candidates.is_empty() {
         return Err(CoreError::new(
-            "SELFUPDATE_DIGEST_MISMATCH",
-            "Downloaded package does not match the published sha256 digest",
+            "SELFUPDATE_BAD_SOURCE",
+            "No allowed download source for this package",
         ));
     }
+
+    let mut written: Option<u64> = None;
+    let mut last_err: Option<CoreError> = None;
+    for url in &candidates {
+        // 每个源都从零开始：半成品绝不留到下一次尝试
+        remove_quiet(&part_path);
+        match copy_stream(url, &part_path, hard_cap, expected_size, &open, &mut on_progress) {
+            Ok(n) => {
+                if let Some(size) = expected_size {
+                    if n != size {
+                        remove_quiet(&part_path);
+                        last_err = Some(CoreError::new(
+                            "SELFUPDATE_SIZE_MISMATCH",
+                            format!("Expected {size} bytes, got {n}"),
+                        ));
+                        continue;
+                    }
+                }
+                match aibox_net::sha256_file(&part_path) {
+                    Ok(actual) if actual.eq_ignore_ascii_case(&expected) => {
+                        written = Some(n);
+                        break;
+                    }
+                    Ok(_) => {
+                        remove_quiet(&part_path);
+                        last_err = Some(CoreError::new(
+                            "SELFUPDATE_DIGEST_MISMATCH",
+                            "Downloaded package does not match the published sha256 digest",
+                        ));
+                    }
+                    Err(e) => {
+                        remove_quiet(&part_path);
+                        last_err = Some(io_err(format!("hash {}", part_path.display()), e));
+                    }
+                }
+            }
+            Err(e) => {
+                remove_quiet(&part_path);
+                last_err = Some(e);
+            }
+        }
+    }
+
+    let Some(written) = written else {
+        return Err(last_err.unwrap_or_else(|| {
+            CoreError::new("SELFUPDATE_NET_FAIL", "No download source succeeded")
+        }));
+    };
+
     std::fs::rename(&part_path, &final_path).map_err(|e| {
         remove_quiet(&part_path);
         io_err(format!("finalize {}", final_path.display()), e)
@@ -591,7 +734,46 @@ pub fn download_and_verify_with(
     Ok(staged)
 }
 
-/// 真实 HTTP 版本（`open` = ureq）。
+/// 从一个地址把字节流写到 `.part`（只负责「写完整 / 不超上限 / 报进度」；
+/// 大小与摘要由调用方校验，因为校验口径对所有源都一样）。
+fn copy_stream(
+    url: &str,
+    part_path: &Path,
+    hard_cap: u64,
+    expected_size: Option<u64>,
+    open: &impl Fn(&str) -> CoreResult<Box<dyn Read + Send>>,
+    on_progress: &mut impl FnMut(u64, Option<u64>),
+) -> CoreResult<u64> {
+    let mut reader = open(url)?;
+    let mut file = std::fs::File::create(part_path)
+        .map_err(|e| io_err(format!("create {}", part_path.display()), e))?;
+    // 64KB 缓冲：19MB 包 ≈ 300 次写；进度按块上抛（UI 不必每字节刷新）
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut written: u64 = 0;
+    loop {
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| io_err("read download stream", e))?;
+        if n == 0 {
+            break;
+        }
+        written += n as u64;
+        if written > hard_cap {
+            return Err(CoreError::new(
+                "SELFUPDATE_SIZE_MISMATCH",
+                format!("Downloaded more than the announced {hard_cap} bytes"),
+            ));
+        }
+        file.write_all(&buf[..n])
+            .map_err(|e| io_err(format!("write {}", part_path.display()), e))?;
+        on_progress(written, expected_size);
+    }
+    file.flush()
+        .map_err(|e| io_err(format!("flush {}", part_path.display()), e))?;
+    Ok(written)
+}
+
+/// 真实 HTTP 版本（`open` = ureq；源顺序取当前设置）。
 pub fn download_and_verify(
     release: &LatestRelease,
     dest_dir: &Path,
@@ -599,7 +781,15 @@ pub fn download_and_verify(
     arch: &str,
     on_progress: impl FnMut(u64, Option<u64>),
 ) -> CoreResult<StagedRelease> {
-    download_and_verify_with(release, dest_dir, platform, arch, open_stream, on_progress)
+    download_and_verify_pref(
+        release,
+        dest_dir,
+        platform,
+        arch,
+        source(),
+        open_stream,
+        on_progress,
+    )
 }
 
 /// 当前进程平台（`windows` / `macos` / …）。
@@ -824,6 +1014,82 @@ mod tests {
         let body = r#"{"tag_name":"v1.0.0","assets":[{"name":"AiBOX-v1.0.0-windows-x64.exe","size":1,"browser_download_url":"https://github.com/imAiBOX/aibox-app/releases/download/v1.0.0/AiBOX-v1.0.0-windows-x64.exe"}]}"#;
         let rel = parse_release_body(body, Channel::Stable).unwrap();
         assert_eq!(rel.assets[0].sha256, None);
+    }
+
+    // ── 源顺序设置 ───────────────────────────────────────────
+    #[test]
+    fn source_pref_defaults_and_round_trip() {
+        assert_eq!(source_from(&serde_json::json!({})), SourcePref::Auto);
+        assert_eq!(
+            source_from(&serde_json::json!({"update":{"source":"mirror"}})),
+            SourcePref::Mirror
+        );
+        assert_eq!(
+            source_from(&serde_json::json!({"update":{"source":"nonsense"}})),
+            SourcePref::Auto,
+            "未知值回落默认（GitHub 优先），不静默变成镜像"
+        );
+        assert_eq!(SourcePref::parse("GITHUB"), Some(SourcePref::Github));
+        assert_eq!(SourcePref::parse("mirror"), Some(SourcePref::Mirror));
+        assert_eq!(SourcePref::parse("maybe"), None);
+        assert_eq!(SourcePref::Mirror.as_str(), "mirror");
+
+        let d = tmpdir("source");
+        let f = d.join("settings.json");
+        std::fs::write(&f, r#"{"telemetry":{"enabled":false}}"#).unwrap();
+        set_source_at(&f, SourcePref::Mirror).unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v.pointer("/update/source").unwrap(), "mirror");
+        assert_eq!(v.pointer("/telemetry/enabled").unwrap(), false, "别的键要保住");
+        assert_eq!(source_from(&v), SourcePref::Mirror);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // ── 镜像地址 ─────────────────────────────────────────────
+    #[test]
+    fn mirror_url_and_whitelist() {
+        let a = asset("AiBOX-v9.9.9-windows-x64.exe", Some(&"a".repeat(64)), 1);
+        assert_eq!(
+            mirror_url(&a.name).unwrap(),
+            "https://aibox.im/dl/AiBOX-v9.9.9-windows-x64.exe"
+        );
+        assert!(mirror_url("../../etc/passwd").is_none());
+        assert!(mirror_url("a/b.exe").is_none());
+        assert!(mirror_url("").is_none());
+        assert!(mirror_source_allowed(
+            "https://aibox.im/dl/AiBOX-v9.9.9-macos-universal.dmg"
+        ));
+        assert!(!mirror_source_allowed("http://aibox.im/dl/x.dmg"), "http 不行");
+        assert!(!mirror_source_allowed("https://aibox.im/dl/a/b.dmg"), "多段路径不行");
+        assert!(!mirror_source_allowed("https://evil.example.com/dl/x.dmg"));
+        assert!(!mirror_source_allowed("https://aibox.im/other/x.dmg"));
+    }
+
+    #[test]
+    fn asset_candidates_order_per_pref() {
+        let a = asset("AiBOX-v9.9.9-windows-x64.exe", Some(&"a".repeat(64)), 1);
+        let github = a.url.clone();
+        let mirror = mirror_url(&a.name).unwrap();
+        assert_eq!(
+            asset_candidates(&a, SourcePref::Auto),
+            vec![github.clone(), mirror.clone()],
+            "默认 GitHub 优先"
+        );
+        assert_eq!(
+            asset_candidates(&a, SourcePref::Mirror),
+            vec![mirror.clone(), github.clone()],
+            "镜像优先但保留直连兜底"
+        );
+        assert_eq!(
+            asset_candidates(&a, SourcePref::Github),
+            vec![github],
+            "只走 GitHub（镜像出问题时）"
+        );
+        // 资产地址本身不合规 → 只剩镜像候选（但 BAD_SOURCE 在下载前已拦）
+        let mut bad = a.clone();
+        bad.url = "https://evil.example.com/x.exe".into();
+        assert_eq!(asset_candidates(&bad, SourcePref::Auto), vec![mirror]);
     }
 
     // ── 选包 ─────────────────────────────────────────────────
@@ -1072,6 +1338,133 @@ mod tests {
         assert_eq!(err.code, "SELFUPDATE_NET_FAIL");
         let left = std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0);
         assert_eq!(left, 0, "网络失败不留 .part");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // ── 双源回退（GitHub 失败 → 镜像成功）────────────────────
+    #[test]
+    fn falls_back_to_mirror_when_github_fails() {
+        let d = tmpdir("mirror-fallback");
+        let payload: &'static [u8] = b"aibox-updater-fixture";
+        let sha = aibox_net::sha256_hex(payload);
+        let rel = LatestRelease {
+            version: "v0.1.44".into(),
+            html_url: None,
+            assets: vec![asset(
+                "AiBOX-v0.1.44-windows-x64.exe",
+                Some(&sha),
+                payload.len() as u64,
+            )],
+        };
+        let dir = staging_dir_at(&d, &rel.version).unwrap();
+        let calls = std::cell::RefCell::new(Vec::<String>::new());
+        let staged = download_and_verify_pref(
+            &rel,
+            &dir,
+            "windows",
+            "x64",
+            SourcePref::Auto,
+            |url| {
+                calls.borrow_mut().push(url.to_string());
+                if url.contains("github.com") {
+                    Err(CoreError::new("SELFUPDATE_NET_FAIL", "blocked"))
+                } else {
+                    Ok(Box::new(std::io::Cursor::new(payload)) as Box<dyn Read + Send>)
+                }
+            },
+            |_, _| {},
+        )
+        .unwrap();
+
+        assert_eq!(staged.sha256, sha);
+        assert_eq!(staged.size, payload.len() as u64);
+        assert!(Path::new(&staged.path).is_file());
+        let seen = calls.into_inner();
+        assert_eq!(seen.len(), 2, "先 GitHub 再镜像");
+        assert!(seen[0].contains("github.com"));
+        assert!(seen[1].starts_with(MIRROR_BASE));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn mirror_bytes_are_verified_against_github_digest() {
+        let d = tmpdir("mirror-tampered");
+        let payload: &'static [u8] = b"tampered-mirror-payload";
+        let expected_sha = aibox_net::sha256_hex(b"real-release-bytes");
+        let rel = LatestRelease {
+            version: "v0.1.44".into(),
+            html_url: None,
+            assets: vec![asset(
+                "AiBOX-v0.1.44-macos-universal.dmg",
+                Some(&expected_sha),
+                payload.len() as u64,
+            )],
+        };
+        let dir = staging_dir_at(&d, &rel.version).unwrap();
+        let err = download_and_verify_pref(
+            &rel,
+            &dir,
+            "macos",
+            "arm64",
+            SourcePref::Auto,
+            |url| {
+                if url.contains("github.com") {
+                    Err(CoreError::new("SELFUPDATE_NET_FAIL", "blocked"))
+                } else {
+                    Ok(Box::new(std::io::Cursor::new(payload)) as Box<dyn Read + Send>)
+                }
+            },
+            |_, _| {},
+        )
+        .unwrap_err();
+        assert_eq!(
+            err.code, "SELFUPDATE_DIGEST_MISMATCH",
+            "镜像的字节不可信：摘要只认 GitHub API"
+        );
+        let left = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(left, 0, "两个源都失败 → 不留半成品");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn mirror_first_pref_tries_mirror_before_github() {
+        let d = tmpdir("mirror-first");
+        let payload: &'static [u8] = b"mirror-first-payload";
+        let sha = aibox_net::sha256_hex(payload);
+        let rel = LatestRelease {
+            version: "v0.1.44".into(),
+            html_url: None,
+            assets: vec![asset(
+                "AiBOX-v0.1.44-windows-x64.exe",
+                Some(&sha),
+                payload.len() as u64,
+            )],
+        };
+        let dir = staging_dir_at(&d, &rel.version).unwrap();
+        let calls = std::cell::RefCell::new(Vec::<String>::new());
+        let staged = download_and_verify_pref(
+            &rel,
+            &dir,
+            "windows",
+            "x64",
+            SourcePref::Mirror,
+            |url| {
+                calls.borrow_mut().push(url.to_string());
+                // 镜像挂了 → 必须回退 GitHub 直连
+                if url.starts_with(MIRROR_BASE) {
+                    Err(CoreError::new("SELFUPDATE_HTTP_ERROR", "mirror 404"))
+                } else {
+                    Ok(Box::new(std::io::Cursor::new(payload)) as Box<dyn Read + Send>)
+                }
+            },
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(staged.sha256, sha);
+        let seen = calls.into_inner();
+        assert_eq!(seen.len(), 2);
+        assert!(seen[0].starts_with(MIRROR_BASE));
+        assert!(seen[1].contains("github.com"));
         let _ = std::fs::remove_dir_all(&d);
     }
 

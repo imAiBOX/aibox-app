@@ -34,6 +34,10 @@ import {
   mockSelfUpdateAutoSet,
   mockSelfUpdateCheck,
   mockSelfUpdateStage,
+  mockSelfUpdateSourceSet,
+  mockTelemetryStatus,
+  mockTelemetrySetEnabled,
+  mockTelemetryResetId,
   mockDiagExport,
   mockConfigWrite,
   mockDownloadStart,
@@ -452,6 +456,13 @@ export interface PrefetchOutcome {
 /** 自动更新档位（settings.json `update.auto`；默认 install） */
 export type SelfUpdateAuto = "install" | "download" | "off";
 
+/**
+ * 下载源顺序（settings.json `update.source`；默认 auto）。
+ * GitHub 在部分网络不可达 → `mirror`（镜像优先，仍以 GitHub 摘要校验）；
+ * 镜像出问题时用 `github`（只走直连）。
+ */
+export type SelfUpdateSource = "auto" | "mirror" | "github";
+
 /** Release 安装包（GitHub `assets[]`；sha256 来自 `digest` 字段） */
 export interface SelfUpdateAsset {
   name: string;
@@ -476,6 +487,17 @@ export interface SelfUpdateState {
   auto: SelfUpdateAuto;
   staged?: StagedRelease;
   stagingDir: string;
+  /** 下载源顺序（auto = GitHub 优先 → 镜像） */
+  source: SelfUpdateSource;
+}
+
+/**
+ * 匿名遥测状态（telemetry_status）。
+ * `installIdPreview` 只给前 8 位：够用户认出「是这一个」，不需要把全量标识摊在界面上。
+ */
+export interface TelemetryState {
+  enabled: boolean;
+  installIdPreview: string;
 }
 
 /** 一次检查结果（selfupdate_check；5min 缓存） */
@@ -681,6 +703,14 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
       return mockSelfUpdateCheck() as T;
     case "selfupdate_stage":
       return mockSelfUpdateStage() as T;
+    case "selfupdate_source_set":
+      return mockSelfUpdateSourceSet(String(args.source ?? "auto") as SelfUpdateSource) as T;
+    case "telemetry_status":
+      return mockTelemetryStatus() as T;
+    case "telemetry_enabled_set":
+      return mockTelemetrySetEnabled(Boolean(args.enabled)) as T;
+    case "telemetry_install_id_reset":
+      return mockTelemetryResetId() as T;
     case "locales_load":
       return mockLocalesLoad(String(args?.lang ?? "en")) as T;
     case "task_log_read":
@@ -790,6 +820,16 @@ export const api = {
     invoke<SelfUpdateCheck>("selfupdate_check", { force }),
   /** 下载 + 校验 + 暂存（不自我替换；校验不过即丢弃） */
   selfUpdateStage: () => invoke<StageOutcome>("selfupdate_stage"),
+  /** 写下载源顺序（auto | mirror | github；未知值 Rust 侧拒绝） */
+  selfUpdateSourceSet: (source: SelfUpdateSource) =>
+    invoke<SelfUpdateState>("selfupdate_source_set", { source }),
+  /** 匿名遥测开关 + 标识预览（设置-隐私页首屏） */
+  telemetryStatus: () => invoke<TelemetryState>("telemetry_status"),
+  /** 关掉后一条都不再上报（本地开关，不追回已发出的） */
+  telemetrySetEnabled: (enabled: boolean) =>
+    invoke<TelemetryState>("telemetry_enabled_set", { enabled }),
+  /** 重置匿名标识（后台统计连续性会断一次） */
+  telemetryResetId: () => invoke<TelemetryState>("telemetry_install_id_reset"),
   localesLoad: (lang: string) => invoke<Record<string, string>>("locales_load", { lang }),
   /**
    * 读任务日志尾部（「查看日志」面板的数据源 = 磁盘 `~/.aibox/logs/<app>/…log`）。

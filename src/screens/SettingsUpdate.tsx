@@ -11,9 +11,14 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "../lib/format";
 import { progressPercent } from "../state/selfUpdate";
-import type { SelfUpdateAuto } from "../net/client";
+import type { SelfUpdateAuto, SelfUpdateSource } from "../net/client";
 import { api } from "../net/client";
 import type { SelfUpdateRuntime } from "../hooks/useSelfUpdate";
+
+const SOURCES: { id: SelfUpdateSource; labelKey: string; descKey: string }[] = [
+  { id: "auto", labelKey: "update.sourceAuto", descKey: "update.sourceAutoDesc" },
+  { id: "mirror", labelKey: "update.sourceMirror", descKey: "update.sourceMirrorDesc" },
+];
 
 const MODES: { id: SelfUpdateAuto; labelKey: string; descKey: string }[] = [
   { id: "install", labelKey: "update.autoInstall", descKey: "update.autoInstallDesc" },
@@ -107,6 +112,48 @@ export default function SettingsUpdate({ rt }: { rt: SelfUpdateRuntime }) {
           })}
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-aibox-text2">{t("update.safety")}</p>
+      </section>
+
+      {/* 下载源：GitHub 被墙/限速时的第二条路（摘要仍只认 GitHub） */}
+      <section className="rounded-[6px] border border-aibox-line bg-aibox-raised p-4">
+        <h3 className="font-display text-sm font-semibold text-aibox-cream">
+          {t("update.sourceTitle")}
+        </h3>
+        <div className="mt-3 flex flex-col gap-2">
+          {SOURCES.map((s) => {
+            const active = (rt.state?.source ?? "auto") === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => {
+                  if (!active) void rt.setSource(s.id);
+                }}
+                className={[
+                  "rounded-[4px] border px-3 py-2 text-left transition-colors",
+                  active
+                    ? "border-aibox-green bg-aibox-green/10"
+                    : "border-aibox-line hover:border-aibox-green/60",
+                ].join(" ")}
+              >
+                <span
+                  className={[
+                    "font-mono text-xs",
+                    active ? "text-aibox-green" : "text-aibox-text1",
+                  ].join(" ")}
+                >
+                  {t(s.labelKey)}
+                </span>
+                <span className="mt-1 block text-xs leading-relaxed text-aibox-text2">
+                  {t(s.descKey)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-[11px] leading-relaxed text-aibox-text2">{t("update.sourceHint")}</p>
       </section>
 
       {/* 当前 / 最新 / 上次检查 + 立即检查 */}

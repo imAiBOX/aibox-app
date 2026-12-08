@@ -881,9 +881,13 @@ pub async fn check_app_updates() -> Cmd<Vec<update::AppUpdateRow>> {
 }
 
 /// 安装完成登记：upsert `~/.aibox/install-manifest.json`（前端在任务全部完成后调用）。
+///
+/// 与登记**同一时机**发一条匿名 `install` 事件（后台线程，失败静默、不阻塞安装流程）。
 #[tauri::command]
 pub async fn install_record(app_id: String, version: Option<String>) -> Cmd<String> {
-    blocking(move || aibox_core::scan::record_install(&app_id, version.as_deref())).await
+    let out = blocking(move || aibox_core::scan::record_install(&app_id, version.as_deref())).await?;
+    aibox_core::telemetry::spawn_send(aibox_core::telemetry::TelemetryEvent::Install);
+    Ok(out)
 }
 
 // ── MANAGE 维护模式（已装应用 升级复用安装链 / 卸载 / 备份 / 清单）──────
@@ -1261,6 +1265,8 @@ pub struct SelfUpdateState {
     pub staged: Option<selfupdate::StagedRelease>,
     /// 暂存目录（人话展示「在哪」+ 手动清理入口）
     pub staging_dir: String,
+    /// 下载源顺序：`auto`（GitHub 优先）| `mirror`（镜像优先）| `github`（只走直连）
+    pub source: String,
 }
 
 /// 一次检查的结果（`selfupdate_check` 返回；带 5min 缓存）。
@@ -1308,6 +1314,7 @@ fn selfupdate_state() -> CoreResult<SelfUpdateState> {
         auto: selfupdate::auto().as_str().to_string(),
         staged: selfupdate::latest_staged_at(&root),
         staging_dir: root.to_string_lossy().into_owned(),
+        source: selfupdate::source().as_str().to_string(),
     })
 }
 
@@ -1328,6 +1335,22 @@ pub async fn selfupdate_auto_set(mode: String) -> Cmd<SelfUpdateState> {
             )
         })?;
         selfupdate::set_auto(parsed)?;
+        selfupdate_state()
+    })
+    .await
+}
+
+/// 写下载源顺序（`auto` / `mirror` / `github`；未知值拒绝，不静默猜测）。
+#[tauri::command]
+pub async fn selfupdate_source_set(source: String) -> Cmd<SelfUpdateState> {
+    blocking(move || {
+        let parsed = selfupdate::SourcePref::parse(&source).ok_or_else(|| {
+            CoreError::new(
+                "SELFUPDATE_BAD_SOURCE_PREF",
+                format!("Unknown download source: {source}"),
+            )
+        })?;
+        selfupdate::set_source(parsed)?;
         selfupdate_state()
     })
     .await
@@ -1449,4 +1472,50 @@ pub async fn selfupdate_stage(app: AppHandle) -> Cmd<StageOutcome> {
 /// 落盘 best-effort：日志失败绝不改变更新流程的结果。
 fn tasklog_append_selfupdate(line: &str) {
     let _ = aibox_core::tasklog::append("aibox", "selfupdate", line);
+}
+
+// ── 匿名使用遥测（默认静默采集；设置里可一键关 + 重置标识）────────────────
+
+/// 遥测设置状态（`telemetry_status` / `telemetry_enabled_set` 返回）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TelemetryState {
+    /// 总开关（settings.json `telemetry.enabled`，默认 true）
+    pub enabled: bool,
+    /// 匿名标识前 8 位（只够用户确认「是这一个」，不展示全量）
+    pub install_id_preview: String,
+}
+
+fn telemetry_state() -> CoreResult<TelemetryState> {
+    let id = aibox_core::telemetry::ensure_install_id()?;
+    Ok(TelemetryState {
+        enabled: aibox_core::telemetry::enabled(),
+        install_id_preview: aibox_core::telemetry::preview_install_id(&id),
+    })
+}
+
+/// 读遥测开关 + 标识预览（设置页「隐私与数据」首屏）。
+#[tauri::command]
+pub async fn telemetry_status() -> Cmd<TelemetryState> {
+    blocking(telemetry_state).await
+}
+
+/// 写遥测开关（关 = 一条都不再上报；已发出的不追回，这是本地开关不是撤回）。
+#[tauri::command]
+pub async fn telemetry_enabled_set(enabled: bool) -> Cmd<TelemetryState> {
+    blocking(move || {
+        aibox_core::telemetry::set_enabled(enabled)?;
+        telemetry_state()
+    })
+    .await
+}
+
+/// 重置匿名标识（旧标识的后续上报全部断开 → 后台统计连续性会断一次，属用户主动行为）。
+#[tauri::command]
+pub async fn telemetry_install_id_reset() -> Cmd<TelemetryState> {
+    blocking(move || {
+        aibox_core::telemetry::reset_identity()?;
+        telemetry_state()
+    })
+    .await
 }

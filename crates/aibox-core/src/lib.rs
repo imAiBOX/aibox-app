@@ -25,6 +25,7 @@
 //! | [`update`] | update_check：GitHub releases/latest（调用方做 5min 缓存） |
 //! | [`selfupdate`] | 本体自动更新阶段 1：releases 选包 → 下载 → **size+sha256 校验** → `~/.aibox/updates/` 暂存（不自我替换） |
 //! | [`stats`] | 旧版统计 IPC 兼容（无 I/O） |
+//! | [`telemetry`] | 匿名使用遥测：设备画像（只读）+ 事件上报（5s 超时/节流/后台线程，默认开可关） |
 
 pub mod config;
 pub mod config_tpl;
@@ -52,6 +53,7 @@ pub mod scan;
 pub mod selfupdate;
 pub mod stats;
 pub mod tasklog;
+pub mod telemetry;
 pub mod update;
 pub mod verify;
 pub mod verify_send;

@@ -11,7 +11,14 @@
  * 这里任何失败都静默（下轮再试）—— 自动更新不该在界面上制造噪音。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, onEvent, type SelfUpdateAuto, type SelfUpdateCheck, type SelfUpdateState } from "../net/client";
+import {
+  api,
+  onEvent,
+  type SelfUpdateAuto,
+  type SelfUpdateCheck,
+  type SelfUpdateSource,
+  type SelfUpdateState,
+} from "../net/client";
 import {
   SELFUPDATE_PERIOD_MS,
   SELFUPDATE_START_DELAY_MS,
@@ -37,6 +44,8 @@ export interface SelfUpdateRuntime {
   checkNow: () => void;
   /** 写档位（install | download | off） */
   setAuto: (mode: SelfUpdateAuto) => Promise<void>;
+  /** 写下载源顺序（auto | mirror | github） */
+  setSource: (source: SelfUpdateSource) => Promise<void>;
   /** 已暂存（下好 + 校验通过）的新版本 */
   staged: SelfUpdateState["staged"];
 }
@@ -122,6 +131,14 @@ export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
     }
   }, []);
 
+  const setSource = useCallback(async (source: SelfUpdateSource) => {
+    try {
+      setState(await api.selfUpdateSourceSet(source));
+    } catch {
+      /* 同上：失败保持原值，不假装写成功 */
+    }
+  }, []);
+
   return {
     state,
     check,
@@ -130,6 +147,7 @@ export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
     lastCheckMs,
     checkNow,
     setAuto,
+    setSource,
     staged: state?.staged,
   };
 }

@@ -392,7 +392,13 @@
     "readyTitle": "版本 {{version}} 已准备好",
     "readyBody": "已下载并校验通过（{{size}}），放在 AiBOX 自己的文件夹里。你正在用的程序没有被改动 —— 替换留到后续步骤。",
     "openFolder": "打开文件夹",
-    "openFailed": "打不开文件夹。你可以按上面的路径自己打开。"
+    "openFailed": "打不开文件夹。你可以按上面的路径自己打开。",
+    "sourceTitle": "下载源",
+    "sourceHint": "不管走哪条路，文件都必须与 GitHub 上公布的 sha256 一致 —— 镜像换不了你的安装包。",
+    "sourceAuto": "自动（推荐）",
+    "sourceAutoDesc": "先走本项目的 GitHub Releases，连不上时再走 aibox.im 镜像。",
+    "sourceMirror": "优先镜像",
+    "sourceMirrorDesc": "先走 aibox.im 镜像（GitHub 慢或打不开时有用），失败再退回 GitHub Releases。"
   },
   "scan": {
     "os": "系统版本",
@@ -704,5 +710,25 @@
   "batch.pickHint": "请先在上面勾选至少一个应用。",
   "batch.tokensHubsHint": "TokensHubs 的 key 可用于下面列出的应用，但 AiBOX 暂时还不能自动写入应用设置——请照各应用的教程手动配置。",
   "batch.summary": "完成：成功 {{ok}} 个，失败 {{failed}} 个。",
-  "batch.backupAt": "备份："
+  "batch.backupAt": "备份：",
+  "privacy": {
+    "tab": "隐私",
+    "intro": "AiBOX 可以上报匿名使用数据，让我们知道该支持哪些系统、问题集中在哪里。默认开启，也可以完全关掉 —— 是否上报只由下面这个开关决定。",
+    "enabledTitle": "匿名使用数据",
+    "enabledDesc": "已开启。AiBOX 会上报设备画像和少量事件（安装 / 启动 / 每天一次）。不要账号、不记录浏览记录、不碰文件。",
+    "disabledDesc": "已关闭。本机不会再发出任何上报。标识仍留在本地，重新打开后继续使用。",
+    "collectLabel": "会采集",
+    "collectWhat": "操作系统与版本、架构、机型、CPU 型号与核数、内存与磁盘容量、显卡型号与驱动版本、屏幕分辨率、系统语言、已安装的 AiBOX 应用，以及应用事件（安装 / 启动 / 每日）。",
+    "neverLabel": "绝不采集",
+    "neverWhat": "姓名或用户名、主机名、序列号、文件内容、窗口标题、剪贴板、IP 地址，以及任何账号身份。",
+    "openPolicy": "阅读隐私政策",
+    "idTitle": "匿名标识",
+    "idDesc": "本机首次上报时随机生成的 ID，不与任何账号关联，可随时重置。重置后，历史上报将无法再与这台机器关联。",
+    "reset": "重置标识",
+    "resetConfirm": "确认重置",
+    "resetCancel": "取消",
+    "resetWarning": "这台机器的统计连续性会从此断开。",
+    "resetDone": "标识已重置。此后使用新的随机标识。",
+    "failed": "设置没保存成功，请再试一次。"
+  }
 }

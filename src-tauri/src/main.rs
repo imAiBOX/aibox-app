@@ -109,6 +109,11 @@ fn main() {
             commands::selfupdate_auto_set,
             commands::selfupdate_check,
             commands::selfupdate_stage,
+            commands::selfupdate_source_set,
+            // 匿名使用遥测（默认开，可一键关；只发设备画像 + 事件类型）
+            commands::telemetry_status,
+            commands::telemetry_enabled_set,
+            commands::telemetry_install_id_reset,
             commands::locales_load,
             // 任务日志（「查看日志」面板 = 磁盘日志真源）
             commands::task_log_read,
@@ -144,6 +149,9 @@ fn main() {
                 eprintln!("[aibox] tray init failed: {e}");
             }
             autostart::ensure_default(app.handle());
+            // 匿名遥测后台循环：30s 后发 start，之后每 6h 看一眼该不该发 daily（24h 闸门在内部）。
+            // 全程后台线程 + 失败静默：绝不阻塞启动、绝不在界面上制造噪音。
+            aibox_core::telemetry::spawn_background();
             Ok(())
         })
         .build(tauri::generate_context!())

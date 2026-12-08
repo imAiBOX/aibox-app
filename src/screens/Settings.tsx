@@ -8,11 +8,12 @@ import { useTranslation } from "react-i18next";
 import SettingsGeneral from "./SettingsGeneral";
 import SettingsNetwork from "./SettingsNetwork";
 import SettingsNotify from "./SettingsNotify";
+import SettingsPrivacy from "./SettingsPrivacy";
 import SettingsUpdate from "./SettingsUpdate";
 import type { SelfUpdateRuntime } from "../hooks/useSelfUpdate";
 import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs } from "../state/notifyPrefs";
 
-type Tab = "general" | "update" | "network" | "notify";
+type Tab = "general" | "update" | "network" | "notify" | "privacy";
 
 /** 未接线时的空状态（页面仍可打开、只是没有实时数据；避免为可测性塞非空断言） */
 const EMPTY_SELF_UPDATE: SelfUpdateRuntime = {
@@ -23,6 +24,7 @@ const EMPTY_SELF_UPDATE: SelfUpdateRuntime = {
   lastCheckMs: null,
   checkNow: () => undefined,
   setAuto: async () => undefined,
+  setSource: async () => undefined,
   staged: undefined,
 };
 
@@ -53,6 +55,7 @@ export default function Settings({
     { id: "update", labelKey: "update.tab" },
     { id: "network", labelKey: "net.tab" },
     { id: "notify", labelKey: "notify.tab" },
+    { id: "privacy", labelKey: "privacy.tab" },
   ];
 
   return (
@@ -96,6 +99,8 @@ export default function Settings({
           onChange={onNotifyPrefsChange ?? (() => undefined)}
           trayHint={trayHint ?? ""}
         />
+      ) : tab === "privacy" ? (
+        <SettingsPrivacy />
       ) : (
         <SettingsNetwork autoRun={autoRunDoctor} />
       )}
