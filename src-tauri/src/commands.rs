@@ -23,6 +23,7 @@ use aibox_core::probe::{self, ProbeSpec};
 use aibox_core::prefetch::{self, PrefetchStatus};
 use aibox_core::restore::{self, BackupRecord, RestoreOutcome, RestorePlan};
 use aibox_core::scan::{self, ScanReport};
+use aibox_core::selfupdate;
 use aibox_core::update::{self, UpdateInfo};
 use aibox_core::verify_send::{self, VerifyInput, VerifyResult};
 use aibox_core::{paths, registry};
@@ -1243,4 +1244,209 @@ pub async fn prefetch_start(app_id: String) -> Cmd<PrefetchOutcome> {
         Ok(out)
     })
     .await
+}
+
+// ── 本体自动更新（阶段 1：安全下载 + 校验 + 暂存；**不自我替换**）──────────
+
+/// 自动更新面板状态（`selfupdate_status` 返回；纯本地读，无网络）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelfUpdateState {
+    /// 当前运行版本（编译期常量）
+    pub current_version: String,
+    /// `install` | `download` | `off`（settings.json `update.auto`）
+    pub auto: String,
+    /// 最近一个**已就绪**的暂存版本（有 = 新版本已下好、校验通过）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub staged: Option<selfupdate::StagedRelease>,
+    /// 暂存目录（人话展示「在哪」+ 手动清理入口）
+    pub staging_dir: String,
+}
+
+/// 一次检查的结果（`selfupdate_check` 返回；带 5min 缓存）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelfUpdateCheck {
+    pub current_version: String,
+    pub latest_version: String,
+    /// 只有更高版本才算（绝不降级）
+    pub has_update: bool,
+    /// 本平台/架构对应安装包（无匹配 → 缺省）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asset: Option<selfupdate::Asset>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_url: Option<String>,
+}
+
+/// 一次暂存的结果（`selfupdate_stage` 返回）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StageOutcome {
+    /// staged | cached | disabled | busy | no-update | no-asset | failed
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+fn stage_outcome(status: &str, version: Option<String>, path: Option<String>, detail: Option<String>) -> StageOutcome {
+    StageOutcome {
+        status: status.to_string(),
+        version,
+        path,
+        detail,
+    }
+}
+
+fn selfupdate_state() -> CoreResult<SelfUpdateState> {
+    let root = selfupdate::staging_root();
+    Ok(SelfUpdateState {
+        current_version: env!("CARGO_PKG_VERSION").to_string(),
+        auto: selfupdate::auto().as_str().to_string(),
+        staged: selfupdate::latest_staged_at(&root),
+        staging_dir: root.to_string_lossy().into_owned(),
+    })
+}
+
+/// 读自动更新状态（设置页「更新」区块首次渲染用）。
+#[tauri::command]
+pub async fn selfupdate_status() -> Cmd<SelfUpdateState> {
+    blocking(selfupdate_state).await
+}
+
+/// 写自动更新档位（`install` / `download` / `off`；未知值拒绝，不静默猜测）。
+#[tauri::command]
+pub async fn selfupdate_auto_set(mode: String) -> Cmd<SelfUpdateState> {
+    blocking(move || {
+        let parsed = selfupdate::AutoMode::parse(&mode).ok_or_else(|| {
+            CoreError::new(
+                "SELFUPDATE_BAD_MODE",
+                format!("Unknown auto update mode: {mode}"),
+            )
+        })?;
+        selfupdate::set_auto(parsed)?;
+        selfupdate_state()
+    })
+    .await
+}
+
+/// 检查是否有更新（双源：aibox.im 代理优先 → GitHub 直连；5min 缓存）。
+#[tauri::command]
+pub async fn selfupdate_check(force: Option<bool>) -> Cmd<SelfUpdateCheck> {
+    {
+        let cache = state::selfupdate_cache();
+        if let Some((at, check)) = cache.as_ref() {
+            if !force.unwrap_or(false) && at.elapsed() < Duration::from_secs(5 * 60) {
+                return Ok(check.clone());
+            }
+        }
+    }
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let platform = selfupdate::current_platform().to_string();
+    let arch = selfupdate::current_arch();
+    let check = blocking(move || {
+        let rel = selfupdate::check_latest(selfupdate::Channel::Stable)?;
+        let asset = selfupdate::pick_asset(&rel, &platform, &arch).cloned();
+        Ok(SelfUpdateCheck {
+            has_update: selfupdate::needs_staging(&current, &rel.version),
+            current_version: current.clone(),
+            latest_version: rel.version.clone(),
+            asset,
+            release_url: rel.html_url.clone(),
+        })
+    })
+    .await?;
+    *state::selfupdate_cache() = Some((Instant::now(), check.clone()));
+    Ok(check)
+}
+
+/// 下载并校验新版本到 `~/.aibox/updates/<version>/`（**校验 size+sha256，不过即丢弃**）。
+///
+/// 只做「准备好」：不替换当前安装、不降级、失败不留半成品。
+/// 进度经 `selfupdate_progress{downloaded,total}` 事件上抛（窗口关着也无害）。
+#[tauri::command]
+pub async fn selfupdate_stage(app: AppHandle) -> Cmd<StageOutcome> {
+    // ① 档位（关 = 明确拒绝，连检查都不做）
+    let mode = selfupdate::auto();
+    if mode == selfupdate::AutoMode::Off {
+        return Ok(stage_outcome("disabled", None, None, None));
+    }
+    // ② 不抢带宽/磁盘：安装或预下载在跑 → 让路（下轮 6h 再来）
+    if !state::jobs().is_empty() {
+        return Ok(stage_outcome("busy", None, None, None));
+    }
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let platform = selfupdate::current_platform().to_string();
+    let arch = selfupdate::current_arch();
+    let root = selfupdate::staging_root();
+
+    let app_progress = app.clone();
+    let outcome = blocking(move || {
+        let rel = selfupdate::check_latest(selfupdate::Channel::Stable)?;
+        // ③ 绝不降级：同版本/旧版本一律不动
+        if !selfupdate::needs_staging(&current, &rel.version) {
+            return Ok(stage_outcome("no-update", Some(rel.version.clone()), None, None));
+        }
+        // ④ 已下好同一版本（ready.json 在 + 文件还在）→ 幂等
+        if let Some(staged) = selfupdate::latest_staged_at(&root) {
+            if staged.version == rel.version && std::path::Path::new(&staged.path).is_file() {
+                return Ok(stage_outcome(
+                    "cached",
+                    Some(staged.version.clone()),
+                    Some(staged.path.clone()),
+                    None,
+                ));
+            }
+        }
+        let asset = selfupdate::pick_asset(&rel, &platform, &arch).cloned();
+        let dir = selfupdate::staging_dir_at(&root, &rel.version)?;
+        let last_emit = std::sync::atomic::AtomicU64::new(0);
+        let staged = selfupdate::download_and_verify(&rel, &dir, &platform, &arch, |done, total| {
+            // 每 512KB 一次事件（19MB 包 ≈ 40 次），避免刷爆 IPC
+            let prev = last_emit.load(Ordering::Relaxed);
+            if done.saturating_sub(prev) >= 512 * 1024 {
+                last_emit.store(done, Ordering::Relaxed);
+                let _ = app_progress.emit(
+                    "selfupdate_progress",
+                    json!({ "downloaded": done, "total": total }),
+                );
+            }
+        })?;
+        selfupdate::prune_old_staging_at(&root, 1);
+        let _ = app_progress.emit(
+            "selfupdate_progress",
+            json!({ "downloaded": staged.size, "total": staged.size }),
+        );
+        tasklog_append_selfupdate(&format!(
+            "staged {} -> {} ({} bytes, sha256={}...)",
+            staged.version,
+            staged.path,
+            staged.size,
+            staged.sha256.chars().take(16).collect::<String>()
+        ));
+        Ok(stage_outcome(
+            "staged",
+            Some(staged.version.clone()),
+            Some(staged.path.clone()),
+            asset.map(|a| a.name),
+        ))
+    })
+    .await;
+    match outcome {
+        Ok(o) => Ok(o),
+        Err(e) => {
+            // 失败静默：写任务日志（人话错误码 + 原因），不发通知打扰用户
+            tasklog_append_selfupdate(&format!("stage failed [{}]: {}", e.code, e.human));
+            Ok(stage_outcome("failed", None, None, Some(e.human)))
+        }
+    }
+}
+
+/// 自动更新自己的任务日志（`~/.aibox/logs/aibox/`；诊断包收录）。
+/// 落盘 best-effort：日志失败绝不改变更新流程的结果。
+fn tasklog_append_selfupdate(line: &str) {
+    let _ = aibox_core::tasklog::append("aibox", "selfupdate", line);
 }

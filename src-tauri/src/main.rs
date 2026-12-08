@@ -104,6 +104,11 @@ fn main() {
             commands::save_plan,
             commands::diag_export,
             commands::update_check,
+            // 本体自动更新（阶段 1：安全下载 + 校验 + 暂存）
+            commands::selfupdate_status,
+            commands::selfupdate_auto_set,
+            commands::selfupdate_check,
+            commands::selfupdate_stage,
             commands::locales_load,
             // 任务日志（「查看日志」面板 = 磁盘日志真源）
             commands::task_log_read,

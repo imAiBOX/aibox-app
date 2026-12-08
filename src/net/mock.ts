@@ -28,6 +28,11 @@ import type {
   PrefetchOutcome,
   PrefetchState,
   TaskLogRead,
+  SelfUpdateAuto,
+  SelfUpdateState,
+  SelfUpdateCheck,
+  StageOutcome,
+  StagedRelease,
 } from "./client";
 import { diffAppUpdates } from "../state/appUpdates";
 
@@ -702,6 +707,46 @@ export function mockPrefetchSet(enabled: boolean): PrefetchState {
 }
 export function mockPrefetchStart(appId: string): PrefetchOutcome {
   return { appId, status: "busy", detail: "mock" };
+}
+
+/** 自动更新 mock（内存档位；检查恒「已是最新」= 开发态不真下包） */
+let mockSelfUpdateAuto: SelfUpdateAuto = "install";
+let mockSelfUpdateStaged: StagedRelease | undefined;
+const MOCK_SELFUPDATE_VERSION = "0.1.44";
+export function mockSelfUpdateStatus(): SelfUpdateState {
+  return {
+    currentVersion: MOCK_SELFUPDATE_VERSION,
+    auto: mockSelfUpdateAuto,
+    ...(mockSelfUpdateStaged ? { staged: mockSelfUpdateStaged } : {}),
+    stagingDir: "~/.aibox/updates",
+  };
+}
+export function mockSelfUpdateAutoSet(mode: SelfUpdateAuto): SelfUpdateState {
+  mockSelfUpdateAuto = mode;
+  return mockSelfUpdateStatus();
+}
+export function mockSelfUpdateCheck(): SelfUpdateCheck {
+  return {
+    currentVersion: MOCK_SELFUPDATE_VERSION,
+    latestVersion: MOCK_SELFUPDATE_VERSION,
+    hasUpdate: false,
+  };
+}
+export function mockSelfUpdateStage(): StageOutcome {
+  if (mockSelfUpdateAuto === "off") return { status: "disabled" };
+  mockSelfUpdateStaged = {
+    version: MOCK_SELFUPDATE_VERSION,
+    fileName: `AiBOX-v${MOCK_SELFUPDATE_VERSION}-windows-x64.exe`,
+    path: `~/.aibox/updates/${MOCK_SELFUPDATE_VERSION}/AiBOX-v${MOCK_SELFUPDATE_VERSION}-windows-x64.exe`,
+    sha256: "0".repeat(64),
+    size: 18_942_976,
+    stagedAtMs: 1_800_000_000_000,
+  };
+  return {
+    status: "staged",
+    version: MOCK_SELFUPDATE_VERSION,
+    path: mockSelfUpdateStaged.path,
+  };
 }
 
 const localesCache: Record<string, Record<string, string>> = {

@@ -23,6 +23,7 @@
 //! | [`matrix`] | 资源-通道矩阵展开（registry 数据优先，内置 v1.1 基线兜底） |
 //! | [`verify_send`] | VERIFY：经 provider 发真实 "Say OK"（max_tokens=8） |
 //! | [`update`] | update_check：GitHub releases/latest（调用方做 5min 缓存） |
+//! | [`selfupdate`] | 本体自动更新阶段 1：releases 选包 → 下载 → **size+sha256 校验** → `~/.aibox/updates/` 暂存（不自我替换） |
 //! | [`stats`] | 旧版统计 IPC 兼容（无 I/O） |
 
 pub mod config;
@@ -48,6 +49,7 @@ pub mod registry;
 pub mod restore;
 pub mod restore_diagnostics;
 pub mod scan;
+pub mod selfupdate;
 pub mod stats;
 pub mod tasklog;
 pub mod update;

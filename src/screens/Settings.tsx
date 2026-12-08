@@ -1,15 +1,30 @@
 /**
- * 设置页外壳：标题 + 返回 + 两个页签（通用 / 网络）。
+ * 设置页外壳：标题 + 返回 + 页签（通用 / 更新 / 网络 / 通知）。
  * 默认落在网络页——体检入口（E3）与「查看日志」都从这里进。
+ * 「更新」单独一栏：自动更新是用户最需要明确表态的开关（见 SettingsUpdate）。
  */
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import SettingsGeneral from "./SettingsGeneral";
 import SettingsNetwork from "./SettingsNetwork";
 import SettingsNotify from "./SettingsNotify";
+import SettingsUpdate from "./SettingsUpdate";
+import type { SelfUpdateRuntime } from "../hooks/useSelfUpdate";
 import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs } from "../state/notifyPrefs";
 
-type Tab = "general" | "network" | "notify";
+type Tab = "general" | "update" | "network" | "notify";
+
+/** 未接线时的空状态（页面仍可打开、只是没有实时数据；避免为可测性塞非空断言） */
+const EMPTY_SELF_UPDATE: SelfUpdateRuntime = {
+  state: null,
+  check: null,
+  progress: null,
+  checking: false,
+  lastCheckMs: null,
+  checkNow: () => undefined,
+  setAuto: async () => undefined,
+  staged: undefined,
+};
 
 export default function Settings({
   onClose,
@@ -17,6 +32,7 @@ export default function Settings({
   notifyPrefs,
   onNotifyPrefsChange,
   trayHint,
+  selfUpdate,
 }: {
   onClose: () => void;
   /** 打开即自动跑一次网络体检（首屏侧栏「打开体检」用：承诺「看看你的电脑」就要真看） */
@@ -26,12 +42,15 @@ export default function Settings({
   onNotifyPrefsChange?: (p: NotifyPrefs) => void;
   /** 「AiBOX 在哪」的人话说明（按平台自适应） */
   trayHint?: string;
+  /** 本体自动更新状态/操作（设置-更新栏；缺省 → 该页签仍可打开，显示默认档位） */
+  selfUpdate?: SelfUpdateRuntime;
 }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>("network");
 
   const tabs: { id: Tab; labelKey: string }[] = [
     { id: "general", labelKey: "gen.title" },
+    { id: "update", labelKey: "update.tab" },
     { id: "network", labelKey: "net.tab" },
     { id: "notify", labelKey: "notify.tab" },
   ];
@@ -69,6 +88,8 @@ export default function Settings({
 
       {tab === "general" ? (
         <SettingsGeneral />
+      ) : tab === "update" ? (
+        <SettingsUpdate rt={selfUpdate ?? EMPTY_SELF_UPDATE} />
       ) : tab === "notify" ? (
         <SettingsNotify
           prefs={notifyPrefs ?? DEFAULT_NOTIFY_PREFS}

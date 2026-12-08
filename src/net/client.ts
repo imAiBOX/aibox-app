@@ -30,6 +30,10 @@ import {
   mockVerifySend,
   mockVerifySha256,
   mockTaskLogRead,
+  mockSelfUpdateStatus,
+  mockSelfUpdateAutoSet,
+  mockSelfUpdateCheck,
+  mockSelfUpdateStage,
   mockDiagExport,
   mockConfigWrite,
   mockDownloadStart,
@@ -445,6 +449,53 @@ export interface PrefetchOutcome {
   status: string;
   detail?: string;
 }
+/** 自动更新档位（settings.json `update.auto`；默认 install） */
+export type SelfUpdateAuto = "install" | "download" | "off";
+
+/** Release 安装包（GitHub `assets[]`；sha256 来自 `digest` 字段） */
+export interface SelfUpdateAsset {
+  name: string;
+  url: string;
+  size: number;
+  sha256?: string;
+}
+
+/** 已暂存（下好 + 校验通过）的新版本（`~/.aibox/updates/<version>/ready.json`） */
+export interface StagedRelease {
+  version: string;
+  fileName: string;
+  path: string;
+  sha256: string;
+  size: number;
+  stagedAtMs: number;
+}
+
+/** 自动更新状态（selfupdate_status；纯本地读，无网络） */
+export interface SelfUpdateState {
+  currentVersion: string;
+  auto: SelfUpdateAuto;
+  staged?: StagedRelease;
+  stagingDir: string;
+}
+
+/** 一次检查结果（selfupdate_check；5min 缓存） */
+export interface SelfUpdateCheck {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  asset?: SelfUpdateAsset;
+  releaseUrl?: string;
+}
+
+/** 一次暂存结果（selfupdate_stage） */
+export interface StageOutcome {
+  /** staged | cached | disabled | busy | no-update | no-asset | failed */
+  status: string;
+  version?: string;
+  path?: string;
+  detail?: string;
+}
+
 /** 托盘文案同步（前端 i18n 后下发；Rust 只展示） */
 export interface TraySync {
   tooltip: string;
@@ -484,6 +535,7 @@ export type AiboxEvent =
   | { event: "task_phase"; payload: { taskId: string; phase: string } }
   | { event: "channel_switched"; payload: { from: string; to: string; reason: string } }
   | { event: "log_line"; payload: { text: string } }
+  | { event: "selfupdate_progress"; payload: { downloaded: number; total?: number } }
   | {
       event: "download_finished";
       payload: {
@@ -619,6 +671,16 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
       return mockPrefetchSet(Boolean(args.enabled)) as T;
     case "prefetch_start":
       return mockPrefetchStart(String(args.appId ?? "")) as T;
+    case "reveal_dir":
+      return undefined as T;
+    case "selfupdate_status":
+      return mockSelfUpdateStatus() as T;
+    case "selfupdate_auto_set":
+      return mockSelfUpdateAutoSet(String(args.mode ?? "install") as SelfUpdateAuto) as T;
+    case "selfupdate_check":
+      return mockSelfUpdateCheck() as T;
+    case "selfupdate_stage":
+      return mockSelfUpdateStage() as T;
     case "locales_load":
       return mockLocalesLoad(String(args?.lang ?? "en")) as T;
     case "task_log_read":
@@ -718,6 +780,16 @@ export const api = {
   prefetchSet: (enabled: boolean) => invoke<PrefetchState>("prefetch_set", { enabled }),
   /** 空闲预下载主安装包（常驻 IDLE + 有新版时顺序调；静默，无 UI 事件） */
   prefetchStart: (appId: string) => invoke<PrefetchOutcome>("prefetch_start", { appId }),
+  /** 自动更新状态（设置页「更新」区块首屏） */
+  selfUpdateStatus: () => invoke<SelfUpdateState>("selfupdate_status"),
+  /** 写自动更新档位（install | download | off；未知值 Rust 侧拒绝） */
+  selfUpdateAutoSet: (mode: SelfUpdateAuto) =>
+    invoke<SelfUpdateState>("selfupdate_auto_set", { mode }),
+  /** 检查是否有新版（双源：aibox.im 代理优先 → GitHub 直连；5min 缓存） */
+  selfUpdateCheck: (force?: boolean) =>
+    invoke<SelfUpdateCheck>("selfupdate_check", { force }),
+  /** 下载 + 校验 + 暂存（不自我替换；校验不过即丢弃） */
+  selfUpdateStage: () => invoke<StageOutcome>("selfupdate_stage"),
   localesLoad: (lang: string) => invoke<Record<string, string>>("locales_load", { lang }),
   /**
    * 读任务日志尾部（「查看日志」面板的数据源 = 磁盘 `~/.aibox/logs/<app>/…log`）。

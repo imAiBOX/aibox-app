@@ -363,7 +363,36 @@
   "update": {
     "banner": "New version {{version}} available",
     "download": "Download",
-    "later": "Later"
+    "later": "Later",
+    "tab": "Updates",
+    "intro": "AiBOX can fetch new versions in the background, so bug fixes reach you without hunting for downloads. You decide how far it goes.",
+    "autoTitle": "When a new version is out",
+    "autoInstall": "Download automatically (default)",
+    "autoInstallDesc": "Check every 6 hours while AiBOX is running, download in the background and verify it. It stays in a folder of its own — replacing the running app comes later.",
+    "autoDownload": "Download and just tell me",
+    "autoDownloadDesc": "Same download and verification, but AiBOX never goes further on its own.",
+    "autoOff": "Off",
+    "autoOffDesc": "Never check or download on its own. You can still press Check now.",
+    "safety": "Downloads only come from this project's own GitHub Releases over https, and each file is verified against its published sha256 after download — anything that does not match is thrown away. An older version is never installed over a newer one.",
+    "versionTitle": "Version",
+    "current": "Running",
+    "latest": "Latest",
+    "lastCheck": "Last checked",
+    "neverChecked": "Not checked yet",
+    "checkNow": "Check now",
+    "checking": "Checking…",
+    "downloading": "Downloading {{done}} / {{total}}",
+    "progressLabel": "Download progress",
+    "statusLatest": "You are on the latest version.",
+    "statusReady": "Ready",
+    "statusOff": "Automatic updates are off",
+    "statusBusy": "An install is running — the download waits",
+    "statusNoAsset": "This release has no package for your system",
+    "statusFailed": "Could not download this time. It will try again later.",
+    "readyTitle": "Version {{version}} is ready",
+    "readyBody": "Downloaded and verified ({{size}}), kept aside in AiBOX's own folder. The app you are running is untouched — swapping it in comes in a later step.",
+    "openFolder": "Show the folder",
+    "openFailed": "Could not open the folder. You can open it yourself from the path above."
   },
   "scan": {
     "os": "OS version",
@@ -479,7 +508,11 @@
     "pendingNew": "{{count}} new apps",
     "pendingCore": "AiBOX {{version}} is available",
     "pendingCoreNoVersion": "A new AiBOX version is available",
-    "recentInstall": "Install {{name}}"
+    "recentInstall": "Install {{name}}",
+    "firstStaged": "New version {{version}} is ready",
+    "tipStaged": "AiBOX · {{version}} is ready",
+    "tipDownloading": "AiBOX · downloading update {{pct}}%",
+    "pendingCoreStaged": "AiBOX {{version}} is ready (verified)"
   },
   "quit": {
     "title": "Quit AiBOX?",
@@ -645,7 +678,9 @@
     "quietDesc": "No notifications during these hours. Anything you missed is sent when the quiet period ends — nothing is lost.",
     "quietFrom": "From",
     "quietTo": "Until",
-    "permissionDenied": "Your system is blocking notifications from AiBOX. Allow notifications for AiBOX in your system settings, then the upgrade and new-app hints below can reach you."
+    "permissionDenied": "Your system is blocking notifications from AiBOX. Allow notifications for AiBOX in your system settings, then the upgrade and new-app hints below can reach you.",
+    "stagedTitle": "A new version is ready",
+    "stagedBody": "Version {{version}} has been downloaded and verified. It waits in AiBOX's own folder — nothing on your side has changed yet."
   },
   "first": {
     "title": "Pick an app, the rest is on me.",

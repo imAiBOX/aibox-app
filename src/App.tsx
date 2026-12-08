@@ -53,6 +53,8 @@ import Settings from "./screens/Settings";
 import S8Manage from "./screens/S8Manage";
 import SmartScreen from "./screens/SmartScreen";
 import { useUpdateBanner, OFFICIAL_DOWNLOAD_URL } from "./hooks/useUpdateBanner";
+import { useSelfUpdate } from "./hooks/useSelfUpdate";
+import { isBusyStatus, progressPercent } from "./state/selfUpdate";
 import { useUpdateChecks } from "./hooks/useUpdateChecks";
 import { usePrefetch } from "./hooks/usePrefetch";
 import { buildTrayLabels } from "./state/tray";
@@ -133,6 +135,8 @@ export default function App() {
   // E1 内嵌诊断面板（同一任务连败 2 次触发；纯 reducer 可测）
   const [e1, rawE1] = useReducer(e1Reduce, createE1State());
   const banner = useUpdateBanner();
+  // 本体自动更新（阶段 1：60s 后首查 + 每 6h；装上应用时自动让路）
+  const selfUpdate = useSelfUpdate(isBusyStatus(state.status));
   const checks = useUpdateChecks();
   // 空闲预下载：已装应用有新版 + 常驻 IDLE → 后台静默预下主安装包（升级秒装闭环）
   usePrefetch(checks.appUpdates, state.status);
@@ -474,6 +478,11 @@ export default function App() {
       appUpdateCount,
       newAppCount: checks.newApps.length,
       recent: recentApps,
+      // 已下好 → 托盘说「已准备好」；下载中 → 真实百分比（都用人话，不出现内部码）
+      stagedVersion: selfUpdate.staged?.version,
+      downloadPct: selfUpdate.progress
+        ? progressPercent(selfUpdate.progress.downloaded, selfUpdate.progress.total)
+        : null,
     });
     void api.traySync(labels).catch(() => undefined);
   }, [
@@ -483,6 +492,8 @@ export default function App() {
     appUpdateCount,
     checks.newApps.length,
     recentApps,
+    selfUpdate.staged?.version,
+    selfUpdate.progress,
   ]);
 
   /**
@@ -534,6 +545,23 @@ export default function App() {
       if (delivered) await notifyStoreRef.current.markSeen(key);
     })();
   }, [banner.info, notifyPrefs.coreUpdate, notifyPrefsLoaded, quietTick, t]);
+  // 新版本「已下好并校验通过」→ 通知（阶段 1：只报「准备好了」，**不承诺已升级**）
+  useEffect(() => {
+    if (!notifyPrefsLoaded || !notifyPrefs.coreUpdate) return;
+    if (isQuietNow(notifyPrefs)) return;
+    const staged = selfUpdate.staged;
+    if (!staged?.version) return;
+    void (async () => {
+      const key = `core-staged:${staged.version}`;
+      if (await notifyStoreRef.current.wasSeen(key)) return;
+      const delivered = await notifyDesktop(
+        t("notify.stagedTitle"),
+        t("notify.stagedBody", { version: staged.version }),
+      );
+      // 投递成功才标记（拒授权/系统丢弃时下次启动还能补一条）
+      if (delivered) await notifyStoreRef.current.markSeen(key);
+    })();
+  }, [selfUpdate.staged, notifyPrefs.coreUpdate, notifyPrefsLoaded, quietTick, t]);
 
   // 目录上新 → 通知（每个新应用只提醒一次）
   useEffect(() => {
@@ -1050,6 +1078,7 @@ export default function App() {
               void notifyStoreRef.current.savePrefs(p);
             }}
             trayHint={trayLocationHint(i18next.resolvedLanguage)}
+            selfUpdate={selfUpdate}
           />
           ) : overlay === "manage" ? (
             <S8Manage

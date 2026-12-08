@@ -1,0 +1,191 @@
+/**
+ * 设置-更新：本体自动更新的**用户决定权**。
+ *
+ * 为什么单独一栏：AiBOX 常驻后「自动更新」既可能是最大的省心，也可能是最大的惊吓。
+ * 所以三档必须显式可选、默认值要写清楚、并且**如实说明阶段 1 的边界** ——
+ * 现在只做「下好 + 校验 + 放好并告诉你」，不会自己替换程序（这点不吹）。
+ *
+ * 安全信息也如实展示：只从本项目 Releases 走 https、下载后按 sha256 校验、绝不降级。
+ */
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatBytes } from "../lib/format";
+import { progressPercent } from "../state/selfUpdate";
+import type { SelfUpdateAuto } from "../net/client";
+import { api } from "../net/client";
+import type { SelfUpdateRuntime } from "../hooks/useSelfUpdate";
+
+const MODES: { id: SelfUpdateAuto; labelKey: string; descKey: string }[] = [
+  { id: "install", labelKey: "update.autoInstall", descKey: "update.autoInstallDesc" },
+  { id: "download", labelKey: "update.autoDownload", descKey: "update.autoDownloadDesc" },
+  { id: "off", labelKey: "update.autoOff", descKey: "update.autoOffDesc" },
+];
+
+/** epoch ms → 人话时间（无 → 「还没检查过」由调用方给文案） */
+function whenText(ms: number, lang: string): string {
+  try {
+    return new Date(ms).toLocaleString(lang);
+  } catch {
+    return new Date(ms).toISOString();
+  }
+}
+
+export default function SettingsUpdate({ rt }: { rt: SelfUpdateRuntime }) {
+  const { t, i18n } = useTranslation();
+  const [revealErr, setRevealErr] = useState(false);
+  // 档位以 Rust 侧真值为准；本地只在提交瞬间乐观更新（失败会回读覆盖）
+  const [mode, setMode] = useState<SelfUpdateAuto | null>(null);
+  useEffect(() => {
+    if (rt.state?.auto) setMode(rt.state.auto);
+  }, [rt.state?.auto]);
+
+  const pick = useCallback(
+    (m: SelfUpdateAuto) => {
+      setMode(m);
+      void rt.setAuto(m).then(() => {
+        if (rt.state?.auto && rt.state.auto !== m) setMode(rt.state.auto);
+      });
+    },
+    [rt],
+  );
+
+  const openFolder = useCallback(async () => {
+    setRevealErr(false);
+    const dir = rt.state?.stagingDir;
+    if (!dir) return;
+    try {
+      await api.revealDir(dir);
+    } catch {
+      setRevealErr(true); // 后端只允许打开家目录内路径；失败要说一声，不能点了没反应
+    }
+  }, [rt.state?.stagingDir]);
+
+  const pct = rt.progress ? progressPercent(rt.progress.downloaded, rt.progress.total) : null;
+  const current = rt.state?.currentVersion ?? rt.check?.currentVersion ?? "—";
+  const latest = rt.check?.latestVersion ?? "—";
+  const staged = rt.staged;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+      <p className="text-xs leading-relaxed text-aibox-text2">{t("update.intro")}</p>
+
+      {/* 三档：默认「自动下载」（阶段 1 = 自动下好 + 校验 + 通知） */}
+      <section className="rounded-[6px] border border-aibox-line bg-aibox-raised p-4">
+        <h3 className="font-display text-sm font-semibold text-aibox-cream">
+          {t("update.autoTitle")}
+        </h3>
+        <div className="mt-3 flex flex-col gap-2">
+          {MODES.map((m) => {
+            const active = (mode ?? "install") === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => pick(m.id)}
+                className={[
+                  "rounded-[4px] border px-3 py-2 text-left transition-colors",
+                  active
+                    ? "border-aibox-green bg-aibox-green/10"
+                    : "border-aibox-line hover:border-aibox-green/60",
+                ].join(" ")}
+              >
+                <span
+                  className={[
+                    "font-mono text-xs",
+                    active ? "text-aibox-green" : "text-aibox-text1",
+                  ].join(" ")}
+                >
+                  {t(m.labelKey)}
+                </span>
+                <span className="mt-1 block text-xs leading-relaxed text-aibox-text2">
+                  {t(m.descKey)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-[11px] leading-relaxed text-aibox-text2">{t("update.safety")}</p>
+      </section>
+
+      {/* 当前 / 最新 / 上次检查 + 立即检查 */}
+      <section className="rounded-[6px] border border-aibox-line bg-aibox-raised p-4">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="font-display text-sm font-semibold text-aibox-cream">
+            {t("update.versionTitle")}
+          </h3>
+          <button
+            type="button"
+            disabled={rt.checking}
+            onClick={rt.checkNow}
+            className="rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green disabled:opacity-50"
+          >
+            {rt.checking ? t("update.checking") : t("update.checkNow")}
+          </button>
+        </div>
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-xs">
+          <dt className="text-aibox-text2">{t("update.current")}</dt>
+          <dd className="text-aibox-text1" data-testid="selfupdate-current">
+            {current}
+          </dd>
+          <dt className="text-aibox-text2">{t("update.latest")}</dt>
+          <dd className="text-aibox-text1" data-testid="selfupdate-latest">
+            {latest}
+          </dd>
+          <dt className="text-aibox-text2">{t("update.lastCheck")}</dt>
+          <dd className="text-aibox-text1" data-testid="selfupdate-lastcheck">
+            {rt.lastCheckMs ? whenText(rt.lastCheckMs, i18n.resolvedLanguage ?? "en") : t("update.neverChecked")}
+          </dd>
+        </dl>
+        {rt.check && !rt.check.hasUpdate && !rt.checking && (
+          <p className="mt-2 text-xs text-aibox-green">{t("update.statusLatest")}</p>
+        )}
+
+        {/* 下载进度（真实字节；total 未知时不显示假精度） */}
+        {rt.progress && (
+          <div className="mt-3">
+            <p className="font-mono text-[11px] text-aibox-text2">
+              {t("update.downloading", {
+                done: formatBytes(rt.progress.downloaded),
+                total: rt.progress.total ? formatBytes(rt.progress.total) : "?",
+              })}
+            </p>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-aibox-bg">
+              <div
+                className="h-full bg-aibox-green transition-[width]"
+                style={{ width: `${pct ?? 30}%` }}
+                aria-label={t("update.progressLabel")}
+              />
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 已准备好（阶段 1 不做替换：文案只承诺「下好并校验好」） */}
+      {staged && (
+        <section className="rounded-[6px] border border-aibox-green/60 bg-aibox-green/5 p-4">
+          <h3 className="font-display text-sm font-semibold text-aibox-green">
+            {t("update.readyTitle", { version: staged.version })}
+          </h3>
+          <p className="mt-1 text-xs leading-relaxed text-aibox-text2">
+            {t("update.readyBody", { size: formatBytes(staged.size) })}
+          </p>
+          <p className="mt-2 break-all font-mono text-[11px] text-aibox-text2">{staged.path}</p>
+          <button
+            type="button"
+            onClick={() => void openFolder()}
+            className="mt-3 rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
+          >
+            {t("update.openFolder")}
+          </button>
+          {revealErr && (
+            <p className="mt-2 font-mono text-[11px] text-aibox-danger" role="alert">
+              {t("update.openFailed")}
+            </p>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

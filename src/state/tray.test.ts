@@ -42,6 +42,31 @@ describe("buildTrayLabels", () => {
     expect(s.tooltip).toBe("tray.tipApps(count=2)");
   });
 
+  it("已下好并校验通过：首项变「已准备好」+ 首项动作回到开窗口", () => {
+    const s = buildTrayLabels(t, {
+      hasCoreUpdate: true,
+      coreVersion: "v0.1.44",
+      stagedVersion: "v0.1.44",
+      appUpdateCount: 0,
+    });
+    expect(s.firstAction).toBe("open");
+    expect(s.firstLabel).toBe("tray.firstStaged(version=v0.1.44)");
+    expect(s.tooltip).toBe("tray.tipStaged(version=v0.1.44)");
+    expect(s.pendingCoreLabel).toBe("tray.pendingCoreStaged(version=v0.1.44)");
+    expect(s.pendingCoreCount).toBe(1);
+  });
+
+  it("下载中：tooltip 显示真实百分比（不泄漏内部状态）", () => {
+    const s = buildTrayLabels(t, {
+      hasCoreUpdate: true,
+      coreVersion: "v0.1.44",
+      appUpdateCount: 0,
+      downloadPct: 42,
+    });
+    expect(s.tooltip).toBe("tray.tipDownloading(pct=42)");
+    expect(s.firstAction).toBe("download"); // 还没下好 → 仍指向下载入口
+  });
+
   it("版本缺失时用占位符（不产出 undefined 文案）", () => {
     const s = buildTrayLabels(t, { hasCoreUpdate: true, appUpdateCount: 0 });
     expect(s.firstLabel).toBe("tray.firstUpdate(version=?)");

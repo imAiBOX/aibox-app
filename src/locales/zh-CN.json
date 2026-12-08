@@ -363,7 +363,36 @@
   "update": {
     "banner": "发现新版本 {{version}}",
     "download": "去下载",
-    "later": "稍后"
+    "later": "稍后",
+    "tab": "更新",
+    "intro": "AiBOX 可以在后台把新版本取回来，修复就不用你自己去找下载。走到哪一步，你说了算。",
+    "autoTitle": "有新版本时",
+    "autoInstall": "自动下载（默认）",
+    "autoInstallDesc": "AiBOX 运行期间每 6 小时看一次，后台下好并校验。它放在单独的文件夹里，替换正在运行的程序留到后续步骤。",
+    "autoDownload": "只下载并告诉我",
+    "autoDownloadDesc": "一样会下载和校验，但 AiBOX 不会自己再往前走一步。",
+    "autoOff": "关闭",
+    "autoOffDesc": "不自己检查、不自己下载。你仍然可以点「立即检查」。",
+    "safety": "只从本项目自己的 GitHub Releases 走 https 取包，下完按发布的 sha256 核对 —— 对不上的一律丢弃。旧版本绝不会盖到新版本上。",
+    "versionTitle": "版本",
+    "current": "当前",
+    "latest": "最新",
+    "lastCheck": "上次检查",
+    "neverChecked": "还没检查过",
+    "checkNow": "立即检查",
+    "checking": "检查中…",
+    "downloading": "正在下载 {{done}} / {{total}}",
+    "progressLabel": "下载进度",
+    "statusLatest": "你已经是最新版本。",
+    "statusReady": "已准备好",
+    "statusOff": "自动更新已关闭",
+    "statusBusy": "正在安装应用，下载先等着",
+    "statusNoAsset": "这个版本没有适合你系统的安装包",
+    "statusFailed": "这次没下成，稍后会自动再试。",
+    "readyTitle": "版本 {{version}} 已准备好",
+    "readyBody": "已下载并校验通过（{{size}}），放在 AiBOX 自己的文件夹里。你正在用的程序没有被改动 —— 替换留到后续步骤。",
+    "openFolder": "打开文件夹",
+    "openFailed": "打不开文件夹。你可以按上面的路径自己打开。"
   },
   "scan": {
     "os": "系统版本",
@@ -479,7 +508,11 @@
     "pendingNew": "{{count}} 个新应用",
     "pendingCore": "AiBOX {{version}} 可下载",
     "pendingCoreNoVersion": "AiBOX 有新版本可下载",
-    "recentInstall": "安装 {{name}}"
+    "recentInstall": "安装 {{name}}",
+    "firstStaged": "新版本 {{version}} 已准备好",
+    "tipStaged": "AiBOX · {{version}} 已准备好",
+    "tipDownloading": "AiBOX · 正在下载新版本 {{pct}}%",
+    "pendingCoreStaged": "AiBOX {{version}} 已准备好（已校验）"
   },
   "quit": {
     "title": "退出 AiBOX？",
@@ -645,7 +678,9 @@
     "quietDesc": "这段时间里不弹通知。错过的事会在免打扰结束后补发 —— 不会丢。",
     "quietFrom": "从",
     "quietTo": "到",
-    "permissionDenied": "系统挡住了 AiBOX 的通知。请在系统设置里允许 AiBOX 发通知，下面的升级与上新提示才能送到你眼前。"
+    "permissionDenied": "系统挡住了 AiBOX 的通知。请在系统设置里允许 AiBOX 发通知，下面的升级与上新提示才能送到你眼前。",
+    "stagedTitle": "新版本已准备好",
+    "stagedBody": "版本 {{version}} 已下载并校验通过，现在放在 AiBOX 自己的文件夹里 —— 你这边还没有任何改动。"
   },
   "first": {
     "title": "挑一个应用，剩下的交给我。",
