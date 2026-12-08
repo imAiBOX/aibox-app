@@ -12,7 +12,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { resolveStartupLang, setLang } from "./i18n";
 import type { Lang } from "./i18n";
 import { READY_LANG_METAS, langMeta } from "./lib/langs";
-import { hotLoadInto } from "./i18n/loader";
+import { hotLoadInto, hotLoadIntoWith } from "./i18n/loader";
 import i18n from "./i18n";
 import {
   createInitialState,
@@ -251,9 +251,15 @@ export default function App() {
     };
   }, [langMenuOpen]);
 
-  // 启动热加载 registry locales（失败静默回落内置 en）
+  // 启动热加载 registry locales（失败静默回落内置 en）。
+  // 桌面端走 Rust `locales_load`（跨源交叉校验 + 磁盘缓存 + 构建期快照）；
+  // 相对路径 fetch 只在浏览器/预览里才有意义（打包后 asset 协议上不存在该文件）。
   useEffect(() => {
-    void hotLoadInto(i18n, i18next.resolvedLanguage ?? "en");
+    const lang = i18next.resolvedLanguage ?? "en";
+    void (async () => {
+      const ok = await hotLoadIntoWith(i18n, lang, (l) => api.localesLoad(l));
+      if (!ok) await hotLoadInto(i18n, lang);
+    })();
   }, [i18next.resolvedLanguage]);
 
   // 应用目录（IDLE 拉 registry_index；mock 模式即内存数据）

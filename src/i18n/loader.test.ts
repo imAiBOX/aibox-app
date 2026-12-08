@@ -8,6 +8,7 @@ import {
   clearCache,
   flatten,
   hotLoadInto,
+  hotLoadIntoWith,
   loadRemoteLocales,
   readCache,
   toNested,
@@ -110,6 +111,25 @@ describe("hotLoadInto 回落语义", () => {
     const fetchImpl = vi.fn().mockRejectedValue(new Error("offline"));
     const ok = await hotLoadInto({ addResourceBundle }, "en", { fetchImpl });
     expect(ok).toBe(false);
+    expect(addResourceBundle).not.toHaveBeenCalled();
+  });
+});
+
+describe("hotLoadIntoWith（任意来源：桌面端走 Rust locales_load）", () => {
+  it("来源成功 → 合入嵌套资源并返回 true", async () => {
+    const addResourceBundle = vi.fn();
+    const ok = await hotLoadIntoWith({ addResourceBundle }, "zh-TW", async () => ({
+      "a.b": "x",
+      s1: "英",
+    }));
+    expect(ok).toBe(true);
+    expect(addResourceBundle).toHaveBeenCalledWith("zh-TW", "translation", { a: { b: "x" }, s1: "英" }, true, true);
+  });
+
+  it("来源抛错 / 空包 → false 且不碰 i18n（内置 en 兜底）", async () => {
+    const addResourceBundle = vi.fn();
+    expect(await hotLoadIntoWith({ addResourceBundle }, "ja", async () => { throw new Error("offline"); })).toBe(false);
+    expect(await hotLoadIntoWith({ addResourceBundle }, "ja", async () => ({}))).toBe(false);
     expect(addResourceBundle).not.toHaveBeenCalled();
   });
 });

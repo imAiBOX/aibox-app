@@ -111,27 +111,45 @@ export async function loadRemoteLocales(
  * 尝试热加载并合入 i18next；任何失败静默回落内置 en（不阻塞启动）。
  * 返回是否成功（便于测试断言）。
  */
-export async function hotLoadInto(
-  i18n: {
-    addResourceBundle: (
-      lng: string,
-      ns: string,
-      resources: Record<string, unknown>,
-      deep?: boolean,
-      overwrite?: boolean,
-    ) => unknown;
-  },
+export type LocaleSink = {
+  addResourceBundle: (
+    lng: string,
+    ns: string,
+    resources: Record<string, unknown>,
+    deep?: boolean,
+    overwrite?: boolean,
+  ) => unknown;
+};
+
+/**
+ * 用**任意来源**的语言包合入 i18next（失败静默返回 false，内置 en 兜底）。
+ *
+ * 为什么留这个入口：桌面端拿到语言包的唯一可靠通道是 Rust（跨源交叉校验 + 磁盘缓存 +
+ * 构建期快照），而 `loadRemoteLocales` 用的是相对路径 fetch —— 打包后它落到 asset 协议上
+ * 根本不存在，只会 404。所以桌面端走 `api.localesLoad`，浏览器/预览才走 fetch。
+ */
+export async function hotLoadIntoWith(
+  i18n: LocaleSink,
   lang: string,
-  opts: { base?: string; force?: boolean; fetchImpl?: typeof fetch } = {},
+  load: (lang: string) => Promise<Record<string, string>>,
 ): Promise<boolean> {
   try {
-    const flat = await loadRemoteLocales(lang, opts);
+    const flat = await load(lang);
+    if (!flat || typeof flat !== "object" || Object.keys(flat).length === 0) return false;
     // i18next 深层资源：把拍平 key 再还原为嵌套（deep merge 用点路径即可）
     i18n.addResourceBundle(lang, "translation", toNested(flat), true, true);
     return true;
   } catch {
     return false;
   }
+}
+
+export async function hotLoadInto(
+  i18n: LocaleSink,
+  lang: string,
+  opts: { base?: string; force?: boolean; fetchImpl?: typeof fetch } = {},
+): Promise<boolean> {
+  return hotLoadIntoWith(i18n, lang, (l) => loadRemoteLocales(l, opts));
 }
 
 /** 拍平 key 还原嵌套对象（loadRemoteLocales 的逆变换） */
