@@ -732,10 +732,10 @@ fn process_alive(pid: u32) -> bool {
 
 #[cfg(windows)]
 fn process_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::STILL_ACTIVE;
     use windows_sys::Win32::System::Threading::{
-        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, STILL_ACTIVE,
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
-    use windows_sys::Win32::System::Threading::GetExitCodeProcess;
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() {
@@ -744,6 +744,7 @@ fn process_alive(pid: u32) -> bool {
         let mut code: u32 = 0;
         let ok = GetExitCodeProcess(h, &mut code);
         windows_sys::Win32::Foundation::CloseHandle(h);
+        // STILL_ACTIVE 是 NTSTATUS（`0x103 as _`），比较时按 u32 值 259 看
         ok != 0 && code == STILL_ACTIVE as u32
     }
 }
