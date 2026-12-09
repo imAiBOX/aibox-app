@@ -54,32 +54,37 @@ fn main() {
         std::process::exit(0);
     }
 
+    // ── 崩溃环路自愈：退出式静默更新换上的新版本，连续两次都没能写启动证据 → 换回上一版
+    // （换文件还是交给帮助进程：自己正在运行的文件盖不了；换完它会重启上一版）
+    let boot_root = aibox_core::applyupdate::root_dir();
+    let running_version = env!("CARGO_PKG_VERSION");
+    if aibox_core::applyupdate::guard_start_at(&boot_root, running_version)
+        && aibox_core::applyupdate::handoff_restore_at(&boot_root, running_version)
+    {
+        std::process::exit(0);
+    }
+
     // ── 更新交接：档位=自动安装 + 已有暂存的新版本 → 先换再进 ────────
-    // 用户看到的就是「打开就是新版」，不需要手动点重启（也不在用户退出时
-    // 偷偷把常驻程序又拉起来）。失败由帮助进程回滚并封禁该版本，下次不再自动试。
-    if aibox_core::applyupdate::try_auto_apply_at(
-        &aibox_core::applyupdate::root_dir(),
-        env!("CARGO_PKG_VERSION"),
-    ) {
+    // 常规路径其实是「退出时静默更新」（`app_quit`），这里只是兜底：上次退出没走完
+    // （强杀 / 断电 / 关机）或者关闭时还在装应用。用户看到的同样是「打开就是新版」。
+    if aibox_core::applyupdate::try_auto_apply_at(&boot_root, running_version) {
         std::process::exit(0);
     }
 
     // 启动证据 + 上次更新残留清理（帮助进程靠 `boot-ok.json` 判定新版本起没起来）
-    aibox_core::applyupdate::on_start_at(
-        &aibox_core::applyupdate::root_dir(),
-        env!("CARGO_PKG_VERSION"),
-        std::process::id(),
-    );
+    aibox_core::applyupdate::on_start_at(&boot_root, running_version, std::process::id());
     // 延迟写启动证据：太早写等于「窗口还没出来就算成功」，坏版本崩在初始化就蒙混过关
-    std::thread::spawn(|| {
+    std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(
             aibox_core::applyupdate::BOOT_OK_DELAY_MS,
         ));
         let _ = aibox_core::applyupdate::write_boot_ok_at(
-            &aibox_core::applyupdate::root_dir(),
-            env!("CARGO_PKG_VERSION"),
+            &boot_root,
+            running_version,
             std::process::id(),
         );
+        // 退出式静默更新的收尾：确认这版起得来 → 删旧备份、清 pending
+        aibox_core::applyupdate::confirm_boot_at(&boot_root, running_version);
     });
 
     // macOS「Saved Application State」自愈（2026-12-03 批4 实锤：损坏的

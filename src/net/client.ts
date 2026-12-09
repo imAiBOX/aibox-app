@@ -856,7 +856,7 @@ export const api = {
   /** 托盘文案同步（tooltip + 菜单项 + 首项动作） */
   traySync: (ui: TraySync) => invoke<void>("tray_sync", { ui }),
   /** 退出（真正结束进程） */
-  appQuit: () => invoke<void>("app_quit"),
+  appQuit: (busy = false) => invoke<void>("app_quit", { busy }),
   autostartGet: () => invoke<AutostartState>("autostart_get"),
   /** 即时生效；失败返回 error（设置页人话提示） */
   autostartSet: (enabled: boolean) => invoke<AutostartState>("autostart_set", { enabled }),

@@ -268,15 +268,25 @@ export default function SettingsUpdate({ rt }: { rt: SelfUpdateRuntime }) {
         )}
       </section>
 
-      {/* 已准备好：阶段 2 = 用户点了「重启并更新」才真的换文件（换完自己重启） */}
+      {/* 已准备好：install 档位 = 退出时静默换文件（下次打开就是新版，全程无提示）；
+          download 档位 = 用户自己点「重启并更新」才动文件 */}
       {staged && (
         <section className="rounded-[6px] border border-aibox-green/60 bg-aibox-green/5 p-4">
           <h3 className="font-display text-sm font-semibold text-aibox-green">
             {t("update.readyTitle", { version: staged.version })}
           </h3>
-          <p className="mt-1 text-xs leading-relaxed text-aibox-text2">
-            {t("update.readyBody", { size: formatBytes(staged.size) })}
-          </p>
+          {mode === "install" ? (
+            <p
+              className="mt-1 text-xs leading-relaxed text-aibox-text2"
+              data-testid="selfupdate-exit-note"
+            >
+              {t("update.autoInstallExitNote", { version: staged.version })}
+            </p>
+          ) : (
+            <p className="mt-1 text-xs leading-relaxed text-aibox-text2">
+              {t("update.readyBody", { size: formatBytes(staged.size) })}
+            </p>
+          )}
           <p className="mt-2 break-all font-mono text-[11px] text-aibox-text2">{staged.path}</p>
 
           {/* 这版被「替换/启动失败」自动封禁 → 说明清楚，手动点按钮即视为重试 */}

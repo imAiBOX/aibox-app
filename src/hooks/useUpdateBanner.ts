@@ -87,6 +87,22 @@ export function bannerVisible(s: BannerState, firstLaunch = false): boolean {
   return Boolean(s.info?.hasUpdate) && !s.dismissed;
 }
 
+/**
+ * 黄条该不该出现（带档位）。
+ *
+ * `auto = install`（默认档）→ **永不出现**：这条路径的更新是「退出时静默换文件，
+ * 下次打开就是新版」。此时再弹一条「发现新版本 → 去下载」会自相矛盾，还会把
+ * 已经下好的更新变成「再点一次」的负担。真正该看到的位置是设置页「已下载，关闭后自动装好」。
+ */
+export function coreBannerVisible(
+  s: BannerState,
+  auto?: string,
+  firstLaunch = false,
+): boolean {
+  if (auto === "install") return false;
+  return bannerVisible(s, firstLaunch);
+}
+
 export interface UpdateBannerState {
   visible: boolean;
   version?: string;
@@ -98,7 +114,7 @@ export interface UpdateBannerState {
   recheck: () => void;
 }
 
-export function useUpdateBanner(): UpdateBannerState {
+export function useUpdateBanner(auto?: string): UpdateBannerState {
   const [state, rawDispatch] = useReducer(bannerReduce, undefined, createBannerState);
   // 固定本次启动的首启状态：关闭引导不应突然弹出更新横幅。
   const [firstLaunch] = useState(isFirstLaunch);
@@ -121,7 +137,7 @@ export function useUpdateBanner(): UpdateBannerState {
   );
 
   return {
-    visible: bannerVisible(state, firstLaunch),
+    visible: coreBannerVisible(state, auto, firstLaunch),
     version: state.info?.version,
     url: OFFICIAL_DOWNLOAD_URL,
     info: state.info,

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   bannerReduce,
   bannerVisible,
+  coreBannerVisible,
   createBannerState,
   OFFICIAL_DOWNLOAD_URL,
 } from "./useUpdateBanner";
@@ -45,5 +46,39 @@ describe("bannerReduce / 会话内只弹一次", () => {
 describe("黄条跳转", () => {
   it("固定官网下载页（不自替换）", () => {
     expect(OFFICIAL_DOWNLOAD_URL).toBe("https://aibox.im/download/");
+  });
+});
+
+describe("档位决定黄条（auto=install 不弹）", () => {
+  const withUpdate = () =>
+    bannerReduce(createBannerState(), {
+      type: "CHECK_RESULT",
+      info: { hasUpdate: true, version: "0.1.50" },
+    });
+
+  it("install 档位（退出时静默更新）→ 永不出现黄条", () => {
+    // 这条路径下更新由「关闭 AiBOX 时换文件」完成，再让用户「去下载」自相矛盾
+    expect(coreBannerVisible(withUpdate(), "install")).toBe(false);
+  });
+
+  it("download 档位 → 仍然弹（用户自己决定何时下载）", () => {
+    expect(coreBannerVisible(withUpdate(), "download")).toBe(true);
+  });
+
+  it("off 档位照常按「有新版」判定（后端不会再自动查，但手动查到了要能看到）", () => {
+    expect(coreBannerVisible(withUpdate(), "off")).toBe(true);
+  });
+
+  it("档位未知（首帧 Rust 状态还没回来）→ 不改变原有可见性", () => {
+    expect(coreBannerVisible(withUpdate(), undefined)).toBe(true);
+    // 首启仍不弹：刚装完的用户不该第一眼看到「发现新版本」
+    expect(coreBannerVisible(withUpdate(), undefined, true)).toBe(false);
+  });
+
+  it("没有新版时任何档位都不可见", () => {
+    for (const auto of ["install", "download", "off", undefined]) {
+      expect(coreBannerVisible(createBannerState(), auto)).toBe(false);
+    }
+    expect(bannerVisible(withUpdate())).toBe(true);
   });
 });

@@ -18,9 +18,10 @@
 //!
 //! | 文件 | 写入者 | 含义 |
 //! |---|---|---|
-//! | `apply.json` | App | 本次替换的**完整计划**（目标、暂存产物、摘要、父进程 pid） |
+//! | `apply.json` | App | 本次替换的**完整计划**（目标、暂存产物、摘要、父进程 pid、换完是否重启） |
 //! | `pending.json` | 帮助进程 | 已替换、等待新版本「启动成功」证据 |
 //! | `boot-ok.json` | 新版本 App | 启动约 8s 后写：`{version, atMs, pid}` —— 唯一的启动成功证据 |
+//! | `boot-attempts.json` | App | 同一版本的连续启动次数（崩溃环路自愈用） |
 //! | `rollback.json` → `notice.json` | 帮助进程 | 回滚发生（给用户看的一句话） |
 //! | `blocked.json` | 帮助进程 | 该版本替换/启动失败过 → 不再自动重试（手动可重试） |
 //!
@@ -30,10 +31,21 @@
 //! 替换并启动新版本后，在 [`BOOT_OK_TIMEOUT_MS`] 内必须看到 `boot-ok.json`（版本匹配 + 时间戳晚于本次启动）。
 //! 看不到 → 杀掉刚起的进程 → 用 `<target>.old` 换回 → 重启旧版本 → 标记该版本 blocked。
 //!
+//! ## 两种交接时机（同一套帮助进程，差别只在「换完要不要重启」）
+//!
+//! - **退出时**（`update.auto=install` 的常规路径）：用户关窗口 / 托盘退出 → 写计划、
+//!   拉起帮助进程 → App 立刻退出；帮助进程换完文件**安静退场**，用户下次打开就是新版，
+//!   全程无提示、无操作。启动证据由新版本下次启动补写（`confirm_boot_at` 收尾）。
+//! - **启动最开头**（兜底）：上次退出没走完（强杀 / 断电 / 关闭时还在装应用）→ 先换再进。
+//!   这条路径仍带完整的「等 boot-ok + 失败回滚」保护。
+//!
+//! 退出式交接拿不到「新版本能不能起来」的证据，所以另配一张安全网：`boot-attempts.json`
+//! 记同一版本的连续启动次数，若连续两次「短命启动」还没写出启动证据（`guard_start_at`），
+//! 就把 `.old`（上一版）换回去并重启，同时封禁坏版本（`handoff_restore_at`）。
+//!
 //! ## 不做的（本阶段明确边界）
 //!
-//! - 不做「退出时静默安装」（会让托盘常驻程序在用户退出后又自己冒出来）；改为
-//!   `update.auto=install` 时**下次启动先装后进**（用户看到的就是新界面），或用户点「重启并更新」。
+//! - 退出式交接**不重启 App**：用户主动关掉的东西不能自己又冒出来。
 //! - 不做多实例互斥（现有产品没有单实例锁）；替换期间若有别的实例在跑旧版，备份清理是 best-effort。
 //! - 不做签名校验之外的任何信任提升：只接受阶段 1 已按 digest 校验过、且**本次再校验一遍**的暂存文件。
 use crate::fsops;
@@ -55,6 +67,10 @@ pub const ROLLBACK_FILE: &str = "rollback.json";
 pub const NOTICE_FILE: &str = "notice.json";
 pub const BLOCKED_FILE: &str = "blocked.json";
 pub const HELPER_DIR: &str = "helper";
+/// 启动尝试计数（崩溃环路自愈用）：`{version, count, firstStartMs, lastStartMs}`。
+pub const BOOT_ATTEMPTS_FILE: &str = "boot-attempts.json";
+/// 上一次启动距今超过这么久，就不算「崩溃环路」（用户是正常用完后才重开的）。
+pub const CRASH_LOOP_WINDOW_MS: u64 = 120_000;
 
 /// 新版本必须在这么多毫秒内给出 `boot-ok.json`，否则视为启动失败。
 pub const BOOT_OK_TIMEOUT_MS: u64 = 45_000;
@@ -97,6 +113,20 @@ pub struct ApplyPlan {
     /// 拉起帮助进程的 App 进程 pid（帮助进程等它退出）
     pub parent_pid: u32,
     pub created_at_ms: u64,
+    /// 替换前正在跑的那个版本（退出时静默更新要记下来：崩溃环路自愈时换回它）。
+    #[serde(default)]
+    pub previous_version: String,
+    /// 换完是否重新拉起 App。
+    ///
+    /// - `true`（默认，旧行为）：启动交接 / 用户点「重启并更新」/ 崩溃自愈换回旧版。
+    /// - `false`：**退出时静默更新**——用户是主动关掉 AiBOX 的，帮助进程换完文件必须安静退场，
+    ///   绝不能自己把窗口又拉起来（那等于「关不掉」）。启动证据由下次启动补写。
+    #[serde(default = "default_restart")]
+    pub restart: bool,
+}
+
+fn default_restart() -> bool {
+    true
 }
 
 /// `boot-ok.json`：新版本「起来了」的唯一证据。
@@ -240,6 +270,8 @@ pub fn plan_for(root: &Path, staged: &StagedRelease, exe: &Path) -> CoreResult<A
         old: old.to_string_lossy().into_owned(),
         parent_pid: std::process::id(),
         created_at_ms: now_ms(),
+        previous_version: String::new(),
+        restart: true,
     })
 }
 
@@ -771,10 +803,12 @@ pub fn run_helper_with(plan: &ApplyPlan, root: &Path, host: &mut dyn HelperHost)
     }
 
     // ② 暂存产物**再校验一遍**（阶段 1 已校验；这里防「校验后被换文件」）
+    //    空摘要 = 崩溃自愈时换回的本地备份（`.old`，没有也不可能有已发布摘要）→ 跳过。
     let staged = Path::new(&plan.staged);
-    let digest_ok = fsops::sha256_file_pinned(staged)
-        .map(|got| got.eq_ignore_ascii_case(plan.staged_sha256.trim()))
-        .unwrap_or(false);
+    let digest_ok = plan.staged_sha256.trim().is_empty()
+        || fsops::sha256_file_pinned(staged)
+            .map(|got| got.eq_ignore_ascii_case(plan.staged_sha256.trim()))
+            .unwrap_or(false);
     if !digest_ok {
         out.detail = "staged digest mismatch; aborted".to_string();
         host.log(&out.detail);
@@ -859,10 +893,28 @@ pub fn run_helper_with(plan: &ApplyPlan, root: &Path, host: &mut dyn HelperHost)
         "version": plan.version,
         "target": plan.target,
         "old": plan.old,
+        "staged": plan.staged,
+        "previousVersion": plan.previous_version,
+        "deferred": !plan.restart,
         "appliedAtMs": host.now_ms(),
         "confirmedAtMs": Value::Null,
     });
     let _ = fsops::write_json_atomic(&pending_path(root), &pending);
+
+    // ⑤' 退出式静默更新：**不重启、不等启动证据**。
+    //
+    // 用户是主动关掉 AiBOX 的，帮助进程换完必须安静退场；启动证据（`boot-ok.json`）
+    // 由新版本下次启动时补写，`confirm_boot_at` 拿它收尾（删 `.old`、清 pending）。
+    // 万一新版本起不来，`guard_start_at` 用「连续两次短命启动」判定并换回上一版。
+    if !plan.restart {
+        let _ = std::fs::remove_file(apply_path(root));
+        out.detail = format!(
+            "swapped {} at exit (deferred verification on next launch)",
+            plan.version
+        );
+        host.log(&out.detail);
+        return out;
+    }
 
     // ⑥ 启动新版本 + 等启动证据
     let pid = match host.launch(plan) {
@@ -1054,7 +1106,20 @@ pub fn spawn_helper_at(root: &Path, exe: &Path, plan_path: &Path) -> CoreResult<
 
 /// 准备并交接一次替换：写 `apply.json` → 拉起帮助进程 → 返回（调用方随后退出 App）。
 pub fn handoff(root: &Path, staged: &StagedRelease, exe: &Path) -> CoreResult<ApplyPlan> {
-    let plan = plan_for(root, staged, exe)?;
+    handoff_with(root, staged, exe, "", true)
+}
+
+/// 同 [`handoff`]，但可指定「替换前的版本」与「换完是否重启」。
+pub fn handoff_with(
+    root: &Path,
+    staged: &StagedRelease,
+    exe: &Path,
+    previous_version: &str,
+    restart: bool,
+) -> CoreResult<ApplyPlan> {
+    let mut plan = plan_for(root, staged, exe)?;
+    plan.previous_version = previous_version.to_string();
+    plan.restart = restart;
     let plan_path = apply_path(root);
     write_plan_at(root, &plan)?;
     if let Err(e) = spawn_helper_at(root, exe, &plan_path) {
@@ -1064,34 +1129,39 @@ pub fn handoff(root: &Path, staged: &StagedRelease, exe: &Path) -> CoreResult<Ap
     Ok(plan)
 }
 
-/// `update.auto=install` 时在**启动最开头**尝试交接：有更新版本已暂存 → 拉起帮助进程并
-/// 返回 `true`（调用方立刻退出，让帮助进程换文件后重启）。返回 `false` = 本次不交接。
+/// 通用预检查：可以自动换文件吗？（启动交接与退出交接共用，差异只在要不要重启）
 ///
-/// 拒绝条件（全部 fail-safe：宁可不更新，也不制造「开了就没了」）：
-/// - 已有 `apply.json`（上次交接还没走完，不叠加）
-/// - 档位不是 `install`
-/// - 没有暂存 / 暂存不比当前新（绝不降级）
-/// - 该版本被标记 blocked（上次替换或启动失败过）
-pub fn try_auto_apply_at(root: &Path, current_version: &str) -> bool {
+/// 返回 `Some(staged)` = 可以；`None` = 本次不换（**宁可不更新，也不制造「开了就没了」**）。
+fn auto_apply_candidate(root: &Path, current_version: &str) -> Option<StagedRelease> {
+    // 已有 `apply.json`：上次交接还没走完，不叠加
     if read_plan_at(root).is_some() {
-        return false;
+        return None;
     }
     if selfupdate::auto() != selfupdate::AutoMode::Install {
-        return false;
+        return None;
     }
-    let Some(staged) = selfupdate::latest_staged_at(root) else {
+    let staged = selfupdate::latest_staged_at(root)?;
+    // 没有暂存 / 暂存不比当前新 → 绝不降级
+    if !selfupdate::needs_staging(current_version, &staged.version) {
+        return None;
+    }
+    // 上次替换/启动失败过的版本 → 不再自动试
+    if is_blocked(&read_blocked_at(root), &staged.version) {
+        return None;
+    }
+    Some(staged)
+}
+
+/// `update.auto=install` 时在**启动最开头**尝试交接：有更新版本已暂存 → 拉起帮助进程并
+/// 返回 `true`（调用方立刻退出，让帮助进程换文件后重启）。返回 `false` = 本次不交接。
+pub fn try_auto_apply_at(root: &Path, current_version: &str) -> bool {
+    let Some(staged) = auto_apply_candidate(root, current_version) else {
         return false;
     };
-    if !selfupdate::needs_staging(current_version, &staged.version) {
-        return false;
-    }
-    if is_blocked(&read_blocked_at(root), &staged.version) {
-        return false;
-    }
     let Ok(exe) = std::env::current_exe() else {
         return false;
     };
-    match handoff(root, &staged, &exe) {
+    match handoff_with(root, &staged, &exe, current_version, true) {
         Ok(plan) => {
             let _ = crate::tasklog::append(
                 "aibox",
@@ -1112,6 +1182,263 @@ pub fn try_auto_apply_at(root: &Path, current_version: &str) -> bool {
             false
         }
     }
+}
+
+/// 退出时静默应用（`update.auto=install`）：写计划 → 拉起帮助进程换文件 → 返回 `true`
+/// （调用方随后立刻退出）。换完**不重启**，用户下次打开就是新版。
+///
+/// 与启动交接共用同一套拒绝条件（已有 apply.json / 档位不是 install / 没有更新的暂存 /
+/// 该版本被 blocked），另外要求当前进程不是帮助进程。失败只进任务日志，**不给用户任何提示**。
+pub fn try_auto_apply_on_exit_at(root: &Path, current_version: &str) -> bool {
+    let Some(staged) = auto_apply_candidate(root, current_version) else {
+        return false;
+    };
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    match handoff_with(root, &staged, &exe, current_version, false) {
+        Ok(plan) => {
+            let _ = crate::tasklog::append(
+                "aibox",
+                "selfupdate",
+                &format!(
+                    "deferred apply at exit: {} -> {} (adapter={:?})",
+                    current_version, plan.version, plan.adapter
+                ),
+            );
+            true
+        }
+        Err(e) => {
+            let _ = crate::tasklog::append(
+                "aibox",
+                "selfupdate",
+                &format!("deferred apply failed [{}]: {}", e.code, e.human),
+            );
+            false
+        }
+    }
+}
+
+// ── 崩溃环路自愈（退出式静默更新的安全网）──────────────────────────────
+
+/// 启动尝试记录（每个版本一份，`count` = 连续未确认的启动次数）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BootAttempt {
+    pub version: String,
+    pub count: u32,
+    pub first_start_ms: u64,
+    pub last_start_ms: u64,
+}
+
+pub fn read_boot_attempts_at(root: &Path) -> Option<BootAttempt> {
+    read_json(&root.join(BOOT_ATTEMPTS_FILE))
+}
+
+fn write_boot_attempts_at(root: &Path, a: &BootAttempt) -> CoreResult<()> {
+    write_json(&root.join(BOOT_ATTEMPTS_FILE), a)
+}
+
+/// 启动成功（`boot-ok` 已写）→ 计数归零。
+pub fn clear_boot_attempts_at(root: &Path) {
+    let _ = std::fs::remove_file(root.join(BOOT_ATTEMPTS_FILE));
+}
+
+/// 纯判定：这次启动要不要「换回上一版」？
+///
+/// 成立条件（缺一不可）：
+/// - 有 `pending.json`，且它是一次**未确认的退出式替换**（`deferred`），版本 = 当前正在跑的版本；
+/// - 同一版本的 `boot-ok` 还没写过（它从没证明过自己起得来）；
+/// - 已连续启动 ≥ 2 次，且上一次启动距现在不到 [`CRASH_LOOP_WINDOW_MS`]（说明是「开了就挂」而不是用完重开）。
+pub fn should_recover(
+    prev: Option<&BootAttempt>,
+    count: u32,
+    version: &str,
+    pending: Option<&Value>,
+    now: u64,
+) -> bool {
+    let Some(prev) = prev else { return false };
+    // `count` = 算上这一次在内的连续启动次数；`prev` 只提供「上一次是什么时候启动的」
+    if prev.version != version || count < 2 {
+        return false;
+    }
+    if now.saturating_sub(prev.last_start_ms) > CRASH_LOOP_WINDOW_MS {
+        return false;
+    }
+    let Some(p) = pending else { return false };
+    if p.get("deferred").and_then(|v| v.as_bool()) != Some(true) {
+        return false;
+    }
+    p.get("version").and_then(|v| v.as_str()) == Some(version)
+}
+
+/// 启动最开头调用：记一次启动尝试，并回答「要不要换回上一版」。`true` → 调用方应立刻
+/// [`handoff_restore_at`] 并退出（换回动作由帮助进程完成）。
+pub fn guard_start_at(root: &Path, version: &str) -> bool {
+    let now = now_ms();
+    let prev = read_boot_attempts_at(root);
+    let same = prev.as_ref().map(|p| p.version == version).unwrap_or(false);
+    let attempt = BootAttempt {
+        version: version.to_string(),
+        count: if same {
+            prev.as_ref().map(|p| p.count).unwrap_or(0).saturating_add(1)
+        } else {
+            1
+        },
+        first_start_ms: if same {
+            prev.as_ref().map(|p| p.first_start_ms).unwrap_or(now)
+        } else {
+            now
+        },
+        last_start_ms: now,
+    };
+    let recover = should_recover(
+        prev.as_ref(),
+        attempt.count,
+        version,
+        read_pending_at(root).as_ref(),
+        now,
+    );
+    // 已确认过一次的版本不必再计数（boot-ok 正常会清，这里兜住异常顺序）
+    if !recover {
+        let _ = write_boot_attempts_at(root, &attempt);
+    }
+    recover
+}
+
+/// `main` 里 `boot-ok` 写完之后调用：确认这次启动 OK，并给「退出式替换」收尾
+/// （pending 打勾 → 删 `.old` 与暂存目录）。
+pub fn confirm_boot_at(root: &Path, version: &str) {
+    clear_boot_attempts_at(root);
+    let Some(pending) = read_pending_at(root) else { return };
+    if pending.get("deferred").and_then(|v| v.as_bool()) != Some(true) {
+        return;
+    }
+    if pending.get("version").and_then(|v| v.as_str()) != Some(version) {
+        return;
+    }
+    if pending.get("confirmedAtMs").map(|v| !v.is_null()).unwrap_or(false) {
+        return;
+    }
+    let confirmed = json!({
+        "version": pending.get("version").cloned().unwrap_or(Value::Null),
+        "target": pending.get("target").cloned().unwrap_or(Value::Null),
+        "old": pending.get("old").cloned().unwrap_or(Value::Null),
+        "staged": pending.get("staged").cloned().unwrap_or(Value::Null),
+        "previousVersion": pending.get("previousVersion").cloned().unwrap_or(Value::Null),
+        "deferred": true,
+        "appliedAtMs": pending.get("appliedAtMs").cloned().unwrap_or(Value::Null),
+        "confirmedAtMs": now_ms(),
+    });
+    let _ = fsops::write_json_atomic(&pending_path(root), &confirmed);
+    // 新版本已验证 → 旧备份与已安装的暂存产物都可以清了
+    if let Some(old) = confirmed.get("old").and_then(|v| v.as_str()) {
+        let _ = remove_any(Path::new(old));
+    }
+    if let Some(staged) = confirmed.get("staged").and_then(|v| v.as_str()) {
+        if let Some(dir) = Path::new(staged).parent() {
+            let _ = remove_any(dir);
+        }
+    }
+    let _ = crate::tasklog::append(
+        "aibox",
+        "selfupdate",
+        &format!("deferred apply confirmed: {version} started fine"),
+    );
+}
+
+/// 崩溃环路自愈：把 `.old`（上一版）换回目标位置并重启。返回 `true` = 已交接，调用方退出。
+///
+/// 这不是常规路径：只有在「退出式静默更新换上的新版本连续两次都没能写启动证据」时才走。
+/// 换回动作照样交给帮助进程（运行中的文件不能自己覆盖），并顺手封禁该坏版本。
+pub fn handoff_restore_at(root: &Path, broken_version: &str) -> bool {
+    let Some(pending) = read_pending_at(root) else {
+        return false;
+    };
+    let Some(plan) = restore_plan_from(&pending, broken_version, std::process::id(), now_ms()) else {
+        return false;
+    };
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let plan_path = apply_path(root);
+    if write_plan_at(root, &plan).is_err() {
+        return false;
+    }
+    if spawn_helper_at(root, &exe, &plan_path).is_err() {
+        let _ = std::fs::remove_file(&plan_path);
+        return false;
+    }
+    let _ = mark_blocked_at(root, broken_version, "new version could not start");
+    write_notice_at(
+        root,
+        &Notice {
+            kind: "rollback".into(),
+            version: broken_version.to_string(),
+            reason: "new version did not finish starting".into(),
+            at_ms: now_ms(),
+        },
+    );
+    let _ = crate::tasklog::append(
+        "aibox",
+        "selfupdate",
+        &format!(
+            "recover: {broken_version} never started, restoring {}",
+            plan.version
+        ),
+    );
+    true
+}
+
+/// 从 `pending.json` 组装「换回上一版」的计划（纯逻辑，可单测）。
+///
+/// 必要条件：上一版版本号非空、`.old` 与目标都还在。缺一个就返回 `None`
+/// （没有可换回的备份时，只能让用户重新下载，绝不把目标挪走留下空位）。
+pub fn restore_plan_from(
+    pending: &Value,
+    broken_version: &str,
+    parent_pid: u32,
+    now: u64,
+) -> Option<ApplyPlan> {
+    let field = |k: &str| pending.get(k).and_then(|v| v.as_str()).map(|s| s.to_string());
+    let previous = field("previousVersion")?;
+    let target = field("target")?;
+    let old = field("old")?;
+    if previous.is_empty() || !Path::new(&target).exists() || !Path::new(&old).exists() {
+        return None;
+    }
+    let size = std::fs::metadata(&old).map(|m| m.len()).unwrap_or(0);
+    if size == 0 {
+        return None;
+    }
+    let target_path = Path::new(&target);
+    let name = target_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("AiBOX");
+    let adapter = if target_path.extension().and_then(|e| e.to_str()) == Some("app") {
+        Adapter::AppBundle
+    } else {
+        Adapter::Exe
+    };
+    Some(ApplyPlan {
+        // 换回的是上一版，所以「期望启动证据」的版本号 = 上一版
+        version: previous,
+        staged: old,
+        // 本地备份没有发布摘要可比 —— 空串 = 帮助进程跳过摘要校验
+        staged_sha256: String::new(),
+        staged_size: size,
+        target: target.clone(),
+        adapter,
+        old: target_path
+            .with_file_name(format!("{name}.broken"))
+            .to_string_lossy()
+            .into_owned(),
+        parent_pid,
+        created_at_ms: now,
+        previous_version: broken_version.to_string(),
+        restart: true,
+    })
 }
 
 /// App 启动时调用（**Tauri 起来之前**）：写启动证据 + 清理上次残留。
@@ -1189,6 +1516,8 @@ mod tests {
             old: old.to_string_lossy().into_owned(),
             parent_pid: std::process::id(),
             created_at_ms: 1_800_000_000_000,
+            previous_version: String::new(),
+            restart: true,
         }
     }
 
@@ -1307,6 +1636,8 @@ mod tests {
             old: root.join("AiBOX.exe.old").to_string_lossy().into_owned(),
             parent_pid: 1,
             created_at_ms: 1,
+            previous_version: "9.9.8".into(),
+            restart: true,
         }
     }
 
@@ -1570,5 +1901,206 @@ mod tests {
             .collect();
         assert!(left.is_empty(), "探测文件必须删掉");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── 退出时静默更新（deferred）+ 崩溃环路自愈 ───────────────────────
+
+    /// 老版本写下的 `apply.json` 没有新字段 → 必须照样能读（默认「换完重启」）。
+    #[test]
+    fn legacy_plan_json_defaults_to_restart() {
+        let legacy = json!({
+            "version": "9.9.9",
+            "staged": "/tmp/x",
+            "stagedSha256": "0".repeat(64),
+            "stagedSize": 1,
+            "target": "/tmp/AiBOX",
+            "adapter": "exe",
+            "old": "/tmp/AiBOX.old",
+            "parentPid": 1,
+            "createdAtMs": 1
+        });
+        let plan: ApplyPlan = serde_json::from_value(legacy).unwrap();
+        assert!(plan.restart, "缺字段 → 沿用「换完就重启」的旧语义");
+        assert_eq!(plan.previous_version, "");
+    }
+
+    #[test]
+    fn deferred_plan_roundtrips_through_json() {
+        let dir = tmpdir("plan-json");
+        let mut plan = ready(&dir);
+        plan.restart = false;
+        write_plan_at(&dir, &plan).unwrap();
+        let back = read_plan_at(&dir).unwrap();
+        assert!(!back.restart);
+        assert_eq!(back.previous_version, "9.9.8");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 退出式更新：换完**不重启**、不等启动证据，但 `.old` 必须留着（自愈要用）。
+    #[test]
+    fn helper_deferred_swaps_without_launching() {
+        let root = tmpdir("helper-deferred");
+        let mut plan = ready(&root);
+        plan.restart = false;
+        write_plan_at(&root, &plan).unwrap();
+        let mut host = FakeHost::new();
+        let out = run_helper_with(&plan, &root, &mut host);
+        assert!(out.applied, "{}", out.detail);
+        assert!(!out.verified);
+        assert!(!out.rolled_back);
+        assert!(host.launches.is_empty(), "退出式更新绝不能把 App 又拉起来");
+        assert_eq!(std::fs::read(&plan.target).unwrap(), b"new-build");
+        assert!(Path::new(&plan.old).exists(), "旧版本备份要留到下次启动确认");
+        assert!(Path::new(&plan.staged).exists(), "暂存产物也留到确认后再清");
+        assert!(!apply_path(&root).exists(), "apply.json 用完即删");
+        let pending: Value = read_json(&pending_path(&root)).unwrap();
+        assert_eq!(pending["deferred"], Value::Bool(true));
+        assert_eq!(pending["previousVersion"], Value::String("9.9.8".into()));
+        assert!(pending["confirmedAtMs"].is_null(), "还没确认");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn attempt(version: &str, count: u32, last_start_ms: u64) -> BootAttempt {
+        BootAttempt {
+            version: version.into(),
+            count,
+            first_start_ms: last_start_ms,
+            last_start_ms,
+        }
+    }
+
+    #[test]
+    fn should_recover_only_on_short_repeat_with_deferred_pending() {
+        let now = 1_000_000u64;
+        let pending = json!({"version": "0.1.50", "deferred": true});
+        // 正常情形：连续两次、间隔很短、同一个版本 → 换回上一版
+        assert!(should_recover(
+            Some(&attempt("0.1.50", 1, now - 3_000)),
+            2,
+            "0.1.50",
+            Some(&pending),
+            now
+        ));
+        // 只启动过一次 → 不下结论
+        assert!(!should_recover(
+            Some(&attempt("0.1.50", 1, now - 1_000)),
+            1,
+            "0.1.50",
+            Some(&pending),
+            now
+        ));
+        // 上次启动是很久以前（用户用完了才重开）→ 不算崩溃环路
+        assert!(!should_recover(
+            Some(&attempt("0.1.50", 1, now - CRASH_LOOP_WINDOW_MS - 1)),
+            2,
+            "0.1.50",
+            Some(&pending),
+            now
+        ));
+        // pending 不是 deferred（正常启动交接，有回滚保护）→ 不自愈
+        let normal = json!({"version": "0.1.50", "deferred": false});
+        assert!(!should_recover(
+            Some(&attempt("0.1.50", 1, now - 1_000)),
+            2,
+            "0.1.50",
+            Some(&normal),
+            now
+        ));
+        // pending 是别的版本 → 不碰
+        assert!(!should_recover(
+            Some(&attempt("0.1.50", 1, now - 1_000)),
+            2,
+            "0.1.50",
+            Some(&json!({"version": "0.1.49", "deferred": true})),
+            now
+        ));
+        // 没有任何记录 → 不自愈
+        assert!(!should_recover(None, 2, "0.1.50", Some(&pending), now));
+    }
+
+    #[test]
+    fn guard_start_counts_attempts_and_flags_recovery() {
+        let root = tmpdir("guard");
+        // 现场：退出式更新已换上 0.1.50，但上一轮启动没能写启动证据
+        fsops::write_json_atomic(
+            &pending_path(&root),
+            &json!({"version": "0.1.50", "deferred": true, "previousVersion": "0.1.49",
+                    "target": root.join("AiBOX").to_string_lossy(), "old": root.join("AiBOX.old").to_string_lossy(),
+                    "appliedAtMs": 1, "confirmedAtMs": Value::Null}),
+        )
+        .unwrap();
+        write_boot_attempts_at(&root, &attempt("0.1.50", 1, now_ms())).unwrap();
+        assert!(guard_start_at(&root, "0.1.50"), "第二次短命启动 → 换回上一版");
+        // 换成旧版本启动 → 计数重来、不自愈
+        assert!(!guard_start_at(&root, "0.1.49"));
+        assert_eq!(read_boot_attempts_at(&root).unwrap().version, "0.1.49");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn confirm_boot_clears_attempts_and_finishes_deferred_pending() {
+        let root = tmpdir("confirm");
+        let target = root.join("AiBOX");
+        let old = root.join("AiBOX.old");
+        let staged_dir = root.join("updates").join("0.1.50");
+        std::fs::create_dir_all(&staged_dir).unwrap();
+        let staged = staged_dir.join("AiBOX-0.1.50");
+        std::fs::write(&target, b"new").unwrap();
+        std::fs::write(&old, b"old").unwrap();
+        std::fs::write(&staged, b"new").unwrap();
+        fsops::write_json_atomic(
+            &pending_path(&root),
+            &json!({"version": "0.1.50", "deferred": true, "previousVersion": "0.1.49",
+                    "target": target.to_string_lossy(), "old": old.to_string_lossy(),
+                    "staged": staged.to_string_lossy(),
+                    "appliedAtMs": 1, "confirmedAtMs": Value::Null}),
+        )
+        .unwrap();
+        write_boot_attempts_at(&root, &attempt("0.1.50", 1, now_ms())).unwrap();
+        confirm_boot_at(&root, "0.1.50");
+        let pending: Value = read_json(&pending_path(&root)).unwrap();
+        assert!(!pending["confirmedAtMs"].is_null(), "确认后要打勾");
+        assert!(!old.exists(), "确认后旧备份可以删了");
+        assert!(!staged_dir.exists(), "已安装的暂存目录也可以清");
+        assert!(read_boot_attempts_at(&root).is_none(), "启动计数归零");
+        // 再确认一次是幂等的（不会把已删的 pending 又造出来）
+        confirm_boot_at(&root, "0.1.49");
+        assert!(read_json::<Value>(&pending_path(&root)).is_some());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn restore_plan_targets_previous_version_and_keeps_broken_build() {
+        let root = tmpdir("restore-plan");
+        let target = root.join("AiBOX");
+        let old = root.join("AiBOX.old");
+        std::fs::write(&target, b"new-build").unwrap();
+        std::fs::write(&old, b"old-build").unwrap();
+        let pending = json!({
+            "version": "0.1.50",
+            "deferred": true,
+            "previousVersion": "0.1.49",
+            "target": target.to_string_lossy(),
+            "old": old.to_string_lossy(),
+            "appliedAtMs": 1,
+            "confirmedAtMs": Value::Null
+        });
+        let plan = restore_plan_from(&pending, "0.1.50", 7, 99).unwrap();
+        assert_eq!(plan.version, "0.1.49", "期望的启动证据版本 = 上一版");
+        assert_eq!(plan.staged, old.to_string_lossy());
+        assert_eq!(plan.staged_size, b"old-build".len() as u64);
+        assert!(plan.staged_sha256.is_empty(), "本地备份没有发布摘要");
+        assert!(plan.old.ends_with("AiBOX.broken"), "坏版本留证据，不当场删");
+        assert!(plan.restart, "自愈换完要重启，用户才能马上用上");
+        assert_eq!(plan.previous_version, "0.1.50");
+        // 没有备份 / 没有上一版版本号 → 拒绝（绝不挪走目标留下空位）
+        assert!(restore_plan_from(&pending, "0.1.50", 7, 99).is_some());
+        let no_old = json!({"previousVersion": "0.1.49", "target": target.to_string_lossy(),
+                            "old": root.join("nope").to_string_lossy()});
+        assert!(restore_plan_from(&no_old, "0.1.50", 7, 99).is_none());
+        let no_prev = json!({"previousVersion": "", "target": target.to_string_lossy(),
+                             "old": old.to_string_lossy()});
+        assert!(restore_plan_from(&no_prev, "0.1.50", 7, 99).is_none());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

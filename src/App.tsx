@@ -144,9 +144,10 @@ export default function App() {
   const recordedRef = useRef<string | null>(null);
   // E1 内嵌诊断面板（同一任务连败 2 次触发；纯 reducer 可测）
   const [e1, rawE1] = useReducer(e1Reduce, createE1State());
-  const banner = useUpdateBanner();
   // 本体自动更新（阶段 1：60s 后首查 + 每 6h；装上应用时自动让路）
   const selfUpdate = useSelfUpdate(isBusyStatus(state.status));
+  // 黄条要看档位：install 档位改由「退出时静默更新」接管，不再弹黄条
+  const banner = useUpdateBanner(selfUpdate.state?.auto);
   const checks = useUpdateChecks();
   // 空闲预下载：已装应用有新版 + 常驻 IDLE → 后台静默预下主安装包（升级秒装闭环）
   usePrefetch(checks.appUpdates, state.status);
@@ -681,7 +682,7 @@ export default function App() {
           void openExternal(siteUrl("/download/", i18next.resolvedLanguage));
         } else if (e.payload.action === "quit") {
           if (state.status === "EXECUTE") setQuitConfirm(true);
-          else void api.appQuit().catch(() => undefined);
+          else void api.appQuit(isBusyStatus(state.status)).catch(() => undefined);
         }
       }),
     [recheckAppUpdates, banner.recheck, state.status, i18next.resolvedLanguage],
@@ -1374,7 +1375,7 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setQuitConfirm(false);
-                    void api.appQuit().catch(() => undefined);
+                    void api.appQuit(true).catch(() => undefined);
                   }}
                   className="rounded-[4px] bg-aibox-danger px-4 py-2 font-display text-sm font-semibold text-aibox-bg"
                 >

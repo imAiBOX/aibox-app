@@ -1097,8 +1097,20 @@ pub fn tray_sync(ui: crate::tray::TrayUi) -> Cmd<()> {
 }
 
 /// 退出（真正结束进程；托盘「退出」经前端确认后调用）。
+///
+/// `busy` = 正在装应用。此时**不做**退出式静默更新：安装队列本就会被杀，换文件只会把
+/// 「半装状态」留给下次启动；这种情形交给下次启动的兜底交接。
+///
+/// 否则（档位 `update.auto=install` + 已有校验通过的暂存版本）→ 写计划、拉起帮助进程，
+/// 由它在进程退净后换文件；换完**不重启**，用户下次打开就是新版。全程无提示、无操作。
 #[tauri::command]
-pub fn app_quit(app: AppHandle) {
+pub fn app_quit(app: AppHandle, busy: Option<bool>) {
+    if !busy.unwrap_or(false) {
+        let root = aibox_core::applyupdate::root_dir();
+        if aibox_core::applyupdate::try_auto_apply_on_exit_at(&root, env!("CARGO_PKG_VERSION")) {
+            tasklog_append_selfupdate("quit: deferred update handed off, exiting now");
+        }
+    }
     app.exit(0);
 }
 
