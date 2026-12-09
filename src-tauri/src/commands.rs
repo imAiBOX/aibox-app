@@ -1114,6 +1114,25 @@ pub fn app_quit(app: AppHandle, busy: Option<bool>) {
     app.exit(0);
 }
 
+/// 读公告/广告本地缓存（原始 JSON 文本；没有 / 坏文件 → null）。
+///
+/// 右栏内容位是可选装饰：读不到就什么都不显示，绝不让空闲页出现错误态。
+#[tauri::command]
+pub async fn board_cache_get() -> Cmd<Option<String>> {
+    blocking(|| {
+        Ok(aibox_core::board::read_cache_at(&aibox_core::paths::aibox_root())
+            .map(|v| v.to_string()))
+    })
+    .await
+}
+
+/// 写公告/广告本地缓存（形状/体积不合法 → 报错，前端静默忽略即可）。
+#[tauri::command]
+pub async fn board_cache_set(text: String) -> Cmd<()> {
+    blocking(move || aibox_core::board::write_cache_at(&aibox_core::paths::aibox_root(), &text))
+        .await
+}
+
 /// 「使用系统代理」开关状态（默认开 = 自动跟随 Windows 系统代理）。
 #[tauri::command]
 pub fn net_use_system_proxy_get() -> Cmd<bool> {

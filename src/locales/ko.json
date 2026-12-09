@@ -744,5 +744,11 @@
     "resetWarning": "이 설치의 통계 연속성이 여기서 끊깁니다.",
     "resetDone": "식별자를 초기화했습니다. 이제부터 새 무작위 ID를 사용합니다.",
     "failed": "설정을 저장하지 못했습니다. 다시 시도하세요."
+  },
+  "board": {
+    "announcement": "공지",
+    "ad": "광고",
+    "sponsored": "스폰서",
+    "openLink": "링크 열기"
   }
 }

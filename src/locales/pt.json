@@ -798,5 +798,11 @@
     "resetWarning": "As estatísticas desta instalação vão quebrar a partir daqui.",
     "resetDone": "Identificador redefinido. Um novo ID aleatório será usado de agora em diante.",
     "failed": "Não foi possível salvar a opção. Tente de novo."
+  },
+  "board": {
+    "announcement": "Aviso",
+    "ad": "Anúncio",
+    "sponsored": "Patrocinado",
+    "openLink": "Abrir link"
   }
 }

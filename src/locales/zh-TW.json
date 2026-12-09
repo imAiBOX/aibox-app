@@ -744,5 +744,11 @@
     "resetWarning": "這台電腦的統計連續性會從此中斷。",
     "resetDone": "識別碼已重設。此後會使用新的隨機識別碼。",
     "failed": "設定沒有儲存成功，請再試一次。"
+  },
+  "board": {
+    "announcement": "公告",
+    "ad": "廣告",
+    "sponsored": "贊助",
+    "openLink": "開啟連結"
   }
 }

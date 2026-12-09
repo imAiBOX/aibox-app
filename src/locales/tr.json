@@ -771,5 +771,11 @@
     "resetWarning": "Bu kuruluma ait istatistikler bundan sonra bozulacak.",
     "resetDone": "Tanımlayıcı sıfırlandı. Bundan sonra yeni bir rastgele kimlik kullanılacak.",
     "failed": "Ayar kaydedilemedi. Yeniden deneyin."
+  },
+  "board": {
+    "announcement": "Duyuru",
+    "ad": "Reklam",
+    "sponsored": "Sponsorlu",
+    "openLink": "Bağlantıyı aç"
   }
 }

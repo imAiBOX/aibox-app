@@ -744,5 +744,11 @@
     "resetWarning": "Số liệu thống kê của bản cài này sẽ bị đứt đoạn từ đây.",
     "resetDone": "Đã đặt lại mã định danh. Từ giờ sẽ dùng một mã ngẫu nhiên mới.",
     "failed": "Không lưu được thiết lập. Hãy thử lại."
+  },
+  "board": {
+    "announcement": "Thông báo",
+    "ad": "Quảng cáo",
+    "sponsored": "Được tài trợ",
+    "openLink": "Mở liên kết"
   }
 }

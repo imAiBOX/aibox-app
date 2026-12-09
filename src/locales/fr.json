@@ -798,5 +798,11 @@
     "resetWarning": "Les statistiques de cette installation seront rompues à partir de maintenant.",
     "resetDone": "Identifiant réinitialisé. Un nouvel identifiant aléatoire sera utilisé désormais.",
     "failed": "Impossible d’enregistrer le réglage. Réessayez."
+  },
+  "board": {
+    "announcement": "Information",
+    "ad": "Publicité",
+    "sponsored": "Sponsorisé",
+    "openLink": "Ouvrir le lien"
   }
 }

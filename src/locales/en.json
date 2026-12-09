@@ -771,5 +771,11 @@
     "resetWarning": "Statistics for this install will break from here on.",
     "resetDone": "Identifier reset. A new random ID will be used from now on.",
     "failed": "Could not save the setting. Try again."
+  },
+  "board": {
+    "announcement": "Announcement",
+    "ad": "Ad",
+    "sponsored": "Sponsored",
+    "openLink": "Open link"
   }
 }

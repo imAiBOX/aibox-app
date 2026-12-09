@@ -744,5 +744,11 @@
     "resetWarning": "这台机器的统计连续性会从此断开。",
     "resetDone": "标识已重置。此后使用新的随机标识。",
     "failed": "设置没保存成功，请再试一次。"
+  },
+  "board": {
+    "announcement": "公告",
+    "ad": "广告",
+    "sponsored": "赞助",
+    "openLink": "打开链接"
   }
 }

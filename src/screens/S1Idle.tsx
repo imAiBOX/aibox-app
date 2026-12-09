@@ -9,6 +9,8 @@ import type { AppIndex, AppIndexEntry, AppUpdateRow } from "../net/client";
 import { recommendApps } from "../state/recommend";
 import { KEY_HUB_MIN_COVERAGE, keyProviderCoverage, sharedKeyProvider } from "../state/keyHub";
 import { isMacPlatform } from "../platform";
+import BoardPanel from "../components/BoardPanel";
+import { useBoard } from "../hooks/useBoard";
 import {
   ALL_CATEGORIES,
   deriveCategories,
@@ -106,6 +108,8 @@ export default function S1Idle({
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.resolvedLanguage ?? "en";
+  // 右栏内容位（公告 / 广告）：无投放 → null，什么都不画（不占位）
+  const boardItem = useBoard(lang);
   const [updatesOpen, setUpdatesOpen] = useState(false);
   /** 分类 chips（默认 All）+ 搜索框；过滤经 175ms 防抖后与分类组合生效 */
   const [category, setCategory] = useState(ALL_CATEGORIES);
@@ -520,6 +524,9 @@ export default function S1Idle({
         >
           {t("s1.doctorOpen")}
         </button>
+        {/* 体检按钮下方的那片空白 = 公告 / 广告位（坐位 1）。主流量的位置永远留给体检入口，
+            内容块放在它下面、不加动效、不带焦点，没有投放时整块不存在。 */}
+        <BoardPanel item={boardItem} />
       </aside>
     </div>
   );

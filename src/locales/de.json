@@ -771,5 +771,11 @@
     "resetWarning": "Die Statistik für diese Installation bricht von hier an ab.",
     "resetDone": "Kennung zurückgesetzt. Ab jetzt wird eine neue zufällige Kennung verwendet.",
     "failed": "Die Einstellung ließ sich nicht speichern. Versuchen Sie es erneut."
+  },
+  "board": {
+    "announcement": "Mitteilung",
+    "ad": "Anzeige",
+    "sponsored": "Gesponsert",
+    "openLink": "Link öffnen"
   }
 }

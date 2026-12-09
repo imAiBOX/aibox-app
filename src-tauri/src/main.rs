@@ -198,6 +198,8 @@ fn main() {
             commands::manage_manifest_list,
             commands::tray_sync,
             commands::app_quit,
+            commands::board_cache_get,
+            commands::board_cache_set,
             commands::autostart_get,
             commands::autostart_set,
             // 后台预下载（空闲资源榨干）

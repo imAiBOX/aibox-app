@@ -798,5 +798,11 @@
     "resetWarning": "Las estadísticas de esta instalación se cortarán a partir de ahora.",
     "resetDone": "Identificador restablecido. A partir de ahora se usará uno nuevo aleatorio.",
     "failed": "No se pudo guardar el ajuste. Inténtalo de nuevo."
+  },
+  "board": {
+    "announcement": "Aviso",
+    "ad": "Anuncio",
+    "sponsored": "Patrocinado",
+    "openLink": "Abrir enlace"
   }
 }

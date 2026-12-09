@@ -718,6 +718,10 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
       return undefined as T;
     case "app_quit":
       return undefined as T;
+    case "board_cache_get":
+      return null as T;
+    case "board_cache_set":
+      return undefined as T;
     case "ui_lang_get":
       return mockUiLangGet() as T;
     case "ui_lang_set":
@@ -857,6 +861,9 @@ export const api = {
   traySync: (ui: TraySync) => invoke<void>("tray_sync", { ui }),
   /** 退出（真正结束进程） */
   appQuit: (busy = false) => invoke<void>("app_quit", { busy }),
+  /** 公告/广告本地缓存（`~/.aibox/board.json` 原始 JSON 文本；无 → null） */
+  boardCacheGet: () => invoke<string | null>("board_cache_get"),
+  boardCacheSet: (text: string) => invoke<void>("board_cache_set", { text }),
   autostartGet: () => invoke<AutostartState>("autostart_get"),
   /** 即时生效；失败返回 error（设置页人话提示） */
   autostartSet: (enabled: boolean) => invoke<AutostartState>("autostart_set", { enabled }),

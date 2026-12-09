@@ -744,5 +744,11 @@
     "resetWarning": "Statistik untuk pemasangan ini akan terputus mulai sekarang.",
     "resetDone": "Pengenal sudah diatur ulang. ID acak baru akan dipakai mulai sekarang.",
     "failed": "Pengaturan tidak bisa disimpan. Coba lagi."
+  },
+  "board": {
+    "announcement": "Pengumuman",
+    "ad": "Iklan",
+    "sponsored": "Bersponsor",
+    "openLink": "Buka tautan"
   }
 }
