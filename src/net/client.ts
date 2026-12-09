@@ -761,6 +761,7 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
     case "selfupdate_stage":
       return mockSelfUpdateStage() as T;
     case "selfupdate_apply":
+    case "selfupdate_idle_apply":
       return mockSelfUpdateApply() as T;
     case "selfupdate_notice":
       return mockSelfUpdateNotice() as T;
@@ -911,6 +912,8 @@ export const api = {
    * 用户主动点不受「该版本被自动封禁」限制（Rust 侧会先清封禁记录）。
    */
   selfUpdateApply: () => invoke<ApplyOutcome>("selfupdate_apply"),
+  /** 空闲静默升级（不弹窗口、失败静默）：只有前端判定「用户很久没动了」才调 */
+  selfUpdateIdleApply: () => invoke<ApplyOutcome>("selfupdate_idle_apply"),
   /** 取走「上次更新留下的提示」（回滚/替换失败）；读完即删 → 只能取一次 */
   selfUpdateNotice: () => invoke<SelfUpdateNotice | null>("selfupdate_notice"),
   /** 匿名遥测开关 + 标识预览（设置-隐私页首屏） */

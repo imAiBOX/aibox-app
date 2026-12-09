@@ -173,6 +173,7 @@ fn main() {
             commands::selfupdate_check,
             commands::selfupdate_stage,
             commands::selfupdate_apply,
+            commands::selfupdate_idle_apply,
             commands::selfupdate_notice,
             commands::selfupdate_source_set,
             // 匿名使用遥测（默认开，可一键关；只发设备画像 + 事件类型）
@@ -211,6 +212,14 @@ fn main() {
             commands::channel_types,
         ])
         .setup(|app| {
+            // 空闲静默升级换完文件后的重启：带 `--aibox-silent` → **不弹主窗口**，只留托盘。
+            // 这是「无感」的最后一步：用户没点退出，是我们趁他不用时换成新版，
+            // 再把窗口推到他脸上就是打扰。下标 0 以外的行为一律不变。
+            if std::env::args().any(|a| a == aibox_core::applyupdate::SILENT_FLAG) {
+                if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
+                    let _ = w.hide();
+                }
+            }
             // 托盘/自启失败不阻塞启动（仅记日志；自启失败可在设置页重试）
             if let Err(e) = tray::init(app.handle()) {
                 eprintln!("[aibox] tray init failed: {e}");

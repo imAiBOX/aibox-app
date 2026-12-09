@@ -55,6 +55,7 @@ import Settings from "./screens/Settings";
 import S8Manage from "./screens/S8Manage";
 import SmartScreen from "./screens/SmartScreen";
 import { useUpdateBanner, OFFICIAL_DOWNLOAD_URL } from "./hooks/useUpdateBanner";
+import { useIdleApply } from "./hooks/useIdleApply";
 import { useSelfUpdate } from "./hooks/useSelfUpdate";
 import { isBusyStatus, noticeTextKey, progressPercent } from "./state/selfUpdate";
 import { useUpdateChecks } from "./hooks/useUpdateChecks";
@@ -146,6 +147,12 @@ export default function App() {
   const [e1, rawE1] = useReducer(e1Reduce, createE1State());
   // 本体自动更新（阶段 1：60s 后首查 + 每 6h；装上应用时自动让路）
   const selfUpdate = useSelfUpdate(isBusyStatus(state.status));
+  // 常驻托盘的用户可能几个月不点「退出」：闲下来时悄悄换成新版并静默重启（不出窗口）
+  useIdleApply({
+    auto: selfUpdate.state?.auto,
+    staged: selfUpdate.staged,
+    status: state.status,
+  });
   // 黄条要看档位：install 档位改由「退出时静默更新」接管，不再弹黄条
   const banner = useUpdateBanner(selfUpdate.state?.auto);
   const checks = useUpdateChecks();

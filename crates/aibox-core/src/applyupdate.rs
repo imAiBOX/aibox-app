@@ -59,6 +59,8 @@ use std::path::{Path, PathBuf};
 pub const HELPER_FLAG: &str = "--apply-update";
 /// 帮助进程「装完重开」参数（当前总是带；保留位便于日后加「不重开」模式）。
 pub const HELPER_RELAUNCH: &str = "--relaunch";
+/// 静默重启标记：新进程启动时不弹主窗口（空闲静默升级用，见 `try_idle_apply_at`）。
+pub const SILENT_FLAG: &str = "--aibox-silent";
 
 pub const APPLY_FILE: &str = "apply.json";
 pub const PENDING_FILE: &str = "pending.json";
@@ -123,10 +125,21 @@ pub struct ApplyPlan {
     ///   绝不能自己把窗口又拉起来（那等于「关不掉」）。启动证据由下次启动补写。
     #[serde(default = "default_restart")]
     pub restart: bool,
+    /// 重启时带 `--aibox-silent`：新进程**不弹主窗口**，只在托盘常驻。
+    ///
+    /// 只给「空闲静默升级」用：用户没关 App，是我们趁他不用的时候换成新版并重启，
+    /// 此时把窗口推到他脸上就是打扰。手动「重启并更新」和启动交接都保持 `false`。
+    #[serde(default)]
+    pub silent: bool,
 }
 
 fn default_restart() -> bool {
     true
+}
+
+/// 「静默重启」是否真的生效：只有**会重启**的交接才允许静默（不重启就没人需要隐藏窗口）。
+pub fn silent_effective(restart: bool, silent: bool) -> bool {
+    silent && restart
 }
 
 /// `boot-ok.json`：新版本「起来了」的唯一证据。
@@ -272,6 +285,7 @@ pub fn plan_for(root: &Path, staged: &StagedRelease, exe: &Path) -> CoreResult<A
         created_at_ms: now_ms(),
         previous_version: String::new(),
         restart: true,
+        silent: false,
     })
 }
 
@@ -607,15 +621,31 @@ fn free_bytes(dir: &Path) -> Option<u64> {
 
 /// 拉起一个进程（detached：不继承标准句柄，父进程退出后继续跑）。
 pub fn launch_detached(target: &Path) -> CoreResult<u32> {
+    launch_detached_with(target, false)
+}
+
+/// 同 [`launch_detached`]，`silent=true` 时带上 [`SILENT_FLAG`]（新进程只在托盘）。
+pub fn launch_detached_with(target: &Path, silent: bool) -> CoreResult<u32> {
     #[cfg(target_os = "macos")]
     {
         use std::process::Command;
         // bundle → `open`；裸二进制（非 bundle 安装）→ 直接 exec
-        let child = if target.extension().and_then(|e| e.to_str()) == Some("app") {
-            Command::new("open").arg("-n").arg(target).spawn()
+        let mut cmd = if target.extension().and_then(|e| e.to_str()) == Some("app") {
+            // `open -n <app> --args ...` 才能把参数传进 App 内部
+            let mut c = Command::new("open");
+            c.arg("-n").arg(target);
+            if silent {
+                c.arg("--args").arg(SILENT_FLAG);
+            }
+            c
         } else {
-            Command::new(target).spawn()
+            let mut c = Command::new(target);
+            if silent {
+                c.arg(SILENT_FLAG);
+            }
+            c
         };
+        let child = cmd.spawn();
         return child
             .map(|c| c.id())
             .map_err(|e| CoreError::new("SELFUPDATE_LAUNCH", format!("launch: {e}")));
@@ -623,6 +653,9 @@ pub fn launch_detached(target: &Path) -> CoreResult<u32> {
     #[cfg(not(target_os = "macos"))]
     {
         let mut cmd = std::process::Command::new(target);
+        if silent {
+            cmd.arg(SILENT_FLAG);
+        }
         cmd.stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
@@ -732,7 +765,7 @@ impl HelperHost for RealHost {
 
     fn launch(&mut self, plan: &ApplyPlan) -> CoreResult<u32> {
         self.launched_at_ms = now_ms();
-        launch_detached(Path::new(&plan.target))
+        launch_detached_with(Path::new(&plan.target), plan.silent)
     }
 
     fn kill(&mut self, pid: u32) {
@@ -1106,7 +1139,7 @@ pub fn spawn_helper_at(root: &Path, exe: &Path, plan_path: &Path) -> CoreResult<
 
 /// 准备并交接一次替换：写 `apply.json` → 拉起帮助进程 → 返回（调用方随后退出 App）。
 pub fn handoff(root: &Path, staged: &StagedRelease, exe: &Path) -> CoreResult<ApplyPlan> {
-    handoff_with(root, staged, exe, "", true)
+    handoff_with(root, staged, exe, "", true, false)
 }
 
 /// 同 [`handoff`]，但可指定「替换前的版本」与「换完是否重启」。
@@ -1116,10 +1149,12 @@ pub fn handoff_with(
     exe: &Path,
     previous_version: &str,
     restart: bool,
+    silent: bool,
 ) -> CoreResult<ApplyPlan> {
     let mut plan = plan_for(root, staged, exe)?;
     plan.previous_version = previous_version.to_string();
     plan.restart = restart;
+    plan.silent = silent_effective(restart, silent);
     let plan_path = apply_path(root);
     write_plan_at(root, &plan)?;
     if let Err(e) = spawn_helper_at(root, exe, &plan_path) {
@@ -1161,7 +1196,7 @@ pub fn try_auto_apply_at(root: &Path, current_version: &str) -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return false;
     };
-    match handoff_with(root, &staged, &exe, current_version, true) {
+    match handoff_with(root, &staged, &exe, current_version, true, false) {
         Ok(plan) => {
             let _ = crate::tasklog::append(
                 "aibox",
@@ -1184,6 +1219,42 @@ pub fn try_auto_apply_at(root: &Path, current_version: &str) -> bool {
     }
 }
 
+/// **空闲静默应用**（`update.auto=install`）：用户没关 App，但已经很久没在用 →
+/// 换成新版并**静默重启**（新进程带 `--aibox-silent`，不弹窗口，只在托盘）。
+///
+/// 为什么需要它：AiBOX 是常驻托盘的，很多人几个月不点「退出」，
+/// 只在退出时换文件的话，这些人永远拿不到新版。四条拒绝条件与自动交接一致
+/// （档位 / 暂存 / 已封禁 / 有 apply.json），另外 `silent` 必须真的能重启。
+pub fn try_idle_apply_at(root: &Path, current_version: &str) -> bool {
+    let Some(staged) = auto_apply_candidate(root, current_version) else {
+        return false;
+    };
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    match handoff_with(root, &staged, &exe, current_version, true, true) {
+        Ok(plan) => {
+            let _ = crate::tasklog::append(
+                "aibox",
+                "selfupdate",
+                &format!(
+                    "idle silent apply: {} -> {} (adapter={:?})",
+                    current_version, plan.version, plan.adapter
+                ),
+            );
+            true
+        }
+        Err(e) => {
+            let _ = crate::tasklog::append(
+                "aibox",
+                "selfupdate",
+                &format!("idle apply failed [{}]: {}", e.code, e.human),
+            );
+            false
+        }
+    }
+}
+
 /// 退出时静默应用（`update.auto=install`）：写计划 → 拉起帮助进程换文件 → 返回 `true`
 /// （调用方随后立刻退出）。换完**不重启**，用户下次打开就是新版。
 ///
@@ -1196,7 +1267,7 @@ pub fn try_auto_apply_on_exit_at(root: &Path, current_version: &str) -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return false;
     };
-    match handoff_with(root, &staged, &exe, current_version, false) {
+    match handoff_with(root, &staged, &exe, current_version, false, false) {
         Ok(plan) => {
             let _ = crate::tasklog::append(
                 "aibox",
@@ -1437,6 +1508,7 @@ pub fn restore_plan_from(
         parent_pid,
         created_at_ms: now,
         previous_version: broken_version.to_string(),
+        silent: false,
         restart: true,
     })
 }
@@ -1518,6 +1590,7 @@ mod tests {
             created_at_ms: 1_800_000_000_000,
             previous_version: String::new(),
             restart: true,
+            silent: false,
         }
     }
 
@@ -1548,6 +1621,7 @@ mod tests {
         launched_at: u64,
         launched_pid: u32,
         launches: Vec<String>,
+        launched_silent: Vec<bool>,
         killed: Vec<u32>,
         logs: Vec<String>,
     }
@@ -1562,6 +1636,7 @@ mod tests {
                 launched_at: 0,
                 launched_pid: 4242,
                 launches: Vec::new(),
+                launched_silent: Vec::new(),
                 killed: Vec::new(),
                 logs: Vec::new(),
             }
@@ -1589,6 +1664,7 @@ mod tests {
         }
         fn launch(&mut self, plan: &ApplyPlan) -> CoreResult<u32> {
             self.launches.push(plan.target.clone());
+            self.launched_silent.push(plan.silent);
             self.launched_at = self.clock;
             Ok(self.launched_pid)
         }
@@ -1638,6 +1714,20 @@ mod tests {
             created_at_ms: 1,
             previous_version: "9.9.8".into(),
             restart: true,
+            silent: false,
+        }
+    }
+
+    /// 造一个「有暂存产物」的 `StagedRelease`（不依赖真实下载目录）。
+    fn staged_release(root: &Path, version: &str) -> StagedRelease {
+        let plan = ready(root);
+        StagedRelease {
+            version: version.to_string(),
+            file_name: "AiBOX-v9.9.9".to_string(),
+            path: plan.staged.clone(),
+            sha256: plan.staged_sha256.clone(),
+            size: plan.staged_size,
+            staged_at_ms: 1,
         }
     }
 
@@ -1934,6 +2024,52 @@ mod tests {
         assert!(!back.restart);
         assert_eq!(back.previous_version, "9.9.8");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 空闲静默升级：`silent` 只在「真的重启」时才有意义（不重启时必须落回 false）。
+    #[test]
+    fn silent_flag_requires_restart() {
+        // 规则本身（不碰文件系统：handoff_with 会真拉帮助进程）
+        assert!(silent_effective(true, true));
+        assert!(!silent_effective(false, true), "退出式更新不重启 → 不许带静默标记");
+        assert!(!silent_effective(true, false), "手动重启要出窗口");
+
+        let root = tmpdir("plan-silent");
+        let staged = staged_release(&root, "9.9.9");
+        let plan = plan_for(&root, &staged, Path::new("/tmp/AiBOX")).unwrap();
+        assert!(!plan.silent, "默认不是静默重启");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// 老 `apply.json`（没有 `silent` 字段）读出来必须是「不静默」——绝不凭空改行为。
+    #[test]
+    fn legacy_plan_json_defaults_to_not_silent() {
+        let legacy = json!({
+            "version": "9.9.9",
+            "staged": "/tmp/x",
+            "stagedSha256": "0".repeat(64),
+            "stagedSize": 1,
+            "target": "/tmp/AiBOX",
+            "adapter": "exe",
+            "old": "/tmp/AiBOX.old",
+            "parentPid": 1,
+            "createdAtMs": 1
+        });
+        let plan: ApplyPlan = serde_json::from_value(legacy).unwrap();
+        assert!(!plan.silent);
+    }
+
+    /// 帮助进程重启时把 `silent` 原样传给新进程（新进程据此不弹窗口）。
+    #[test]
+    fn helper_passes_silent_flag_to_relaunch() {
+        let root = tmpdir("helper-silent");
+        let mut plan = ready(&root);
+        plan.silent = true;
+        write_plan_at(&root, &plan).unwrap();
+        let mut host = FakeHost::new();
+        let out = run_helper_with(&plan, &root, &mut host);
+        assert!(out.applied, "{}", out.detail);
+        assert_eq!(host.launched_silent, vec![true]);
     }
 
     /// 退出式更新：换完**不重启**、不等启动证据，但 `.old` 必须留着（自愈要用）。

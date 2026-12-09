@@ -1645,6 +1645,49 @@ pub async fn selfupdate_apply(app: AppHandle) -> Cmd<ApplyOutcome> {
     }
 }
 
+/// 空闲静默升级：用户长时间没用 AiBOX（窗口在托盘、没有任务在跑）时，
+/// 悄悄换成新版并**静默重启**（新进程带 `--aibox-silent`，不弹窗口）。
+///
+/// 拒绝条件全在 Rust 侧再判一遍（前端只是提议）：
+/// 档位必须是 `install`、必须有比当前新的暂存版本、该版本没被自动封禁、没有未走完的交接。
+/// 有任务在跑直接拒绝——换版本会把正在下载/安装的东西全作废。
+#[tauri::command]
+pub async fn selfupdate_idle_apply(app: AppHandle) -> Cmd<ApplyOutcome> {
+    let root = selfupdate::staging_root();
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let outcome = blocking(move || {
+        if !state::jobs().is_empty() {
+            return Ok(ApplyOutcome {
+                status: "busy".into(),
+                version: None,
+                detail: None,
+            });
+        }
+        if !aibox_core::applyupdate::try_idle_apply_at(&root, &current) {
+            return Ok(ApplyOutcome {
+                status: "skipped".into(),
+                version: None,
+                detail: None,
+            });
+        }
+        Ok(ApplyOutcome {
+            status: "handed-off".into(),
+            version: None,
+            detail: None,
+        })
+    })
+    .await?;
+    if outcome.status == "handed-off" {
+        // 帮助进程正等我们退出；给 IPC 回包留一点时间
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            handle.exit(0);
+        });
+    }
+    Ok(outcome)
+}
+
 /// 取走「上次更新留下的提示」（回滚 / 替换失败）；无 → null。
 #[tauri::command]
 pub async fn selfupdate_notice() -> Cmd<Option<aibox_core::applyupdate::Notice>> {
