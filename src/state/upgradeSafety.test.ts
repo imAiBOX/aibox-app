@@ -22,10 +22,12 @@ describe("升级安全闸门", () => {
     const r = upgradeSafety(silly, "macos");
     expect(r.safe).toBe(false);
     expect(r.unsafePaths).toEqual(["SillyTavern"]);
+    expect(r.rebuildPaths).toEqual([]);
   });
 
   it("dataPaths 补上 ~/SillyTavern 后 → 放行", () => {
-    expect(upgradeSafety(sillyFixed, "macos")).toEqual({ safe: true, unsafePaths: [] });
+    // 已覆盖 → 可升级，但要告诉用户「这个目录会被重建」（G1 确认卡用）
+    expect(upgradeSafety(sillyFixed, "macos")).toEqual({ safe: true, unsafePaths: [], rebuildPaths: ["SillyTavern"] });
   });
 
   it("只看本机平台的包（Windows 包不该拦住 mac 升级）", () => {

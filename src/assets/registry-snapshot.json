@@ -1094,8 +1094,7 @@
       "difficulty": 4,
       "popularity": 2,
       "platforms": [
-        "windows",
-        "macos"
+        "windows"
       ],
       "status": "stable",
       "providers": [

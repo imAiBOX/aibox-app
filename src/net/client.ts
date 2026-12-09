@@ -368,6 +368,12 @@ export interface TaskLogRead {
 
 /** ExecTask（exec_install payload；appId 为可选扩展字段，任务日志用） */
 /** 应用签名 / 公证状态（Rust `appsig::SignatureInfo`；`unknown` 不会返回给前端） */
+/** `path_exists` 的单条结果（原始路径 + 是否存在）。 */
+export interface PathStatus {
+  path: string;
+  exists: boolean;
+}
+
 export interface SignatureInfo {
   /** `.app` 包路径（探测命令里解析不到时为 null） */
   bundle: string | null;
@@ -752,6 +758,9 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
       return mockPrefetchStart(String(args.appId ?? "")) as T;
     case "reveal_dir":
       return undefined as T;
+    case "path_exists":
+      // 浏览器预览：没有真实文件系统 → 全部当作存在（自检卡显示「都在」）
+      return ((args.paths as string[] | undefined) ?? []).map((p) => ({ path: p, exists: true })) as T;
     case "selfupdate_status":
       return mockSelfUpdateStatus() as T;
     case "selfupdate_auto_set":
@@ -837,6 +846,8 @@ export const api = {
   savePlan: (plan: unknown) => invoke<string>("save_plan", { plan }),
   /** 打开目录（让用户看见「装到哪了」）——路径里的 ~ 由 Rust 侧展开 */
   revealDir: (path: string) => invoke<void>("reveal_dir", { path }),
+  /** 路径存在性（升级后自检；只回是/否，不读内容） */
+  pathExists: (paths: string[]) => invoke<PathStatus[]>("path_exists", { paths }),
   updateCheck: () => invoke<UpdateInfo>("update_check"),
   /** 已装应用更新检查（Rust 读 install-manifest + 拉 registry 比对；4h 缓存门控在 TS） */
   checkAppUpdates: () => invoke<AppUpdateRow[]>("check_app_updates"),

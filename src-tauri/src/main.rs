@@ -141,6 +141,7 @@ fn main() {
             commands::registry_app,
             // 网络（net 层）
             commands::reveal_dir,
+            commands::path_exists,
             commands::net_region,
             commands::net_region_set,
             commands::net_use_system_proxy_get,

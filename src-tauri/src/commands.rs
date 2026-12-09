@@ -123,6 +123,34 @@ pub async fn registry_app(id: String) -> Cmd<Value> {
 ///   被改就能让系统打开任意目录（快捷方式、网络位置 → 信息泄露 / 钓鱼）。
 ///   Rust 侧兜底：展开 `~` → canonicalize（解析软链）→ 必须落在 canonical home 之内，
 ///   否则 `REVEAL_FORBIDDEN`。
+/// 路径是否存在（升级后自检用：只回答是/否，不读内容、不打开任何东西）。
+///
+/// 为什么需要它：升级是「删目录 + 重新解包」，最坏情况是数据目录被删掉而用户不知道。
+/// 自检卡要能说「你声明的 3 个数据目录都还在」，而不是让用户自己去 Finder 里数。
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PathStatus {
+    pub path: String,
+    pub exists: bool,
+}
+
+#[tauri::command]
+pub async fn path_exists(paths: Vec<String>) -> Cmd<Vec<PathStatus>> {
+    blocking(move || {
+        Ok(paths
+            .into_iter()
+            .map(|raw| {
+                let expanded = paths::expand(&raw);
+                PathStatus {
+                    path: raw,
+                    exists: expanded.exists(),
+                }
+            })
+            .collect())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn reveal_dir(path: String) -> Cmd<()> {
     let p = paths::expand(&path);

@@ -1286,6 +1286,7 @@ export default function App() {
           <S7Done
             state={state}
             dataPaths={state.plan?.dataPaths ?? resolveDataPaths(manifest, state.scan?.os.platform)}
+            upgradeBackup={upgradeBackup}
             onRestart={() => dispatch({ type: "RESTART" })}
           />
         )}

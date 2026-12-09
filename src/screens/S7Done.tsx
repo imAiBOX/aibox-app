@@ -7,15 +7,19 @@ import type { MachineState } from "../state";
 import { appGuideUrl, siteUrl } from "../lib/links";
 import { signatureNotice, signatureProbeCmd, type SignatureNotice } from "../lib/appsig";
 import { api, type SignatureInfo } from "../net/client";
+import UpgradeSelfCheck from "../components/UpgradeSelfCheck";
 
 export default function S7Done({
   state,
   dataPaths,
+  upgradeBackup,
   onRestart,
 }: {
   state: MachineState;
   /** 该应用的数据/配置目录（registry maintenance.dataPaths；完成页告诉用户「装到哪了」） */
   dataPaths?: string[];
+  /** 升级前备份目录（升级场景才有；自检卡里给「打开备份」入口） */
+  upgradeBackup?: { appId: string; path: string; at: number } | null;
   onRestart: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -126,6 +130,17 @@ export default function S7Done({
             )}
           </details>
         </section>
+      )}
+
+      {/* 升级后自检（G3）：版本真的换过来了吗 / 数据目录还在吗 / 万一有问题怎么回去。
+          只对「升级」显示——新装的应用没有「上一版」可回退。 */}
+      {state.upgradeMode && (
+        <UpgradeSelfCheck
+          version={target?.actualVersion ?? target?.version ?? null}
+          versionVerified={!unverified}
+          dataPaths={paths}
+          backupPath={upgradeBackup?.appId === state.appId ? upgradeBackup.path : null}
+        />
       )}
 
       {/* 装到哪了：完成页只列名字+版本 → 用户不知道自己装到哪、怎么打开。

@@ -79,6 +79,8 @@ export interface UpgradeSafety {
   safe: boolean;
   /** 脚本会删、但备份覆盖不到的目录（相对家目录）；非空即拦截。 */
   unsafePaths: string[];
+  /** 本次升级**会重建**的用户目录（相对家目录；已被备份覆盖的那些）。空 = 没什么可丢的。 */
+  rebuildPaths: string[];
 }
 
 /**
@@ -90,12 +92,14 @@ export function upgradeSafety(doc: RegistryDocLike | null | undefined, platform?
   const dp = homeRelativeDataPaths(doc);
   const want = (platform ?? "").trim().toLowerCase();
   const unsafe = new Set<string>();
+  const rebuild = new Set<string>();
   for (const pkg of doc?.packages ?? []) {
     const plats = (pkg.platforms ?? []).map((p) => String(p).toLowerCase());
     if (want && plats.length > 0 && !plats.includes(want)) continue;
     for (const target of homeDeletes(pkg)) {
-      if (!coveredByDataPaths(target, dp)) unsafe.add(target);
+      if (coveredByDataPaths(target, dp)) rebuild.add(target);
+      else unsafe.add(target);
     }
   }
-  return { safe: unsafe.size === 0, unsafePaths: [...unsafe] };
+  return { safe: unsafe.size === 0, unsafePaths: [...unsafe], rebuildPaths: [...rebuild] };
 }

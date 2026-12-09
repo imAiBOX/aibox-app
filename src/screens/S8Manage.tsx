@@ -1,5 +1,6 @@
 /** S8: installed app updates, backup access, and read-only uninstall/reinstall guidance. */
 import { KeyBatchPanel } from "../components/KeyBatchPanel";
+import UpgradeConfirm, { type UpgradeConfirmEntry } from "../components/UpgradeConfirm";
 import { RestorePanel } from "../components/RestorePanel";
 import { PreservedPanel } from "../components/PreservedPanel";
 import { useCallback, useEffect, useState } from "react";
@@ -7,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { api, type AppUpdateRow, type ManifestEntry } from "../net/client";
 import { fetchGlobalStats, type GlobalStats } from "../lib/siteStats";
 import { resolveResidualPaths, resolveUninstallSteps } from "../state/plan";
+import { upgradeSafety, type RegistryDocLike } from "../state/upgradeSafety";
 
 interface Props {
   onClose: () => void;
@@ -27,6 +29,8 @@ interface Row {
   /** 本平台手动卸载步骤（`resolveUninstallSteps`：stepsByPlatform → steps → 空） */
   /** 本平台会留下的残留目录（`resolveResidualPaths`：包级 → app 级 → 空） */
   residualPaths: string[];
+  /** 升级会重建的用户目录（相对家目录）——非空才弹「升级前确认卡」（G1） */
+  rebuildPaths: string[];
   update?: AppUpdateRow;
 }
 
@@ -37,6 +41,8 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
   const [revealErr, setRevealErr] = useState(false);
   // 全网计数（一次全量 GET，N 行也只有 1 请求）：undefined=加载中，null=拉取失败（显示「暂无统计」）
   const [globalStats, setGlobalStats] = useState<GlobalStats | null | undefined>(undefined);
+  /** 待确认的升级（G1：脚本会重建用户目录时先说明，再动手）；确认后按 appIds 走单装/批量 */
+  const [pendingUpgrade, setPendingUpgrade] = useState<{ entries: UpgradeConfirmEntry[]; appIds: string[] } | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -51,6 +57,7 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
         manifest.map(async (entry) => {
           let uninstallSteps: string[] = [];
           let residualPaths: string[] = [];
+          let rebuildPaths: string[] = [];
           let name = entry.appId;
           try {
             const app = await api.registryApp(entry.appId);
@@ -60,10 +67,12 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
             // 按本机平台解析（app 级通常只有一侧系统的路径）——直接读 app 级会把
             // Windows 目录展示到 mac 用户面前，真正会留的那个目录反而没提。
             residualPaths = resolveResidualPaths(app, platform);
+            // 升级会重建哪些用户目录（覆盖到的是「会备份再重建」，没覆盖的已被 G2 拦下）
+            rebuildPaths = upgradeSafety(app as RegistryDocLike, platform).rebuildPaths;
           } catch {
             // Registry unavailable: the guide still points to official instructions.
           }
-          return { entry, name, uninstallSteps, residualPaths, update: updates.find((u) => u.appId === entry.appId) };
+          return { entry, name, uninstallSteps, residualPaths, rebuildPaths, update: updates.find((u) => u.appId === entry.appId) };
         }),
       );
       setRows(loaded);
@@ -120,7 +129,19 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
             {updatableRows.length > 1 && onUpgradeAll && (
               <button
                 type="button"
-                onClick={() => onUpgradeAll(updatableRows.map((r) => r.entry.appId))}
+                onClick={() => {
+                  const ids = updatableRows.map((r) => r.entry.appId);
+                  const risky = updatableRows.filter((r) => r.rebuildPaths.length > 0);
+                  // 批量里只要有「会重建用户目录」的，就先合并成一张确认卡（不连着弹 N 次）
+                  if (risky.length > 0) {
+                    setPendingUpgrade({
+                      entries: risky.map((r) => ({ appId: r.entry.appId, appName: r.name, rebuildPaths: r.rebuildPaths })),
+                      appIds: ids,
+                    });
+                    return;
+                  }
+                  onUpgradeAll(ids);
+                }}
                 data-testid="s8-upgrade-all"
                 className="rounded-[4px] border border-aibox-green px-4 py-2 font-mono text-xs text-aibox-green hover:bg-aibox-green/10"
               >
@@ -129,7 +150,17 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
             )}
             <button
               type="button"
-              onClick={() => onGotoInstall(updatableRows[0].entry.appId)}
+              onClick={() => {
+                const first = updatableRows[0];
+                if (first.rebuildPaths.length > 0) {
+                  setPendingUpgrade({
+                    entries: [{ appId: first.entry.appId, appName: first.name, rebuildPaths: first.rebuildPaths }],
+                    appIds: [first.entry.appId],
+                  });
+                  return;
+                }
+                onGotoInstall(first.entry.appId);
+              }}
               className="rounded-[4px] bg-aibox-green px-4 py-2 font-display text-sm font-semibold text-aibox-bg"
             >
               {t("s8.upgradeNext")}
@@ -162,7 +193,7 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
       <PreservedPanel />
 
       <ul className="space-y-3">
-        {orderedRows.map(({ entry, name, uninstallSteps, residualPaths, update }) => {
+        {orderedRows.map(({ entry, name, uninstallSteps, residualPaths, rebuildPaths, update }) => {
           // 匿名统计行：本机次数（本地 manifest，旧条目无计数则不显示该段）
           // + 全网安装/下载（GET /api/stats；失败 → 「暂无统计」，不假装 0）
           const statsParts = [
@@ -200,7 +231,17 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
                 <button
                   type="button"
                   disabled={!update?.hasUpdate}
-                  onClick={() => onGotoInstall(entry.appId)}
+                  onClick={() => {
+                    // 会重建用户目录 → 先说明（G1）；没有数据可丢的应用照旧一键升级
+                    if (rebuildPaths.length > 0) {
+                      setPendingUpgrade({
+                        entries: [{ appId: entry.appId, appName: name, rebuildPaths }],
+                        appIds: [entry.appId],
+                      });
+                      return;
+                    }
+                    onGotoInstall(entry.appId);
+                  }}
                   className="rounded-[4px] bg-aibox-green px-3 py-1.5 font-mono text-xs font-semibold text-aibox-bg disabled:opacity-40"
                 >
                   {t("s8.upgrade")}
@@ -240,6 +281,20 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
           );
         })}
       </ul>
+      {pendingUpgrade && (
+        <UpgradeConfirm
+          entries={pendingUpgrade.entries}
+          backupRoot="~/.aibox/backup"
+          onCancel={() => setPendingUpgrade(null)}
+          onConfirm={() => {
+            const { appIds } = pendingUpgrade;
+            setPendingUpgrade(null);
+            // 单个 → 走标准升级流；多个 → 走批量（批量本身就逐个排队）
+            if (appIds.length === 1) onGotoInstall(appIds[0]);
+            else onUpgradeAll?.(appIds);
+          }}
+        />
+      )}
     </div>
   );
 }
