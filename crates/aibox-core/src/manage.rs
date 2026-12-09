@@ -265,6 +265,66 @@ pub fn backup_app_in(
     backup_into(app_id, data_paths, &dir, backup_root, home)
 }
 
+/// 每个应用最多保留几份升级前备份（含最新那份）。
+///
+/// 为什么是 2：用户升级失败想回到上一版，只需要「最近一次」；留 2 份是给
+/// 「升级完发现不对 → 又升了一次」留一条后路。再多就是无声吃磁盘
+/// （ComfyUI 这类几 GB 的目录，3 份就够把系统盘塞满）。
+pub const BACKUP_KEEP_PER_APP: usize = 2;
+
+/// 清理旧备份：只删**同一 appId** 超出 `keep` 份的旧目录，别的应用一概不碰。
+///
+/// 目录形状 = `<backup_root>/<run>/<appId>/`，`run` 是 `秒-随机` 或旧版纯秒。
+/// 只在**备份根内**、只认 `<数字…>-<uuid>` 或纯数字的 run 名（`pre-restore-*` 等一律跳过），
+/// 删完若该 run 目录空了就顺手删掉空壳（不动里面有别人家目录的 run）。
+/// 返回被删掉的备份目录（人话日志用；失败静默——清理永远不该让升级失败）。
+pub fn prune_backups_in(backup_root: &Path, app_id: &str, keep: usize) -> Vec<PathBuf> {
+    let mut removed = Vec::new();
+    if app_id.is_empty() || keep == 0 {
+        return removed;
+    }
+    let Ok(entries) = fs::read_dir(backup_root) else {
+        return removed;
+    };
+    // run 名 → 排序键（秒）；无法解析的目录（pre-restore-* / 用户自己放的）直接跳过
+    let mut runs: Vec<(u64, PathBuf)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let secs = name
+            .split('-')
+            .next()
+            .and_then(|s| s.parse::<u64>().ok())
+            // run 名 = `秒` 或 `秒-uuid`：只认「数字开头 + 字母数字/连字符」
+            .filter(|_| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+        let Some(secs) = secs else { continue };
+        if !path.join(app_id).is_dir() {
+            continue;
+        }
+        runs.push((secs, path));
+    }
+    // 新的在前；同名秒（同秒两次备份）按路径名兜底排序，保证结果稳定
+    runs.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    for (_, run) in runs.into_iter().skip(keep) {
+        let dir = run.join(app_id);
+        // 双保险：目标必须真的在备份根之下
+        if !dir.starts_with(backup_root) {
+            continue;
+        }
+        if fs::remove_dir_all(&dir).is_ok() {
+            removed.push(dir);
+            // 空的 run 目录顺手删掉（非空 = 还有别的应用的备份，保留）
+            let _ = fs::remove_dir(&run);
+        }
+    }
+    removed
+}
+
 fn expand_maintenance_path(raw: &str, home: &Path) -> PathBuf {
     let raw = raw.trim();
     if raw == "~" {
@@ -771,6 +831,76 @@ pub fn parse_manifest_list(v: &Value) -> Vec<ManifestEntry> {
 
 #[cfg(test)]
 mod tests {
+    fn mk_backup(root: &Path, run: &str, app: &str) {
+        let dir = root.join(run).join(app);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("manifest.json"), b"{}").unwrap();
+    }
+
+    #[test]
+    fn prune_keeps_newest_two_and_forgets_older() {
+        let tmp = tmpdir("prune-keep");
+        let root = tmp.as_path();
+        for run in ["100-aaa", "200-bbb", "300-ccc", "400-ddd"] {
+            mk_backup(root, run, "comfyui");
+        }
+        let removed = prune_backups_in(root, "comfyui", 2);
+        assert_eq!(removed.len(), 2);
+        assert!(!root.join("100-aaa").exists(), "最老的两份该删");
+        assert!(!root.join("200-bbb").exists());
+        assert!(root.join("300-ccc/comfyui").exists());
+        assert!(root.join("400-ddd/comfyui").exists());
+    }
+
+    #[test]
+    fn prune_never_touches_other_apps_or_foreign_dirs() {
+        let tmp = tmpdir("prune-others");
+        let root = tmp.as_path();
+        for run in ["100-aaa", "200-bbb", "300-ccc"] {
+            mk_backup(root, run, "comfyui");
+            mk_backup(root, run, "sillytavern");
+        }
+        // 非备份目录（还原前的保全目录 / 用户自己放的）
+        std::fs::create_dir_all(root.join("pre-restore-123").join("comfyui")).unwrap();
+        std::fs::create_dir_all(root.join("my-notes")).unwrap();
+
+        let removed = prune_backups_in(root, "comfyui", 2);
+        assert_eq!(removed.len(), 1);
+        assert!(!root.join("100-aaa/comfyui").exists());
+        // 同 run 里别人的备份必须还在（不能因为删了 comfyui 就把整个 run 删掉）
+        assert!(root.join("100-aaa/sillytavern/manifest.json").exists());
+        assert!(root.join("pre-restore-123/comfyui").exists());
+        assert!(root.join("my-notes").exists());
+        // 别人的三份都没有被动
+        assert_eq!(prune_backups_in(root, "sillytavern", 2).len(), 1);
+        assert!(root.join("300-ccc/sillytavern").exists());
+    }
+
+    #[test]
+    fn prune_is_a_noop_below_the_limit_or_with_bad_input() {
+        let tmp = tmpdir("prune-noop");
+        let root = tmp.as_path();
+        mk_backup(root, "100-aaa", "comfyui");
+        assert!(prune_backups_in(root, "comfyui", 2).is_empty());
+        assert!(prune_backups_in(root, "comfyui", 0).is_empty());
+        assert!(prune_backups_in(root, "", 2).is_empty());
+        assert!(prune_backups_in(&root.join("missing"), "comfyui", 1).is_empty());
+        assert!(root.join("100-aaa/comfyui").exists());
+    }
+
+    #[test]
+    fn prune_order_is_stable_for_same_second_runs() {
+        let tmp = tmpdir("prune-same-second");
+        let root = tmp.as_path();
+        for run in ["100-zzz", "100-aaa", "100-mmm"] {
+            mk_backup(root, run, "comfyui");
+        }
+        let removed = prune_backups_in(root, "comfyui", 1);
+        assert_eq!(removed.len(), 2);
+        // 同秒里按名字倒序取最新 → 留 "100-zzz"
+        assert!(root.join("100-zzz/comfyui").exists());
+    }
+
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
 

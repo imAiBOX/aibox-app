@@ -938,7 +938,13 @@ pub async fn manage_backup(app_id: String, data_paths: Vec<String>) -> Cmd<Backu
     blocking(move || {
         let policy = MaintenancePolicy::fetch(&app_id)?;
         policy.confirm_backup(&data_paths)?;
-        manage::backup_app(&app_id, &policy.data_paths, &manage::default_backup_root())
+        let root = manage::default_backup_root();
+        let outcome = manage::backup_app(&app_id, &policy.data_paths, &root)?;
+        // 备份成功后清理旧备份：每个应用只留最近 2 份（失败静默，绝不影响升级）
+        if !outcome.backup_dir.is_empty() {
+            let _ = manage::prune_backups_in(&root, &app_id, manage::BACKUP_KEEP_PER_APP);
+        }
+        Ok(outcome)
     })
     .await
 }
