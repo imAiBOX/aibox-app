@@ -334,3 +334,69 @@ export async function writeCache(c: BoardCache): Promise<void> {
     /* 缓存写不进去不影响本次显示 */
   }
 }
+
+// ── 匿名计数上报（看到 / 点了）──────────────────────────────────────
+
+/**
+ * 上报事件：`impression` = 这条内容真的画出来给用户看了；`click` = 用户点了。
+ *
+ * 隐私边界（写在这里，防止后人「顺手」加字段）：只发 `{itemId, event}` 两个值。
+ * 不带设备标识、不带安装 id、不带 cookie、不带 UA、不带时间戳——服务端也只存两个整数。
+ * 也**不发任何特色化信息**：不看你是谁，只看这条素材一共被看到/点了几次。
+ */
+export type BoardMetricEvent = "impression" | "click";
+
+/** 上报超时：统计不该占着连接不放。 */
+const REPORT_TIMEOUT_MS = 3_000;
+
+/**
+ * 同一进程内每条内容只报一次「看到」。
+ *
+ * 为什么需要：内容位会在窗口重新可见、刷新时钟到期时重画；用户看着同一张图十分钟，
+ * 不该被算成十次曝光。进程重启后重新计一次是合理的（新的一次使用会话）。
+ */
+const impressionSeen = new Set<string>();
+
+/** 该不该为这条内容报一次曝光？（同一进程同一条内容只报一次） */
+export function shouldReportImpression(itemId: string): boolean {
+  if (!itemId || impressionSeen.has(itemId)) return false;
+  impressionSeen.add(itemId);
+  return true;
+}
+
+/** 单测用：清空曝光去重表。 */
+export function resetImpressionSeen(): void {
+  impressionSeen.clear();
+}
+
+/**
+ * 发一次匿名计数。返回是否**确认送达**（`true` 只代表 `2xx`）。
+ *
+ * 失败一律静默：内容位是可选功能，统计更可选——网络不通、接口改了、被防火墙拦了，
+ * 用户那边什么都不该发生（不弹错、不重试风暴、不影响内容显示）。
+ */
+export async function reportBoardEvent(
+  itemId: string,
+  event: BoardMetricEvent,
+  fetchImpl: BoardFetch = fetch,
+  base: string = BOARD_ENDPOINT,
+): Promise<boolean> {
+  if (!itemId) return false;
+  if (isMock()) return false; // mock / 浏览器预览不打扰真实接口
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), REPORT_TIMEOUT_MS);
+  try {
+    const res = await fetchImpl(base, {
+      method: "POST",
+      signal: ctrl.signal,
+      credentials: "omit",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ itemId, event }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}

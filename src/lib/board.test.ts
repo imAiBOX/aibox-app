@@ -18,7 +18,10 @@ import {
   parseCache,
   parseLede,
   pickBoardItem,
+  reportBoardEvent,
+  resetImpressionSeen,
   sanitizeLink,
+  shouldReportImpression,
   type BoardItem,
 } from "./board";
 import { BOARD_STALE_MS, shouldRefresh } from "../hooks/useBoard";
@@ -223,5 +226,47 @@ describe("刷新时机", () => {
     expect(shouldRefresh(null, now)).toBe(true);
     expect(shouldRefresh(now - 60_000, now)).toBe(false);
     expect(shouldRefresh(now - BOARD_STALE_MS, now)).toBe(true);
+  });
+});
+
+describe("匿名计数上报（看到 / 点了）", () => {
+  const okResponse = () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+
+  it("只发 itemId + event，且不带 cookie/标识", async () => {
+    const fetchImpl = vi.fn(async () => okResponse());
+    await expect(reportBoardEvent("a-1", "impression", fetchImpl as unknown as typeof fetch)).resolves.toBe(true);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://aibox.im/api/board");
+    expect(init.method).toBe("POST");
+    expect(init.credentials).toBe("omit");
+    expect(JSON.parse(String(init.body))).toEqual({ itemId: "a-1", event: "impression" });
+  });
+
+  it("接口报错/网络抛错都只返回 false，绝不抛给界面", async () => {
+    const bad = vi.fn(async () => new Response("nope", { status: 500 }));
+    await expect(reportBoardEvent("a-1", "click", bad as unknown as typeof fetch)).resolves.toBe(false);
+
+    const throws = vi.fn(async () => {
+      throw new Error("offline");
+    });
+    await expect(reportBoardEvent("a-1", "click", throws as unknown as typeof fetch)).resolves.toBe(false);
+  });
+
+  it("itemId 为空根本不发请求", async () => {
+    const fetchImpl = vi.fn(async () => okResponse());
+    await expect(reportBoardEvent("", "impression", fetchImpl as unknown as typeof fetch)).resolves.toBe(false);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("同一条内容在同一进程内只报一次曝光（重画不重复计数）", () => {
+    resetImpressionSeen();
+    expect(shouldReportImpression("a-1")).toBe(true);
+    expect(shouldReportImpression("a-1")).toBe(false);
+    expect(shouldReportImpression("b-2")).toBe(true);
+    expect(shouldReportImpression("")).toBe(false);
+    resetImpressionSeen();
+    expect(shouldReportImpression("a-1")).toBe(true);
   });
 });

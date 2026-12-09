@@ -7,10 +7,16 @@
  * - 广告一律可忽略：不加动画、不弹层、不抢焦点，点击走系统浏览器（站内不内嵌）；
  * - 公告正文走受限 Markdown（`parseLede`：只认加粗 / https 链接 / 换行 / 列表）。
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openExternal } from "../lib/openExternal";
-import { parseLede, type BoardItem, type LedeBlock } from "../lib/board";
+import {
+  parseLede,
+  reportBoardEvent,
+  shouldReportImpression,
+  type BoardItem,
+  type LedeBlock,
+} from "../lib/board";
 
 /** 角标：公告用中性色，广告必须一眼看出是「广告」。 */
 function Badge({ kind }: { kind: BoardItem["kind"] }) {
@@ -89,9 +95,24 @@ export default function BoardPanel({ item }: { item: BoardItem | null }) {
   const { t } = useTranslation();
   // 图挂了（被删 / 网络）→ 退化成纯文字块，而不是留一个破图标
   const [imgOk, setImgOk] = useState(true);
+
+  // 曝光：真的画出来了才报，且同一进程同一条只报一次（重画不重复计数）。
+  // 上报本身静默失败——统计坏了不能让内容位跟着坏。
+  useEffect(() => {
+    if (!item) return;
+    if (!shouldReportImpression(item.id)) return;
+    void reportBoardEvent(item.id, "impression");
+  }, [item?.id]);
+
   if (!item) return null;
 
   const canOpen = Boolean(item.link?.url) && item.kind === "ad";
+  // 点击也要记一次：统计「看了但没人点」和「点了」是两件事，投放方才愿意续。
+  const open = (url: string | undefined) => {
+    if (!url) return;
+    void reportBoardEvent(item.id, "click");
+    void openExternal(url);
+  };
   const body = item.kind === "announcement" ? parseLede(item.body) : [];
 
   return (
@@ -111,7 +132,7 @@ export default function BoardPanel({ item }: { item: BoardItem | null }) {
         <button
           type="button"
           disabled={!canOpen}
-          onClick={() => item.link?.url && void openExternal(item.link.url)}
+          onClick={() => open(item.link?.url)}
           className={canOpen ? "block cursor-pointer" : "block cursor-default"}
           aria-label={canOpen ? item.link?.label || t("board.openLink") : undefined}
         >
@@ -133,7 +154,7 @@ export default function BoardPanel({ item }: { item: BoardItem | null }) {
         <button
           type="button"
           className="self-start font-mono text-[11px] text-aibox-green underline decoration-dotted underline-offset-2"
-          onClick={() => item.link?.url && void openExternal(item.link.url)}
+          onClick={() => open(item.link?.url)}
         >
           {item.link?.label || t("board.openLink")}
         </button>

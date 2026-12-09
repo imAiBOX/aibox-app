@@ -45,6 +45,35 @@ export function resolveDataPaths(
 }
 
 /**
+ * 升级是否会保留用户数据（registry `maintenance.upgrade.preservesData` / 包级 `install.preservesData`）。
+ *
+ * 为什么需要：ComfyUI 这类应用的「数据」就是几十 GB 的模型权重，装在安装目录里。
+ * 以前升级前会全量备份 → 同盘复制几十 GB（大概率磁盘不够 → 升级永远卡在备份），
+ * 而脚本本身还会 `rm -rf ~/ComfyUI` 把模型删掉。
+ * 现在这类应用改脚本为「挪走旧目录 → 解包 → 搬回用户资产 → 删旧目录」，
+ * 升级期间任一步失败旧目录都还在 → **不需要也不该做全量备份**。
+ *
+ * 声明了就跳过备份；但 registry CI 会同时校验「声明 preservesData 的脚本里不许有
+ * `rm -rf 家目录`」，所以不会出现「不备份还删」的组合。
+ *
+ * 解析顺序与 `resolveDataPaths` 同构（包级 → app 级）：app 级是保守默认，
+ * 单平台可用包级覆盖（例如某平台必须重建）。
+ */
+export function resolveUpgradePreservesData(
+  manifest: AppManifest | null | undefined,
+  platform: string | undefined,
+): boolean {
+  if (!manifest) return false;
+  const packages = Array.isArray(manifest.packages) ? manifest.packages : [];
+  const pkg = packages
+    .filter((p) => p.kind === "app")
+    .filter((p) => !!platform && (p.platforms ?? []).includes(platform))
+    .find((p) => typeof p.install?.preservesData === "boolean");
+  if (pkg) return pkg.install!.preservesData === true;
+  return manifest.maintenance?.upgrade?.preservesData === true;
+}
+
+/**
  * 卸载残留清单解析（**风险卡 / 手动卸载指引展示的唯一来源**）：
  * 本平台包的 `packages[].residualPaths` → app 级 `maintenance.uninstall.residualPaths` → 空。
  *

@@ -67,7 +67,17 @@ export interface ManageState {
 
 /** registry maintenance 子集（只读需要的字段；形状与 registry app.json 一致） */
 export interface MaintenanceInfo {
-  upgrade?: { type?: string; probe?: unknown; notes?: string };
+  upgrade?: {
+    type?: string;
+    probe?: unknown;
+    notes?: string;
+    /**
+     * 升级脚本自己保留用户数据（registry `maintenance.upgrade.preservesData`）：
+     * 声明后**不再做升级前全量备份**（ComfyUI 的几十 GB 模型没必要同盘复制一遍）。
+     * 消费方走 `plan.ts::resolveUpgradePreservesData`（包级可覆盖 app 级）。
+     */
+    preservesData?: boolean;
+  };
   uninstall?: {
     /** 跨平台通用步骤；本机平台在 stepsByPlatform 里没条目时用它（老客户端只认这个） */
     steps?: string[];

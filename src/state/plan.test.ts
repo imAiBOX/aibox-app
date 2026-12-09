@@ -14,6 +14,7 @@ import {
   versionSatisfies,
   specOf,
   resolveDataPaths,
+  resolveUpgradePreservesData,
   resolveResidualPaths,
   resolveUninstallSteps,
   vscodePrereqWarning,
@@ -709,6 +710,42 @@ describe("machine selection never silently yields an uninstallable plan", () => 
     const plan = buildPlan(m, { platform: "macos", arch: "arm64", region: "global", home: "/h", scan: null });
     expect(plan.tasks).toHaveLength(0);
     expect(plan.archFallback).toBeUndefined();
+  });
+});
+
+// ── 2026-12-10：preservesData（升级不再全量备份，ComfyUI 几十 GB 模型）──
+describe("resolveUpgradePreservesData（升级是否需要全量备份）", () => {
+  const comfy = (extra: Partial<AppManifest> = {}): AppManifest => ({
+    id: "comfyui",
+    name: "ComfyUI",
+    packages: [
+      pkg({ id: "comfyui-win", kind: "app", platforms: ["windows"] }),
+      pkg({ id: "comfyui-mac", kind: "app", platforms: ["macos"] }),
+    ],
+    maintenance: { dataPaths: ["~/ComfyUI"], upgrade: { preservesData: true } },
+    ...extra,
+  });
+
+  it("app 级声明 → 两个平台都跳过备份（默认保守可用，单平台可覆盖）", () => {
+    expect(resolveUpgradePreservesData(comfy(), "macos")).toBe(true);
+    expect(resolveUpgradePreservesData(comfy(), "windows")).toBe(true);
+  });
+
+  it("包级显式 false 覆盖 app 级 true（某平台必须重建时）", () => {
+    const m = comfy({
+      packages: [
+        pkg({ id: "w", kind: "app", platforms: ["windows"] }),
+        pkg({ id: "mac", kind: "app", platforms: ["macos"], install: { type: "script", args: [], preservesData: false } }),
+      ],
+    });
+    expect(resolveUpgradePreservesData(m, "macos")).toBe(false);
+    expect(resolveUpgradePreservesData(m, "windows")).toBe(true); // 没声明的包回落 app 级
+  });
+
+  it("没声明 / manifest 缺省 → false（默认仍做全量备份，不静默少一层保护）", () => {
+    expect(resolveUpgradePreservesData({ ...comfy(), maintenance: undefined }, "macos")).toBe(false);
+    expect(resolveUpgradePreservesData(null, "macos")).toBe(false);
+    expect(resolveUpgradePreservesData(undefined, undefined)).toBe(false);
   });
 });
 

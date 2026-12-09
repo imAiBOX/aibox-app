@@ -30,6 +30,7 @@ import {
   canBeginInstall,
   retryIntent,
   resolveDataPaths,
+  resolveUpgradePreservesData,
   type ExecuteHandle,
 } from "./state";
 import {
@@ -760,6 +761,10 @@ export default function App() {
       // 与 Rust `manage_policy` 同一份解析（包级 → app 级 → 空）：Rust 的白名单比对
       // 若与我们给的清单不一致会直接 MANAGE_POLICY_CHANGED，不会错备份。
       const dataPaths = resolveDataPaths(manifest, platform);
+      // 升级脚本自己保留用户数据（ComfyUI：几十 GB 模型装在安装目录里）→ 不做全量备份。
+      // 宁可「不备份也不删」：同盘复制几十 GB 大概率磁盘不够 → 升级会永远卡在备份。
+      // registry CI 保证这条声明的自洽（声明了就不许脚本里 rm -rf 家目录）。
+      if (resolveUpgradePreservesData(manifest, platform)) return null;
       // Rust must verify even an empty list: the UI may have read an older manifest.
       return completeUpgradeBackup(await api.manageBackup(appId, dataPaths));
     },

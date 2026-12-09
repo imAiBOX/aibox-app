@@ -167,6 +167,8 @@ export interface RegistryInstall {
   args?: string[];
   probe?: { cmd: string; expect: string };
   notes?: string;
+  /** 本包脚本升级时会自行保留用户数据（覆盖 app 级 `maintenance.upgrade.preservesData`） */
+  preservesData?: boolean;
 }
 /** registry 单个安装包 */
 export interface RegistryPackage {
