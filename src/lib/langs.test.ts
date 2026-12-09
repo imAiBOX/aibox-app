@@ -57,21 +57,11 @@ describe("语种清单（src/lib/langs.json）", () => {
     }
   });
 
-  it("READY_LANGS ⊆ ALL_LANGS，且波 1+2 共开了 10 个语种", () => {
+  it("READY_LANGS ⊆ ALL_LANGS，且波 1+2+3 后 13 语种全开", () => {
     for (const id of READY_LANGS) expect(ALL_LANGS.some((l) => l.id === id)).toBe(true);
-    // 顺序跟随 ALL_LANGS（菜单顺序），波 2 新增 pt / id / fr / de / es 五个
-    expect([...READY_LANGS]).toEqual([
-      "en",
-      "zh-CN",
-      "zh-TW",
-      "ja",
-      "ko",
-      "pt",
-      "id",
-      "fr",
-      "de",
-      "es",
-    ]);
+    // 顺序跟随 ALL_LANGS（菜单顺序）；波 3 后 13 个语种全部有完整字典
+    expect([...READY_LANGS]).toEqual(ALL_LANGS.map((l) => l.id));
+    expect([...READY_LANGS]).toHaveLength(13);
     expect(READY_LANG_METAS.map((m) => m.id)).toEqual([...READY_LANGS]);
   });
 

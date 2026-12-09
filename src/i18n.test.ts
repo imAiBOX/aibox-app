@@ -1,9 +1,8 @@
 /**
  * 语言探测（`detect` / `matchLang`）与 `<html lang>` 写入。
  *
- * 现状：已上线 en / zh-CN / zh-TW / ja / ko（波 1）+ fr / de / es / pt / id（波 2）。
- * 繁体落 zh-TW（缺键兜 zh-CN→en），日/韩/法/德/西/葡/印尼按系统语言自动就位，
- * 其余 3 语种（hi / vi / tr）仍未就绪 → 落到 en。
+ * 现状：13 语种全部上线（波 1 zh-TW/ja/ko、波 2 fr/de/es/pt/id、波 3 hi/vi/tr）。
+ * 繁体落 zh-TW（缺键兜 zh-CN→en），其余按系统语言自动就位；只有不认识的语言标签 → en。
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyDocumentLang, detect, matchLang, resolveStartupLang } from "./i18n";
@@ -53,9 +52,11 @@ describe("matchLang（系统语言 → 就绪语种）", () => {
     ["pt-PT", "pt"],
     ["id-ID", "id"],
     ["id", "id"],
-    ["hi-IN", null], // 波 3 才上线 → 现在仍兜底 en
-    ["vi-VN", null],
-    ["tr-TR", null],
+    ["hi-IN", "hi"],
+    ["vi-VN", "vi"],
+    ["tr-TR", "tr"],
+    ["tr", "tr"], // 土耳其语：主部精确命中
+    ["klingon", null], // 不认识的语言标签 → en
     ["xx-YY", null],
     ["", null],
     [undefined, null],
@@ -76,7 +77,7 @@ describe("detect（localStorage > navigator > en）", () => {
   });
 
   it("localStorage 里是未就绪语种（或脏值）→ 忽略，回落到系统语言", () => {
-    stubStorage("hi"); // 波 3 才上线，仍未就绪
+    stubStorage("klingon"); // 没见过的值 → 忽略
     stubNavigator("en-US");
     expect(detect()).toBe("en");
 
@@ -87,7 +88,7 @@ describe("detect（localStorage > navigator > en）", () => {
 
   it("navigator.languages 按顺序取第一个可匹配项", () => {
     stubStorage(null);
-    stubNavigator("vi-VN", ["vi-VN", "zh-TW", "en"]); // vi 未就绪 → 落到 zh-TW
+    stubNavigator("xx-YY", ["xx-YY", "zh-TW", "en"]); // xx 不认识 → 落到 zh-TW
     expect(detect()).toBe("zh-TW");
   });
 
@@ -142,11 +143,12 @@ describe("resolveStartupLang（显式选择 > 系统 UI 语言 > 探测值）", 
     expect(resolveStartupLang(undefined, "zh-TW", "en")).toBe("zh-TW"); // 繁体走自己的字典
   });
 
-  it("系统语言已就绪（日/韩/德）→ 直接用；未就绪（越…）→ 退回探测值", () => {
+  it("系统语言已就绪（日/韩/德/越）→ 直接用；不认识 → 退回探测值", () => {
     expect(resolveStartupLang(null, "ja-JP", "en")).toBe("ja");
     expect(resolveStartupLang(null, "ko-KR", "en")).toBe("ko");
     expect(resolveStartupLang(null, "de-DE", "pt")).toBe("de"); // 波 2 起德语就绪，系统语言优先
-    expect(resolveStartupLang(null, "vi-VN", "zh-CN")).toBe("zh-CN");
+    expect(resolveStartupLang(null, "vi-VN", "zh-CN")).toBe("vi"); // 波 3 起越南语就绪
+    expect(resolveStartupLang(null, "xx-YY", "zh-CN")).toBe("zh-CN");
   });
 
   it("系统语言读不到（空串）→ 退回探测值", () => {
