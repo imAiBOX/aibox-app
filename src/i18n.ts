@@ -5,13 +5,20 @@ import zhCN from "./locales/zh-CN.json";
 import zhTW from "./locales/zh-TW.json";
 import ja from "./locales/ja.json";
 import ko from "./locales/ko.json";
+import fr from "./locales/fr.json";
+import de from "./locales/de.json";
+import es from "./locales/es.json";
+import pt from "./locales/pt.json";
+import id from "./locales/id.json";
 import { ALL_LANGS, READY_LANGS } from "./lib/langs";
 
 const STORAGE_KEY = "aibox.lang";
 
 /**
- * 目标语种 13 个（`src/lib/langs.json`），**当前已上线 5 个：en / zh-CN / zh-TW / ja / ko**
- *（波 1；其余 8 语种在后续波次补齐）。`SUPPORTED_LANGS` 这个名字保留下来是因为
+ * 目标语种 13 个（`src/lib/langs.json`），**当前已上线 10 个**：
+ * en / zh-CN / zh-TW / ja / ko（波 1）+ fr / de / es / pt / id（波 2）。
+ * 其余 3 个（hi / vi / tr）等波 3（涉及天城文/越南语声调符号/土耳其语大小写，
+ * 要单独验字体与断行）。`SUPPORTED_LANGS` 这个名字保留下来是因为
  * 代码里 30+ 处在引用它 —— 语义 = 「已就绪（有完整字典）的语种」。
  */
 export const SUPPORTED_LANGS: readonly string[] = READY_LANGS;
@@ -118,6 +125,11 @@ i18n.use(initReactI18next).init({
     "zh-TW": { translation: zhTW },
     ja: { translation: ja },
     ko: { translation: ko },
+    fr: { translation: fr },
+    de: { translation: de },
+    es: { translation: es },
+    pt: { translation: pt },
+    id: { translation: id },
   },
   lng: detect(),
   /**

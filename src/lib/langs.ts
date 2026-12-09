@@ -26,7 +26,7 @@ export const ALL_LANGS: readonly LangMeta[] = manifest.langs as readonly LangMet
 /**
  * **已就绪**的语种 = 有完整 `src/locales/<id>.json` 的语种（菜单只列这些）。
  *
- * 每上线一个语种就往 `langs.json` 的 `ready` 里加一条（当前波 0 只有 en / zh-CN）。
+ * 每上线一个语种就往 `langs.json` 的 `ready` 里加一条（当前波 1+2 共 10 个）。
  * 未就绪的语种**不显示占位**（不摆「敬请期待」），避免菜单里一堆点了没反应的项。
  */
 export const READY_LANGS: readonly string[] = manifest.ready as readonly string[];
