@@ -112,7 +112,8 @@
     "archFallbackBody": "This computer is {{want}} and the app only ships {{have}}. On Windows it runs under system emulation; on Apple Silicon it needs Rosetta. If it will not start, use the vendor build for your architecture.",
     "unsupportedTitle": "This app does not support your system yet",
     "unsupportedBody": "No installer is published for your system (for example, only Windows builds exist). You can download it from the vendor, or check the catalog again later.",
-    "scanIssueGeneric": "This one failed the check, so the install may not work. Fix it as described above, or just continue—if it fails, we'll tell you why."
+    "scanIssueGeneric": "This one failed the check, so the install may not work. Fix it as described above, or just continue—if it fails, we'll tell you why.",
+    "unsupportedGuide": "How to install this app (official page / manual steps)"
   },
   "s4": {
     "title": "Installing",

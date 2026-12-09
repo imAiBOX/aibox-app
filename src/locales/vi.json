@@ -109,7 +109,8 @@
     "archFallbackBody": "Máy này là {{want}} nhưng ứng dụng chỉ phát hành bản {{have}}. Trên Windows, ứng dụng chạy qua chế độ giả lập của hệ thống; trên Apple Silicon cần Rosetta. Nếu không khởi động được, hãy dùng bản dựng của nhà phát hành cho kiến trúc của bạn.",
     "unsupportedTitle": "Ứng dụng này chưa hỗ trợ hệ thống của bạn",
     "unsupportedBody": "Chưa có bộ cài nào cho hệ thống của bạn (ví dụ chỉ có bản dựng Windows). Bạn có thể tải từ nhà phát hành, hoặc xem lại danh mục sau.",
-    "scanIssueGeneric": "Mục này chưa đạt kiểm tra nên quá trình cài có thể thất bại. Hãy xử lý theo gợi ý ở trên, hoặc cứ tiếp tục (nếu lỗi, chúng tôi sẽ nói rõ lý do)."
+    "scanIssueGeneric": "Mục này chưa đạt kiểm tra nên quá trình cài có thể thất bại. Hãy xử lý theo gợi ý ở trên, hoặc cứ tiếp tục (nếu lỗi, chúng tôi sẽ nói rõ lý do).",
+    "unsupportedGuide": "Cách cài ứng dụng này (trang chính thức / các bước thủ công)"
   },
   "s4": {
     "title": "Đang cài đặt",

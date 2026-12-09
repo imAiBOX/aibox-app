@@ -112,7 +112,8 @@
     "archFallbackBody": "Bu bilgisayar {{want}} ve uygulama yalnızca {{have}} için yayınlanıyor. Windows'ta sistem öykünmesiyle çalışır; Apple Silicon'da ise Rosetta gerekir. Açılmazsa satıcının mimarinize uygun derlemesini kullanın.",
     "unsupportedTitle": "Bu uygulama sisteminizi henüz desteklemiyor",
     "unsupportedBody": "Sisteminiz için yayınlanmış bir yükleyici yok (örneğin yalnızca Windows derlemeleri var). Uygulamayı satıcıdan indirebilir ya da kataloğa daha sonra yeniden bakabilirsiniz.",
-    "scanIssueGeneric": "Bu madde denetimi geçemedi, kurulum başarısız olabilir. Yukarıdaki öneriyi uygulayın ya da doğrudan devam edin (başarısız olursa nedenini söyleriz)."
+    "scanIssueGeneric": "Bu madde denetimi geçemedi, kurulum başarısız olabilir. Yukarıdaki öneriyi uygulayın ya da doğrudan devam edin (başarısız olursa nedenini söyleriz).",
+    "unsupportedGuide": "Bu uygulama nasıl kurulur (resmî sayfa / elle adımlar)"
   },
   "s4": {
     "title": "Kuruluyor",

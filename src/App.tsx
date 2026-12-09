@@ -1229,7 +1229,7 @@ export default function App() {
         ) : screen === "S2Scan" ? (
           <S2Scan report={state.scan} plan={state.plan} />
         ) : screen === "S3Plan" ? (
-          <S3Plan plan={state.plan} status={state.status} scan={state.scan} />
+          <S3Plan plan={state.plan} status={state.status} scan={state.scan} appId={state.appId} />
         ) : screen === "S4Execute" ? (
           <S4Execute state={state} />
         ) : screen === "S5Config" ? (

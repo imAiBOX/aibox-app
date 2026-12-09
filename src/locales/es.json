@@ -115,7 +115,8 @@
     "archFallbackBody": "Este equipo es {{want}} y la aplicación solo se distribuye para {{have}}. En Windows se ejecuta con la emulación del sistema; en Apple Silicon necesita Rosetta. Si no arranca, usa la versión que el desarrollador ofrece para tu arquitectura.",
     "unsupportedTitle": "Esta aplicación aún no es compatible con tu sistema",
     "unsupportedBody": "No hay ningún instalador publicado para tu sistema (por ejemplo, solo existen versiones para Windows). Puedes descargarla del desarrollador o volver a mirar el catálogo más adelante.",
-    "scanIssueGeneric": "Este punto no pasó la comprobación, así que la instalación puede fallar. Resuélvelo como se indica arriba o continúa (si falla, te diremos por qué)."
+    "scanIssueGeneric": "Este punto no pasó la comprobación, así que la instalación puede fallar. Resuélvelo como se indica arriba o continúa (si falla, te diremos por qué).",
+    "unsupportedGuide": "Cómo instalar esta app (página oficial / pasos manuales)"
   },
   "s4": {
     "title": "Instalando",

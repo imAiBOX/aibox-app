@@ -9,6 +9,8 @@ import type { Plan, PlanNode } from "../state";
 import type { Status } from "../state";
 import { planIssueRows } from "../state/plan-issues";
 import type { ScanReport } from "../net/client";
+import { openExternal } from "../lib/openExternal";
+import { appGuideUrl } from "../lib/links";
 
 /**
  * 占磁盘文案（MB）：**小于 1 MB 时不显示 0**（真机踩过 0.37MB → 「占磁盘 0 MB」，看着像没装东西）。
@@ -92,11 +94,14 @@ export default function S3Plan({
   plan,
   status,
   scan,
+  appId,
 }: {
   plan: Plan | null;
   status: Status;
   /** 体检报告（确认页复读非 ok 项：磁盘不够这类是「必然装不下」，不能拖到下载时才炸） */
   scan?: ScanReport | null;
+  /** 应用 id：没有可装包时给一个「看这篇应用怎么装」的出口（小白不该卡死在这一页） */
+  appId?: string | null;
 }) {
   const { t } = useTranslation();
   if (!plan) return <p className="font-mono text-xs text-aibox-text2">{t("s3.building")}</p>;
@@ -142,6 +147,17 @@ export default function S3Plan({
           <p className="mt-1 text-[11px] leading-relaxed text-aibox-text2">
             {t("s3.unsupportedBody")}
           </p>
+          {/* 光说「去官网」等于让小白自己找：给一个直达应用页（页里有手动安装步骤与官方链接） */}
+          {appId && (
+            <button
+              type="button"
+              data-testid="unsupported-guide"
+              onClick={() => void openExternal(appGuideUrl(appId))}
+              className="mt-2 rounded-[4px] border border-aibox-danger/60 px-3 py-1.5 text-[11px] font-semibold text-aibox-danger hover:bg-aibox-danger/10"
+            >
+              {t("s3.unsupportedGuide")}
+            </button>
+          )}
         </div>
       )}
 

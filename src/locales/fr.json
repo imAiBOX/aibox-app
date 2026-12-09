@@ -115,7 +115,8 @@
     "archFallbackBody": "Cet ordinateur est en {{want}} et l’application n’est fournie qu’en {{have}}. Sous Windows, elle fonctionne grâce à l’émulation du système ; sur Apple Silicon, elle nécessite Rosetta. Si elle ne démarre pas, utilisez la version de l’éditeur pour votre architecture.",
     "unsupportedTitle": "Cette application ne prend pas encore en charge votre système",
     "unsupportedBody": "Aucun programme d’installation n’est publié pour votre système (par exemple, il n’existe que des versions Windows). Vous pouvez le télécharger chez l’éditeur, ou consulter le catalogue plus tard.",
-    "scanIssueGeneric": "Ce point n'a pas passé le contrôle : l'installation peut échouer. Corrigez-le comme indiqué ci-dessus, ou continuez (en cas d'échec, nous vous dirons pourquoi)."
+    "scanIssueGeneric": "Ce point n'a pas passé le contrôle : l'installation peut échouer. Corrigez-le comme indiqué ci-dessus, ou continuez (en cas d'échec, nous vous dirons pourquoi).",
+    "unsupportedGuide": "Comment installer cette app (page officielle / étapes manuelles)"
   },
   "s4": {
     "title": "Installation en cours",

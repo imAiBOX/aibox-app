@@ -109,7 +109,8 @@
     "archFallbackBody": "Komputer ini {{want}} sedangkan aplikasi hanya menyediakan {{have}}. Di Windows aplikasi berjalan lewat emulasi sistem; di Apple Silicon perlu Rosetta. Kalau tidak mau terbuka, pakai versi resmi dari pembuatnya untuk arsitektur Anda.",
     "unsupportedTitle": "Aplikasi ini belum mendukung sistem Anda",
     "unsupportedBody": "Belum ada penginstal yang terbit untuk sistem Anda (misalnya hanya tersedia versi Windows). Anda bisa mengunduhnya dari pembuat aplikasi, atau melihat katalog lagi nanti.",
-    "scanIssueGeneric": "Poin ini tidak lolos pemeriksaan, jadi pemasangan bisa gagal. Perbaiki seperti di atas, atau lanjutkan saja (kalau gagal, kami beri tahu alasannya)."
+    "scanIssueGeneric": "Poin ini tidak lolos pemeriksaan, jadi pemasangan bisa gagal. Perbaiki seperti di atas, atau lanjutkan saja (kalau gagal, kami beri tahu alasannya).",
+    "unsupportedGuide": "Cara memasang aplikasi ini (situs resmi / langkah manual)"
   },
   "s4": {
     "title": "Memasang",

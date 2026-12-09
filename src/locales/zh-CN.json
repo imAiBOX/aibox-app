@@ -109,7 +109,8 @@
     "archFallbackBody": "本机是 {{want}}，该应用只提供 {{have}} 版本。装好后在 Windows 上会以系统模拟方式运行、在 Apple Silicon Mac 上需要 Rosetta 支持；如果打不开，请装官方对应架构版本。",
     "unsupportedTitle": "这个应用暂时不支持你的系统",
     "unsupportedBody": "该应用没有为你的系统提供安装包（例如只发布了 Windows 版本）。可以到应用官网下载，或稍后再看目录里是否新增。",
-    "scanIssueGeneric": "这项没通过，装的时候可能受影响。可以先按上面的提示处理，或直接继续（装不上会告诉你原因）。"
+    "scanIssueGeneric": "这项没通过，装的时候可能受影响。可以先按上面的提示处理，或直接继续（装不上会告诉你原因）。",
+    "unsupportedGuide": "看这个应用怎么装（官网 / 手动步骤）"
   },
   "s4": {
     "title": "安装中",
