@@ -111,7 +111,8 @@
     "archFallbackTitle": "Bu mimari için derleme yok — diğeri kuruluyor",
     "archFallbackBody": "Bu bilgisayar {{want}} ve uygulama yalnızca {{have}} için yayınlanıyor. Windows'ta sistem öykünmesiyle çalışır; Apple Silicon'da ise Rosetta gerekir. Açılmazsa satıcının mimarinize uygun derlemesini kullanın.",
     "unsupportedTitle": "Bu uygulama sisteminizi henüz desteklemiyor",
-    "unsupportedBody": "Sisteminiz için yayınlanmış bir yükleyici yok (örneğin yalnızca Windows derlemeleri var). Uygulamayı satıcıdan indirebilir ya da kataloğa daha sonra yeniden bakabilirsiniz."
+    "unsupportedBody": "Sisteminiz için yayınlanmış bir yükleyici yok (örneğin yalnızca Windows derlemeleri var). Uygulamayı satıcıdan indirebilir ya da kataloğa daha sonra yeniden bakabilirsiniz.",
+    "scanIssueGeneric": "Bu madde denetimi geçemedi, kurulum başarısız olabilir. Yukarıdaki öneriyi uygulayın ya da doğrudan devam edin (başarısız olursa nedenini söyleriz)."
   },
   "s4": {
     "title": "Kuruluyor",
@@ -232,7 +233,14 @@
     "shareText": "AiBOX.im ile bir AI uygulaması kurdum",
     "whereTitle": "Nerede duruyor",
     "openFolder": "Klasörü aç",
-    "whereHint": "Bunlar uygulamanın kendi veri ve yapılandırma klasörleridir. Birini açtığınızda tam olarak nereye kurulduğunu görürsünüz."
+    "whereHint": "Bunlar uygulamanın kendi veri ve yapılandırma klasörleridir. Birini açtığınızda tam olarak nereye kurulduğunu görürsünüz.",
+    "sigAdhocTitle": "Apple noterlemesi yok (ilk açılışta macOS sorar)",
+    "sigAdhocBody": "Uygulama kuruldu. Geliştirici ad-hoc imza kullandığı için macOS ilk açılışta onay ister. Bu bir virüs uyarısı değildir ve kullanımı etkilemez.",
+    "sigUnsignedTitle": "Apple imzası yok (ilk açılışta macOS engeller)",
+    "sigUnsignedBody": "Uygulama kuruldu. Geliştiricinin Apple imza sertifikası olmadığı için macOS ilk açılışı engeller. Bu tür açık kaynak uygulamalarda olağandır — kurulum başarısız olmadı.",
+    "sigHowRightClick": "Applications içinde uygulamaya Control-tık (veya sağ tık) → Open → iletişim kutusunda Open. Sonrasında çift tıklama normal çalışır.",
+    "sigHowSettings": "İletişim kutusunda Open yoksa: System Settings → Privacy & Security, uygulamaya kadar kaydırın ve Open Anyway'e tıklayın.",
+    "sigDetails": "Teknik ayrıntılar"
   },
   "ss": {
     "title": "Windows “bilinmeyen yayıncı” mı diyor?",
@@ -777,5 +785,6 @@
     "ad": "Reklam",
     "sponsored": "Sponsorlu",
     "openLink": "Bağlantıyı aç"
-  }
+  },
+  "batch.summaryWhy": "Neden: {{why}}"
 }

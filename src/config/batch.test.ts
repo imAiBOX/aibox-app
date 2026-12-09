@@ -75,7 +75,19 @@ describe("回执汇总", () => {
       { appId: "b", name: "b", ok: false, errorCode: "CONFIG_NO_TARGET" },
       { appId: "c", name: "c", ok: true },
     ]);
-    expect(r).toEqual({ ok: 2, failed: 1, total: 3 });
+    expect(r).toEqual({ ok: 2, failed: 1, total: 3, reasons: [] });
+  });
+
+  // 真机 P2：汇总必须能说出「为什么失败」，且同一原因只说一次
+  it("带出失败原因（去重、保序）", () => {
+    const r = summarize([
+      { appId: "a", name: "a", ok: false, errorKey: "err.configParse", errorCode: "CONFIG_PARSE" },
+      { appId: "b", name: "b", ok: false, errorKey: "err.configFailed" },
+      { appId: "c", name: "c", ok: false, errorKey: "err.configParse", errorCode: "CONFIG_PARSE" },
+      { appId: "d", name: "d", ok: true },
+    ]);
+    expect(r.failed).toBe(3);
+    expect(r.reasons).toEqual(["err.configParse", "err.configFailed"]);
   });
 });
 

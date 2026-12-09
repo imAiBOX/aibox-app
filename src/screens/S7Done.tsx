@@ -1,11 +1,12 @@
 /**
  * S7 DONE：已装内容清单 + 「下一步」教程卡 + 分享/反馈入口。
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MachineState } from "../state";
 import { appGuideUrl, siteUrl } from "../lib/links";
-import { api } from "../net/client";
+import { signatureNotice, signatureProbeCmd, type SignatureNotice } from "../lib/appsig";
+import { api, type SignatureInfo } from "../net/client";
 
 export default function S7Done({
   state,
@@ -22,6 +23,9 @@ export default function S7Done({
   const [revealErr, setRevealErr] = useState(false);
   /** 数据目录（可能为空：registry 未声明 maintenance.dataPaths） */
   const paths = dataPaths ?? [];
+  /** 签名状态（macOS 才会有值；查不出/非 mac = null → 不提示） */
+  const [sig, setSig] = useState<SignatureInfo | null>(null);
+  const [sigOpen, setSigOpen] = useState(false);
   const installed = state.tasks.filter((tk) => tk.status === "done");
   /** 跳过的组件（之前会静默消失 → 用户以为全装上了） */
   const skipped = state.tasks.filter((tk) => tk.status === "skipped");
@@ -36,6 +40,30 @@ export default function S7Done({
     : skipped.length > 0
       ? t("s7.subtitlePartial")
       : t("s7.subtitleCount", { count: installed.length });
+
+  /**
+   * 完成页问一次签名状态：未签名/adhoc 应用第一次打开会被 Gatekeeper 拦，
+   * 小白会以为装坏了 → 提前说清楚「怎么打开」（不绕过系统）。
+   */
+  useEffect(() => {
+    const cmd = signatureProbeCmd(state.tasks);
+    if (!cmd) return;
+    let alive = true;
+    void api
+      .appSignature(cmd)
+      .then((info) => {
+        if (alive) setSig(info);
+      })
+      .catch(() => {
+        /* 查不出就不提示；绝不因此打断完成页 */
+      });
+    return () => {
+      alive = false;
+    };
+    // 只查一次（完成页不随任务状态变化重复跑 spctl）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const notice: SignatureNotice | null = signatureNotice(sig);
 
   /** 打开数据目录（失败 → 说人话） */
   const reveal = async (path: string) => {
@@ -63,6 +91,40 @@ export default function S7Done({
           <p className="mt-1 text-sm leading-relaxed text-aibox-text2">
             {t("s7.configSkippedDesc")}
           </p>
+        </section>
+      )}
+
+      {/* 未签名 / adhoc 应用：第一次打开会被 Gatekeeper 拦 → 先说清楚，并给一次就能过的路径。
+          不绕过系统（不改属性、不动 spctl），只解释 + 指路。 */}
+      {notice && (
+        <section
+          data-testid="signature-notice"
+          className="rounded-[6px] border border-aibox-info/60 bg-aibox-info/10 px-4 py-3"
+        >
+          <h2 className="font-display text-sm font-semibold text-aibox-info">
+            {notice === "unsigned" ? t("s7.sigUnsignedTitle") : t("s7.sigAdhocTitle")}
+          </h2>
+          <p className="mt-1 text-sm leading-relaxed text-aibox-text2">
+            {notice === "unsigned" ? t("s7.sigUnsignedBody") : t("s7.sigAdhocBody")}
+          </p>
+          <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5 text-[12px] leading-relaxed text-aibox-text1">
+            <li>{t("s7.sigHowRightClick")}</li>
+            <li>{t("s7.sigHowSettings")}</li>
+          </ol>
+          <details
+            className="mt-2 text-[11px] text-aibox-text2"
+            open={sigOpen}
+            onToggle={(e) => setSigOpen((e.currentTarget as HTMLDetailsElement).open)}
+          >
+            <summary className="cursor-pointer">{t("s7.sigDetails")}</summary>
+            {sig?.bundle && <p className="mt-1 break-all font-mono">{sig.bundle}</p>}
+            {sig?.authority && <p className="mt-1 break-all font-mono">{sig.authority}</p>}
+            {sig?.detail && (
+              <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-[10px] text-aibox-text2">
+                {sig.detail}
+              </pre>
+            )}
+          </details>
         </section>
       )}
 

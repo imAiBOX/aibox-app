@@ -98,10 +98,26 @@ describe("辅助纯函数", () => {
     expect(maskKey(KEY.openrouter)).toBe(`sk-****${KEY.openrouter.slice(-4)}`);
     expect(maskKey("short")).toBe("****");
   });
-  it("priceHintKey：registry 中文短语映射，未知原样", () => {
+  it("priceHintKey：中英同义短语都命中，未知原样", () => {
     expect(priceHintKey("低")).toBe("s5.price.low");
     expect(priceHintKey("已含订阅")).toBe("s5.price.included");
     expect(priceHintKey("随机")).toBeNull();
+    // 2026-12-09 真机 P2：registry 实际存在的英文值不许漏到界面
+    for (const [raw, want] of [
+      ["medium", "s5.price.mid"],
+      ["MEDIUM", "s5.price.mid"],
+      [" mid ", "s5.price.mid"],
+      ["low", "s5.price.low"],
+      ["higher", "s5.price.high"],
+      ["paid", "s5.price.high"],
+      ["free", "s5.price.free"],
+      ["较高", "s5.price.high"],
+      ["中等", "s5.price.mid"],
+    ] as const) {
+      expect(priceHintKey(raw), raw).toBe(want);
+    }
+    expect(priceHintKey(undefined)).toBeNull();
+    expect(priceHintKey("   ")).toBeNull();
   });
   it("fallbackModels：registry 缺席时按 modelIds 兜底", () => {
     expect(fallbackModels(openrouter).length).toBe(3);

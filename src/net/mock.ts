@@ -50,6 +50,7 @@ export type MockScenario =
   | "verify_net" // VERIFY：网络挂（请求发不出）
   | "verify_weak" // VERIFY：弱判定（ok 但无文本 → TS 侧拒绝）
   | "config_write_fail" // C5：备份失败（如无写权限）
+  | "config_parse_fail" // C5：原文件读不懂（CONFIG_PARSE，必须给人话而不是通用失败）
   | "update_available"; // 升级黄条
 
 let scenario: MockScenario = "normal";
@@ -461,6 +462,10 @@ export function mockConfigWrite(input: ConfigWriteInput): ConfigWriteResult {
   // disk_low：磁盘满备份写不进；config_write_fail：无写权限等备份失败
   if (scenario === "disk_low" || scenario === "config_write_fail") {
     return { backupPath: "", ok: false };
+  }
+  // 坏文件：Rust 抛结构化错误码 → TS 侧必须按码分流（否则用户只看到「写入失败」）
+  if (scenario === "config_parse_fail") {
+    throw { code: "CONFIG_PARSE", human: "config file is not valid JSON5" };
   }
   void input;
   return {

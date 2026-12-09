@@ -114,7 +114,8 @@
     "archFallbackTitle": "No hay versión para esta arquitectura: instalaremos la otra",
     "archFallbackBody": "Este equipo es {{want}} y la aplicación solo se distribuye para {{have}}. En Windows se ejecuta con la emulación del sistema; en Apple Silicon necesita Rosetta. Si no arranca, usa la versión que el desarrollador ofrece para tu arquitectura.",
     "unsupportedTitle": "Esta aplicación aún no es compatible con tu sistema",
-    "unsupportedBody": "No hay ningún instalador publicado para tu sistema (por ejemplo, solo existen versiones para Windows). Puedes descargarla del desarrollador o volver a mirar el catálogo más adelante."
+    "unsupportedBody": "No hay ningún instalador publicado para tu sistema (por ejemplo, solo existen versiones para Windows). Puedes descargarla del desarrollador o volver a mirar el catálogo más adelante.",
+    "scanIssueGeneric": "Este punto no pasó la comprobación, así que la instalación puede fallar. Resuélvelo como se indica arriba o continúa (si falla, te diremos por qué)."
   },
   "s4": {
     "title": "Instalando",
@@ -237,7 +238,14 @@
     "shareText": "He instalado una aplicación de IA con AiBOX.im",
     "whereTitle": "Dónde está",
     "openFolder": "Abrir la carpeta",
-    "whereHint": "Estas son las carpetas de datos y configuración de la propia aplicación. Al abrir una verás exactamente dónde se instaló."
+    "whereHint": "Estas son las carpetas de datos y configuración de la propia aplicación. Al abrir una verás exactamente dónde se instaló.",
+    "sigAdhocTitle": "Sin notarización de Apple (macOS pregunta al abrir por primera vez)",
+    "sigAdhocBody": "La app ya está instalada. El desarrollador usa una firma ad hoc, así que macOS pide confirmación la primera vez. No es un aviso de virus y no afecta al uso.",
+    "sigUnsignedTitle": "Sin firma de Apple (macOS bloquea el primer arranque)",
+    "sigUnsignedBody": "La app ya está instalada. El desarrollador no tiene certificado de firma de Apple, por eso macOS bloquea el primer arranque. Es habitual en apps de código abierto: la instalación no ha fallado.",
+    "sigHowRightClick": "En Aplicaciones, haz Control-clic (o clic derecho) en la app → Abrir → Abrir en el diálogo. Después funcionará con doble clic.",
+    "sigHowSettings": "Si el diálogo no tiene Abrir: Ajustes del Sistema → Privacidad y seguridad, baja hasta la app y pulsa Abrir igualmente.",
+    "sigDetails": "Detalles técnicos"
   },
   "ss": {
     "title": "¿Windows dice «editor desconocido»?",
@@ -804,5 +812,6 @@
     "ad": "Anuncio",
     "sponsored": "Patrocinado",
     "openLink": "Abrir enlace"
-  }
+  },
+  "batch.summaryWhy": "Motivo: {{why}}"
 }

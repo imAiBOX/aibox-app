@@ -114,7 +114,8 @@
     "archFallbackTitle": "Não há build para esta arquitetura — instalando a outra",
     "archFallbackBody": "Este computador é {{want}} e o app só é publicado para {{have}}. No Windows ele roda por emulação do sistema; no Apple Silicon precisa do Rosetta. Se não abrir, use o build do fabricante para a sua arquitetura.",
     "unsupportedTitle": "Este app ainda não oferece suporte ao seu sistema",
-    "unsupportedBody": "Não há instalador publicado para o seu sistema (por exemplo, só existem builds para Windows). Você pode baixá-lo no site do fabricante ou consultar o catálogo de novo mais tarde."
+    "unsupportedBody": "Não há instalador publicado para o seu sistema (por exemplo, só existem builds para Windows). Você pode baixá-lo no site do fabricante ou consultar o catálogo de novo mais tarde.",
+    "scanIssueGeneric": "Este item não passou na verificação, então a instalação pode falhar. Resolva como indicado acima ou continue (se falhar, diremos o motivo)."
   },
   "s4": {
     "title": "Instalando",
@@ -237,7 +238,14 @@
     "shareText": "Instalei um app de IA com o AiBOX.im",
     "whereTitle": "Onde ele fica",
     "openFolder": "Abrir pasta",
-    "whereHint": "Estas são as pastas de dados e de configuração do próprio app. Abrir uma mostra exatamente onde ele foi instalado."
+    "whereHint": "Estas são as pastas de dados e de configuração do próprio app. Abrir uma mostra exatamente onde ele foi instalado.",
+    "sigAdhocTitle": "Sem notarização da Apple (o macOS pergunta na primeira abertura)",
+    "sigAdhocBody": "O app já está instalado. O desenvolvedor usa uma assinatura ad hoc, então o macOS pede confirmação na primeira vez. Não é aviso de vírus e não afeta o uso.",
+    "sigUnsignedTitle": "Sem assinatura da Apple (o macOS bloqueia a primeira abertura)",
+    "sigUnsignedBody": "O app já está instalado. O desenvolvedor não tem certificado de assinatura da Apple, por isso o macOS bloqueia a primeira abertura. É comum em apps de código aberto — a instalação não falhou.",
+    "sigHowRightClick": "Em Aplicativos, faça Control-clique (ou clique direito) no app → Abrir → Abrir na caixa de diálogo. Depois o duplo clique funciona.",
+    "sigHowSettings": "Se a caixa não tiver Abrir: Ajustes do Sistema → Privacidade e Segurança, role até o app e clique em Abrir Mesmo Assim.",
+    "sigDetails": "Detalhes técnicos"
   },
   "ss": {
     "title": "O Windows diz “editor desconhecido”?",
@@ -804,5 +812,6 @@
     "ad": "Anúncio",
     "sponsored": "Patrocinado",
     "openLink": "Abrir link"
-  }
+  },
+  "batch.summaryWhy": "Motivo: {{why}}"
 }

@@ -80,4 +80,17 @@ describe("maskSecrets", () => {
     );
     expect(maskSecrets("")).toBe("");
   });
+
+  it("品牌词与域名原样保留（真机 P2：api.openai.com 曾被改成 sk-**** 域名）", () => {
+    const text = "endpoint=https://api.openai.com/v1 base_default=https://api.anthropic.com";
+    expect(maskSecrets(text)).toBe(text);
+  });
+
+  it("没有 sk- 前缀的厂商 key 也要掩（gsk_/xai-/AIza）", () => {
+    expect(maskSecrets("token gsk_abcdefghijklmnop1234")).toContain("sk-****1234");
+    expect(maskSecrets("x=AIzaSyD-abcdefghijklmnopqrstu")).toContain("sk-****");
+    expect(maskSecrets("Authorization: Bearer gsk_abcdefghijklmnop1234")).not.toContain(
+      "abcdefghijklmnop",
+    );
+  });
 });

@@ -204,6 +204,10 @@ export function KeyBatchPanel({ installed }: Props) {
           <p className={summary.failed === 0 ? "text-aibox-green" : "text-aibox-text2"}>
             {t("batch.summary", { ok: summary.ok, failed: summary.failed })}
           </p>
+          {/* 失败要有「为什么」：只说「失败 1 个」用户不知道该改哪儿（真机 P2） */}
+          {summary.reasons.length > 0 && (
+            <p className="text-aibox-danger">{t("batch.summaryWhy", { why: summary.reasons.map((k) => t(k)).join(" / ") })}</p>
+          )}
           <ul className="space-y-1">
             {receipts?.map((r) => (
               <li key={r.appId} className="flex flex-wrap items-center gap-2">

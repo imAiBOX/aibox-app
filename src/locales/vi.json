@@ -108,7 +108,8 @@
     "archFallbackTitle": "Không có bản dựng cho kiến trúc này — đang cài bản còn lại",
     "archFallbackBody": "Máy này là {{want}} nhưng ứng dụng chỉ phát hành bản {{have}}. Trên Windows, ứng dụng chạy qua chế độ giả lập của hệ thống; trên Apple Silicon cần Rosetta. Nếu không khởi động được, hãy dùng bản dựng của nhà phát hành cho kiến trúc của bạn.",
     "unsupportedTitle": "Ứng dụng này chưa hỗ trợ hệ thống của bạn",
-    "unsupportedBody": "Chưa có bộ cài nào cho hệ thống của bạn (ví dụ chỉ có bản dựng Windows). Bạn có thể tải từ nhà phát hành, hoặc xem lại danh mục sau."
+    "unsupportedBody": "Chưa có bộ cài nào cho hệ thống của bạn (ví dụ chỉ có bản dựng Windows). Bạn có thể tải từ nhà phát hành, hoặc xem lại danh mục sau.",
+    "scanIssueGeneric": "Mục này chưa đạt kiểm tra nên quá trình cài có thể thất bại. Hãy xử lý theo gợi ý ở trên, hoặc cứ tiếp tục (nếu lỗi, chúng tôi sẽ nói rõ lý do)."
   },
   "s4": {
     "title": "Đang cài đặt",
@@ -227,7 +228,14 @@
     "shareText": "Tôi đã cài một ứng dụng AI bằng AiBOX.im",
     "whereTitle": "Nơi lưu trữ",
     "openFolder": "Mở thư mục",
-    "whereHint": "Đây là các thư mục dữ liệu và cấu hình của chính ứng dụng. Mở một thư mục sẽ cho bạn thấy chính xác nó được cài ở đâu."
+    "whereHint": "Đây là các thư mục dữ liệu và cấu hình của chính ứng dụng. Mở một thư mục sẽ cho bạn thấy chính xác nó được cài ở đâu.",
+    "sigAdhocTitle": "Không có công chứng Apple (lần mở đầu tiên macOS sẽ hỏi)",
+    "sigAdhocBody": "Ứng dụng đã được cài xong. Nhà phát triển dùng chữ ký ad hoc nên macOS hỏi xác nhận ở lần mở đầu tiên. Đây không phải cảnh báo virus và không ảnh hưởng việc sử dụng.",
+    "sigUnsignedTitle": "Không có chữ ký Apple (lần mở đầu tiên macOS sẽ chặn)",
+    "sigUnsignedBody": "Ứng dụng đã được cài xong. Nhà phát triển chưa có chứng chỉ ký của Apple nên macOS chặn lần mở đầu tiên. Điều này thường gặp với ứng dụng mã nguồn mở — không phải cài đặt lỗi.",
+    "sigHowRightClick": "Trong Applications, Control-click (hoặc chuột phải) vào ứng dụng → Open → bấm Open trong hộp thoại. Sau đó nhấp đúp bình thường.",
+    "sigHowSettings": "Nếu hộp thoại không có nút Open: mở System Settings → Privacy & Security, cuộn tới ứng dụng và bấm Open Anyway.",
+    "sigDetails": "Chi tiết kỹ thuật"
   },
   "ss": {
     "title": "Windows báo “nhà phát hành không xác định”?",
@@ -750,5 +758,6 @@
     "ad": "Quảng cáo",
     "sponsored": "Được tài trợ",
     "openLink": "Mở liên kết"
-  }
+  },
+  "batch.summaryWhy": "Lý do: {{why}}"
 }

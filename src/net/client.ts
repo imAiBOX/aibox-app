@@ -367,6 +367,17 @@ export interface TaskLogRead {
 }
 
 /** ExecTask（exec_install payload；appId 为可选扩展字段，任务日志用） */
+/** 应用签名 / 公证状态（Rust `appsig::SignatureInfo`；`unknown` 不会返回给前端） */
+export interface SignatureInfo {
+  /** `.app` 包路径（探测命令里解析不到时为 null） */
+  bundle: string | null;
+  state: "notarized" | "developerid" | "adhoc" | "unsigned" | "unknown";
+  /** 签名主体（如 `Developer ID Application: Foo Inc. (TEAMID)`） */
+  authority?: string | null;
+  /** spctl/codesign 原文（只进技术细节） */
+  detail: string;
+}
+
 export interface ExecTask {
   id: string;
   kind: ExecKind;
@@ -675,6 +686,9 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
       return mockVerifySend(a as VerifyInput) as T;
     case "diag_export":
       return mockDiagExport() as T;
+    case "app_signature":
+      // mock（浏览器预览）不跑真实 spctl：一律 null = 不提示，避免假数据带进截图
+      return null as T;
     case "save_plan":
       return "~/.aibox/cache/last-plan.json" as T;
     case "update_check":
@@ -812,6 +826,12 @@ export const api = {
   verifySend: (input: VerifyInput) =>
     invoke<{ ok: boolean; text?: string; error?: string; errorCode?: string }>("verify_send", input),
   diagExport: () => invoke<string>("diag_export"),
+  /**
+   * 应用签名 / 公证状态（macOS）。入参是 registry `install.probe.cmd`——
+   * Rust 从命令里取出 `.app` 路径再问 spctl/codesign；非 macOS / 查不出 → null。
+   */
+  appSignature: (cmd?: string | null) =>
+    invoke<SignatureInfo | null>("app_signature", { cmd: cmd ?? null }),
   /** 写入最后计划到 ~/.aibox/cache/last-plan.json（诊断包收录） */
   savePlan: (plan: unknown) => invoke<string>("save_plan", { plan }),
   /** 打开目录（让用户看见「装到哪了」）——路径里的 ~ 由 Rust 侧展开 */

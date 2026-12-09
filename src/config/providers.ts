@@ -178,22 +178,49 @@ export function metaFor(
   return metas?.[providerId];
 }
 
-/** C4 priceHint 是 registry 中文短语 → i18n key 映射（未知值原样显示） */
+/**
+ * C4 priceHint（registry 自由文本）→ i18n key。未知值 → null（界面原样显示，不翻译也不假装）。
+ *
+ * registry 是历史累积数据，同一含义有多种写法（2026-12-09 盘点：free 57 / 中等 45 / 低 39 /
+ * medium 32 / low 28 / 免费 15 / 偏高 8 / higher 5 / 已含订阅 4 / 较高 3 / mid 1 / paid 1）。
+ * 旧版只认 5 个中文词 → 英文 medium 直接漏到界面上（真机 P2）。
+ * 这里按「归一化后查表」处理：大小写/空格/连字符都不敏感，中英同义都收。
+ */
+const PRICE_HINT_KEYS: Record<string, string> = {
+  low: "s5.price.low",
+  cheap: "s5.price.low",
+  低: "s5.price.low",
+  较低: "s5.price.low",
+  便宜: "s5.price.low",
+  mid: "s5.price.mid",
+  medium: "s5.price.mid",
+  moderate: "s5.price.mid",
+  中: "s5.price.mid",
+  中等: "s5.price.mid",
+  适中: "s5.price.mid",
+  high: "s5.price.high",
+  higher: "s5.price.high",
+  pricey: "s5.price.high",
+  expensive: "s5.price.high",
+  paid: "s5.price.high",
+  高: "s5.price.high",
+  较高: "s5.price.high",
+  偏高: "s5.price.high",
+  贵: "s5.price.high",
+  free: "s5.price.free",
+  gratis: "s5.price.free",
+  免费: "s5.price.free",
+  included: "s5.price.included",
+  subscription: "s5.price.included",
+  已含订阅: "s5.price.included",
+  包含在订阅内: "s5.price.included",
+};
+
 export function priceHintKey(hint: string | undefined): string | null {
-  switch (hint) {
-    case "低":
-      return "s5.price.low";
-    case "中等":
-      return "s5.price.mid";
-    case "偏高":
-      return "s5.price.high";
-    case "免费":
-      return "s5.price.free";
-    case "已含订阅":
-      return "s5.price.included";
-    default:
-      return null;
-  }
+  if (!hint) return null;
+  const norm = hint.trim().toLowerCase().replace(/[\s_-]+/g, "");
+  if (!norm) return null;
+  return PRICE_HINT_KEYS[norm] ?? null;
 }
 
 /** key 脱敏（硬规则：日志/诊断一律 sk-****1234 形式） */

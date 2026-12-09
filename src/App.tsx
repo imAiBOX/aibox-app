@@ -1304,8 +1304,11 @@ export default function App() {
           </div>
         )}
 
-        {/* 断点续装询问弹层 */}
-        {resume.asking && (
+        {/* 断点续装询问弹层。
+            设置/管理浮层打开时不弹：用户正在看「管理已装应用」，上面再压一层
+            「继续上次安装？」会让人不知道自己在哪（真机 P2：批量写 key 之后就撞上了）。
+            关掉浮层后仍在 IDLE → 提示照旧出现，什么都没丢。 */}
+        {resume.asking && !isOverlay && (
           <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
             <div className="w-full max-w-sm rounded-[6px] border border-aibox-green bg-aibox-raised p-5">
               <h2 className="mb-2 font-display text-base font-semibold text-aibox-cream">

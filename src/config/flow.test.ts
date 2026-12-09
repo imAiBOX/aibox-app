@@ -130,6 +130,17 @@ describe("C1→C2→C3→C4→C5 流转", () => {
     expect(out.ok).toBe(false);
     expect(out.errorKey).toBe("err.configFailed");
   });
+
+  // 真机 P2：坏文件（CONFIG_PARSE）在**批量**路径上也要落到「原文件读不懂」，
+  // 否则用户只看到「配置写入失败」，不知道文件有没有被动过。
+  it("CONFIG_PARSE → 「原文件读不懂」而不是通用失败（批量同一入口）", async () => {
+    setMockScenario("config_parse_fail");
+    const out = await runConfigWrite({ appId: "openclaw", provider: "openrouter", apiKey: GOOD_KEY });
+    expect(out.ok).toBe(false);
+    expect(out.errorCode).toBe("CONFIG_PARSE");
+    expect(out.errorKey).toBe("err.configParse");
+    setMockScenario("normal");
+  });
 });
 
 describe("VERIFY 流转与弱判定拒绝", () => {

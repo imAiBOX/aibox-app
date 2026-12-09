@@ -88,10 +88,25 @@ export function writableSelected(candidates: BatchCandidate[], selected: string[
   return candidates.filter((c) => c.writable && set.has(c.appId));
 }
 
-/** 批量结果汇总。 */
-export function summarize(receipts: BatchReceipt[]): { ok: number; failed: number; total: number } {
+/**
+ * 批量结果汇总。
+ *
+ * `reasons` = 失败里出现的不同人话错误键（去重、保序）。
+ * 为什么带出来：只写「失败 1 个」用户不知道该改什么；把「原文件读不懂」「写入失败」
+ * 这类真实原因直接摆出来，才知道下一步是修文件还是重试（真机 P2）。
+ */
+export function summarize(receipts: BatchReceipt[]): {
+  ok: number;
+  failed: number;
+  total: number;
+  reasons: string[];
+} {
   const ok = receipts.filter((r) => r.ok).length;
-  return { ok, failed: receipts.length - ok, total: receipts.length };
+  const reasons: string[] = [];
+  for (const r of receipts) {
+    if (!r.ok && r.errorKey && !reasons.includes(r.errorKey)) reasons.push(r.errorKey);
+  }
+  return { ok, failed: receipts.length - ok, total: receipts.length, reasons };
 }
 
 /** key 是否符合该 provider 的格式（registry `keyFormat` 正则；缺席 → 只要求非空）。 */

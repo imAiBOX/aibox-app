@@ -541,7 +541,9 @@ export function buildPlan(manifest: AppManifest, opts: BuildPlanOptions): Plan {
     channel = firstChannel;
   }
 
-  const diskMb = sizeSum > 0 ? Math.round(sizeSum / 1e6) : 760;
+  // 保留小数：极小包（0.37MB）四舍五入成 0 会让界面显示「占磁盘 0 MB」，
+  // 看着像没装东西。展示层 `formatDiskMb()` 负责把 <1 写成「<1 MB」。
+  const diskMb = sizeSum > 0 ? sizeSum / 1e6 : 760;
   // 装前前提提示（已满足/没扫描 → null → 不带字段；只在计划页出一次，不逐 task 重复）
   const pythonPrereq = pythonPrereqWarning(declaredPython, scan);
   const vscodeWarning = vscodePrereqWarning(declaredVscode, scan);

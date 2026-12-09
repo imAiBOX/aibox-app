@@ -114,7 +114,8 @@
     "archFallbackTitle": "Aucune version pour cette architecture — installation de l’autre",
     "archFallbackBody": "Cet ordinateur est en {{want}} et l’application n’est fournie qu’en {{have}}. Sous Windows, elle fonctionne grâce à l’émulation du système ; sur Apple Silicon, elle nécessite Rosetta. Si elle ne démarre pas, utilisez la version de l’éditeur pour votre architecture.",
     "unsupportedTitle": "Cette application ne prend pas encore en charge votre système",
-    "unsupportedBody": "Aucun programme d’installation n’est publié pour votre système (par exemple, il n’existe que des versions Windows). Vous pouvez le télécharger chez l’éditeur, ou consulter le catalogue plus tard."
+    "unsupportedBody": "Aucun programme d’installation n’est publié pour votre système (par exemple, il n’existe que des versions Windows). Vous pouvez le télécharger chez l’éditeur, ou consulter le catalogue plus tard.",
+    "scanIssueGeneric": "Ce point n'a pas passé le contrôle : l'installation peut échouer. Corrigez-le comme indiqué ci-dessus, ou continuez (en cas d'échec, nous vous dirons pourquoi)."
   },
   "s4": {
     "title": "Installation en cours",
@@ -237,7 +238,14 @@
     "shareText": "J’ai installé une application d’IA avec AiBOX.im",
     "whereTitle": "Où elle se trouve",
     "openFolder": "Ouvrir le dossier",
-    "whereHint": "Voici les dossiers de données et de configuration propres à l’application. En ouvrir un vous montre exactement où elle a été installée."
+    "whereHint": "Voici les dossiers de données et de configuration propres à l’application. En ouvrir un vous montre exactement où elle a été installée.",
+    "sigAdhocTitle": "Pas de notarisation Apple (macOS demande au premier lancement)",
+    "sigAdhocBody": "L'application est bien installée. Le développeur utilise une signature ad hoc, donc macOS demande une confirmation au premier lancement. Ce n'est pas un avertissement de virus et cela ne change pas l'usage.",
+    "sigUnsignedTitle": "Pas de signature Apple (macOS bloque le premier lancement)",
+    "sigUnsignedBody": "L'application est bien installée. Le développeur n'a pas de certificat de signature Apple, macOS bloque donc le premier lancement. C'est courant pour ce type d'application open source — l'installation n'a pas échoué.",
+    "sigHowRightClick": "Dans Applications, faites Control-clic (ou clic droit) sur l'app → Ouvrir → Ouvrir dans la boîte de dialogue. Ensuite, le double-clic fonctionne.",
+    "sigHowSettings": "Si la boîte n'a pas de bouton Ouvrir : Réglages Système → Confidentialité et sécurité, faites défiler jusqu'à l'app et cliquez sur Ouvrir quand même.",
+    "sigDetails": "Détails techniques"
   },
   "ss": {
     "title": "Windows affiche « éditeur inconnu » ?",
@@ -804,5 +812,6 @@
     "ad": "Publicité",
     "sponsored": "Sponsorisé",
     "openLink": "Ouvrir le lien"
-  }
+  },
+  "batch.summaryWhy": "Raison : {{why}}"
 }

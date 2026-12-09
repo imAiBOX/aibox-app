@@ -111,7 +111,8 @@
     "archFallbackTitle": "Kein Build für Ihre Architektur – die andere wird installiert",
     "archFallbackBody": "Dieser Rechner ist {{want}}, die App gibt es aber nur für {{have}}. Unter Windows läuft sie in der Systememulation; auf Apple Silicon braucht sie Rosetta. Wenn sie nicht startet, nehmen Sie den Build des Herstellers für Ihre Architektur.",
     "unsupportedTitle": "Diese App unterstützt Ihr System noch nicht",
-    "unsupportedBody": "Für Ihr System ist kein Installer veröffentlicht (es gibt zum Beispiel nur Windows-Builds). Sie können die App beim Hersteller herunterladen oder später wieder im Katalog nachsehen."
+    "unsupportedBody": "Für Ihr System ist kein Installer veröffentlicht (es gibt zum Beispiel nur Windows-Builds). Sie können die App beim Hersteller herunterladen oder später wieder im Katalog nachsehen.",
+    "scanIssueGeneric": "Dieser Punkt hat die Prüfung nicht bestanden – die Installation kann fehlschlagen. Behebe ihn wie oben beschrieben oder fahre einfach fort (bei einem Fehler nennen wir den Grund)."
   },
   "s4": {
     "title": "Wird installiert",
@@ -232,7 +233,14 @@
     "shareText": "Ich habe eine KI-App mit AiBOX.im installiert",
     "whereTitle": "Wo sie liegt",
     "openFolder": "Ordner öffnen",
-    "whereHint": "Das sind die Daten- und Konfigurationsordner der App selbst. Wenn Sie einen davon öffnen, sehen Sie genau, wohin installiert wurde."
+    "whereHint": "Das sind die Daten- und Konfigurationsordner der App selbst. Wenn Sie einen davon öffnen, sehen Sie genau, wohin installiert wurde.",
+    "sigAdhocTitle": "Keine Apple-Notarisierung (macOS fragt beim ersten Start)",
+    "sigAdhocBody": "Die App selbst ist installiert. Der Entwickler nutzt eine Ad-hoc-Signatur, daher fragt macOS beim ersten Öffnen nach. Das ist keine Virenwarnung und ändert nichts an der Nutzung.",
+    "sigUnsignedTitle": "Keine Apple-Signatur (macOS blockt den ersten Start)",
+    "sigUnsignedBody": "Die App selbst ist installiert. Der Entwickler hat kein Signaturzertifikat von Apple, deshalb blockt macOS den ersten Start. Bei solchen Open-Source-Apps ist das normal – die Installation ist nicht fehlgeschlagen.",
+    "sigHowRightClick": "In „Programme“ mit Control-Klick (oder Rechtsklick) auf die App → „Öffnen“ → im Dialog „Öffnen“. Danach genügt ein Doppelklick.",
+    "sigHowSettings": "Fehlt „Öffnen“ im Dialog: „Systemeinstellungen → Datenschutz & Sicherheit“ öffnen, zur App scrollen und „Dennoch öffnen“ klicken.",
+    "sigDetails": "Technische Details"
   },
   "ss": {
     "title": "Windows meldet „unbekannter Herausgeber“?",
@@ -777,5 +785,6 @@
     "ad": "Anzeige",
     "sponsored": "Gesponsert",
     "openLink": "Link öffnen"
-  }
+  },
+  "batch.summaryWhy": "Grund: {{why}}"
 }

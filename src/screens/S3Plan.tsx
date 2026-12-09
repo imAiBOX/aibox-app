@@ -7,7 +7,18 @@ import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import type { Plan, PlanNode } from "../state";
 import type { Status } from "../state";
+import { planIssueRows } from "../state/plan-issues";
 import type { ScanReport } from "../net/client";
+
+/**
+ * 占磁盘文案（MB）：**小于 1 MB 时不显示 0**（真机踩过 0.37MB → 「占磁盘 0 MB」，看着像没装东西）。
+ * 返回字符串：整数用四舍五入，不足 1 用 `<1`，0/缺省用 `—`。
+ */
+export function formatDiskMb(mb: number): string {
+  if (!Number.isFinite(mb) || mb <= 0) return "—";
+  if (mb < 1) return "<1";
+  return String(Math.round(mb));
+}
 
 /** registry 路线代号 → 人话（direct-install / proxy-install / nsis-hub / npm-prefix / mac-app） */
 const ROUTE_KEYS: Record<string, string> = {
@@ -88,9 +99,9 @@ export default function S3Plan({
   scan?: ScanReport | null;
 }) {
   const { t } = useTranslation();
-  /** 体检里非 ok 的项（warn/fail） */
-  const badChecks = (scan?.checks ?? []).filter((c) => c.level !== "ok");
   if (!plan) return <p className="font-mono text-xs text-aibox-text2">{t("s3.building")}</p>;
+  /** 体检里与**这次安装**相关的红灯（与本次安装无关的项不吓人：纯 Python 应用不挂 Node.js 行） */
+  const issues = planIssueRows(scan ?? null, plan);
 
   const roots = plan.nodes.filter((n) => !plan.nodes.some((p) => p.children.includes(n.id)));
 
@@ -176,7 +187,7 @@ export default function S3Plan({
             </div>
             <div>
               <dt className="text-aibox-text2">{t("s3.disk")}</dt>
-              <dd className="text-aibox-text1">{plan.diskMb} MB</dd>
+              <dd className="text-aibox-text1">{formatDiskMb(plan.diskMb)} MB</dd>
             </div>
             <div>
               <dt className="text-aibox-text2">{t("s3.est")}</dt>
@@ -185,17 +196,19 @@ export default function S3Plan({
           </dl>
           {/* 体检红灯复读：磁盘只剩 1GB 装 760MB 是**必然**装不下，
               体检早就知道，不该让用户一路走到下载才炸。 */}
-          {badChecks.length > 0 && (
+          {issues.length > 0 && (
             <div className="mt-3 rounded-[4px] border border-aibox-danger/60 bg-aibox-danger/10 p-3">
               <p className="mb-1 text-xs font-semibold text-aibox-danger">{t("s3.scanIssues")}</p>
-              <ul className="flex flex-col gap-1">
-                {badChecks.map((c) => (
+              <ul className="flex flex-col gap-1.5">
+                {issues.map((c) => (
                   <li key={c.id} className="text-[11px] leading-relaxed text-aibox-text2">
-                    {/* Rust 侧 human 是 i18n key（scan.<id>）；缺失时 i18next 回落原样 key */}
-                    {t(c.human)}
+                    {/* 标题 + 一句「所以你该怎么办」：只有标题的空卡会让小白以为体检没跑完 */}
+                    <span className="font-semibold text-aibox-text1">{t(c.labelKey)}</span>
+                    {" — "}
+                    {c.hintKey ? t(c.hintKey) : c.noteKey ? t(c.noteKey) : t("s3.scanIssueGeneric")}
                     {c.id === "disk" && plan.diskMb > 0 && (
                       <span className="text-aibox-text1">
-                        {t("s3.diskNeed", { mb: plan.diskMb })}
+                        {t("s3.diskNeed", { mb: formatDiskMb(plan.diskMb) })}
                       </span>
                     )}
                   </li>

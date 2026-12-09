@@ -29,7 +29,9 @@
 //! | [`telemetry`] | 匿名使用遥测：设备画像（只读）+ 事件上报（5s 超时/节流/后台线程，默认开可关） |
 //! | [`uiprefs`] | UI 偏好（`settings.json` → `ui.lang`；13 语种 id 校验 + 归一化） |
 //! | [`board`] | 公告 / 广告的本地缓存（`~/.aibox/board.json`，64 KiB 上限 + 形状校验） |
+//! | [`appsig`] | macOS 应用签名 / 公证状态（未签名应用的「第一次怎么打开」提示） |
 
+pub mod appsig;
 pub mod applyupdate;
 pub mod board;
 pub mod config;

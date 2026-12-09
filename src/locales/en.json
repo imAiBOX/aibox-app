@@ -111,7 +111,8 @@
     "archFallbackTitle": "No build for this architecture — installing the other one",
     "archFallbackBody": "This computer is {{want}} and the app only ships {{have}}. On Windows it runs under system emulation; on Apple Silicon it needs Rosetta. If it will not start, use the vendor build for your architecture.",
     "unsupportedTitle": "This app does not support your system yet",
-    "unsupportedBody": "No installer is published for your system (for example, only Windows builds exist). You can download it from the vendor, or check the catalog again later."
+    "unsupportedBody": "No installer is published for your system (for example, only Windows builds exist). You can download it from the vendor, or check the catalog again later.",
+    "scanIssueGeneric": "This one failed the check, so the install may not work. Fix it as described above, or just continue—if it fails, we'll tell you why."
   },
   "s4": {
     "title": "Installing",
@@ -232,7 +233,14 @@
     "shareText": "I installed an AI app with AiBOX.im",
     "whereTitle": "Where it lives",
     "openFolder": "Open folder",
-    "whereHint": "These are the app's own data and config folders. Opening one shows you exactly where it was installed."
+    "whereHint": "These are the app's own data and config folders. Opening one shows you exactly where it was installed.",
+    "sigAdhocTitle": "No Apple notarization (macOS will pause the first launch)",
+    "sigAdhocBody": "The app itself is installed. The developer used an ad-hoc signature, so macOS asks for confirmation the first time you open it. That is not a virus warning and it does not affect how the app works.",
+    "sigUnsignedTitle": "No Apple signature (macOS will pause the first launch)",
+    "sigUnsignedBody": "The app itself is installed. The developer did not get a signing certificate from Apple, so macOS blocks the first launch. That is normal for this kind of open-source app—it does not mean the install failed.",
+    "sigHowRightClick": "In Applications, Control-click (or right-click) the app → choose Open → click Open in the dialog. After that, double-clicking works normally.",
+    "sigHowSettings": "If the dialog has no Open button: open System Settings → Privacy & Security, find the app and click Open Anyway.",
+    "sigDetails": "Technical details"
   },
   "ss": {
     "title": "Windows says “unknown publisher”?",
@@ -777,5 +785,6 @@
     "ad": "Ad",
     "sponsored": "Sponsored",
     "openLink": "Open link"
-  }
+  },
+  "batch.summaryWhy": "Why: {{why}}"
 }

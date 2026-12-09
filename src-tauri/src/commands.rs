@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
+use aibox_core::appsig;
 use aibox_core::config::{self, ConfigWriteInput, ConfigWriteResult};
 use aibox_core::diagzip;
 use aibox_core::download::{self, DownloadSpec};
@@ -680,6 +681,22 @@ pub async fn probe_run(
         })
     })
     .await
+}
+
+/// 应用签名 / 公证状态（macOS）。
+///
+/// 入参是**探测命令**（registry `install.probe.cmd`）：Rust 从里面取出 `.app` 包路径再问
+/// `spctl` / `codesign`。前端只在 macOS 的完成页调用一次，用于「这个应用没签名，
+/// 第一次打开被拦怎么办」的提示；非 macOS / 取不到 bundle → state=unknown（不提示）。
+#[tauri::command]
+pub async fn app_signature(cmd: Option<String>) -> Cmd<Option<appsig::SignatureInfo>> {
+    let Some(cmd) = cmd else { return Ok(None) };
+    let info = blocking(move || Ok(appsig::check_probe_cmd(&cmd))).await?;
+    // unknown 不返回（前端少一个分支，且避免「查不出来」被当成结论）
+    if info.state == appsig::SignState::Unknown {
+        return Ok(None);
+    }
+    Ok(Some(info))
 }
 
 // ── CONFIG / VERIFY ──────────────────────────────────────────────────

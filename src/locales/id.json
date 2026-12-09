@@ -108,7 +108,8 @@
     "archFallbackTitle": "Tidak ada versi untuk arsitektur ini — memasang versi lainnya",
     "archFallbackBody": "Komputer ini {{want}} sedangkan aplikasi hanya menyediakan {{have}}. Di Windows aplikasi berjalan lewat emulasi sistem; di Apple Silicon perlu Rosetta. Kalau tidak mau terbuka, pakai versi resmi dari pembuatnya untuk arsitektur Anda.",
     "unsupportedTitle": "Aplikasi ini belum mendukung sistem Anda",
-    "unsupportedBody": "Belum ada penginstal yang terbit untuk sistem Anda (misalnya hanya tersedia versi Windows). Anda bisa mengunduhnya dari pembuat aplikasi, atau melihat katalog lagi nanti."
+    "unsupportedBody": "Belum ada penginstal yang terbit untuk sistem Anda (misalnya hanya tersedia versi Windows). Anda bisa mengunduhnya dari pembuat aplikasi, atau melihat katalog lagi nanti.",
+    "scanIssueGeneric": "Poin ini tidak lolos pemeriksaan, jadi pemasangan bisa gagal. Perbaiki seperti di atas, atau lanjutkan saja (kalau gagal, kami beri tahu alasannya)."
   },
   "s4": {
     "title": "Memasang",
@@ -227,7 +228,14 @@
     "shareText": "Saya memasang aplikasi AI dengan AiBOX.im",
     "whereTitle": "Lokasinya",
     "openFolder": "Buka folder",
-    "whereHint": "Ini folder data dan konfigurasi milik aplikasi itu sendiri. Membukanya menunjukkan dengan tepat di mana aplikasi dipasang."
+    "whereHint": "Ini folder data dan konfigurasi milik aplikasi itu sendiri. Membukanya menunjukkan dengan tepat di mana aplikasi dipasang.",
+    "sigAdhocTitle": "Tanpa notarization Apple (macOS menanyakan saat pertama dibuka)",
+    "sigAdhocBody": "Aplikasinya sudah terpasang. Pengembang memakai tanda tangan ad hoc, jadi macOS meminta konfirmasi saat pertama dibuka. Ini bukan peringatan virus dan tidak memengaruhi pemakaian.",
+    "sigUnsignedTitle": "Tanpa tanda tangan Apple (macOS memblokir pembukaan pertama)",
+    "sigUnsignedBody": "Aplikasinya sudah terpasang. Pengembang tidak punya sertifikat tanda tangan Apple, jadi macOS memblokir pembukaan pertama. Ini biasa untuk aplikasi open source seperti ini — pemasangan tidak gagal.",
+    "sigHowRightClick": "Di Applications, Control-klik (atau klik kanan) aplikasinya → Open → Open di dialog. Setelah itu klik ganda berjalan normal.",
+    "sigHowSettings": "Kalau dialog tidak punya tombol Open: buka System Settings → Privacy & Security, gulir ke aplikasi itu dan klik Open Anyway.",
+    "sigDetails": "Detail teknis"
   },
   "ss": {
     "title": "Windows bilang “penerbit tidak dikenal”?",
@@ -750,5 +758,6 @@
     "ad": "Iklan",
     "sponsored": "Bersponsor",
     "openLink": "Buka tautan"
-  }
+  },
+  "batch.summaryWhy": "Alasan: {{why}}"
 }

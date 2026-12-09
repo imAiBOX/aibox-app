@@ -435,7 +435,9 @@ mod tests {
 
         let outcome = build_diag_zip(&inputs).unwrap();
         assert!(out.is_file());
-        assert!(outcome.redactions >= 3, "hits={}", outcome.redactions);
+        // 2026-12-09：品牌词（openai/anthropic）不再算命中——只有真凭据形态才脱敏。
+        // 本例里真凭据来自日志里的 `Authorization: Bearer <key>`。
+        assert!(outcome.redactions >= 2, "hits={}", outcome.redactions);
         assert!(outcome.skipped >= 1, "binary must be skipped");
 
         // 产物内绝无原文
@@ -466,7 +468,8 @@ mod tests {
 
         let report = read_zip_entry(&out, "_redaction-report.json").unwrap();
         let v: Value = serde_json::from_str(&report).unwrap();
-        assert!(v["totalRedactions"].as_u64().unwrap() >= 3);
+        // 品牌词不计入（见上），本例真凭据 2 处（日志 Authorization + 生成说明里的 api_key）
+        assert!(v["totalRedactions"].as_u64().unwrap() >= 2);
         assert!(v["filesScanned"].as_u64().unwrap() >= 3);
 
         let _ = fs::remove_dir_all(&dir);

@@ -10,16 +10,26 @@ use std::sync::OnceLock;
 /// 脱敏占位（`sk-****1234`）。
 pub const MASK: &str = "sk-****1234";
 
-/// 诊断扫描模式（anthropic|openai|sk-|api[_-]?key 等）。
-/// 额外两条防御：`Bearer <token>`、URL 内联凭据 `://user:pass@`。
+/// 诊断扫描模式（凭据形态 + 凭据字段名 + 认证方案）。
+///
+/// **不再按品牌词（openai / anthropic）裸匹配**（2026-12-09 真机 P2）：
+/// 裸匹配会把 `https://api.openai.com/v1` 改成 `https://api.sk-****1234.com/v1`，
+/// 用户照这个地址排查 baseUrl 会被彻底误导，而品牌词本身根本不是密钥。
+/// 密钥仍然一定会被掩——靠下面这些**形态**规则（`sk-` 前缀、各家 key 前缀、
+/// `字段名 = 值`、Bearer/Basic、URL 内联凭据），与前端 `src/lib/redact.ts` 同口径。
 pub fn patterns() -> &'static [Regex] {
     static PATTERNS: OnceLock<Vec<Regex>> = OnceLock::new();
     PATTERNS.get_or_init(|| {
         vec![
-            Regex::new(r"(?i)anthropic").unwrap(),
-            Regex::new(r"(?i)openai").unwrap(),
+            // OpenAI/Anthropic/OpenRouter 等 `sk-` 家族（最长最常见）
             Regex::new(r"(?i)sk-[A-Za-z0-9][A-Za-z0-9._-]*").unwrap(),
-            Regex::new(r"(?i)api[_-]?key").unwrap(),
+            // 其它主流厂商 key 前缀（gsk_ / xai- / hf_ / glpat- / ghp_ …；Google 的 AIza 无分隔符）
+            Regex::new(r"(?i)\b(?:gsk|sk|xai|hf|glpat|ghp|gho|ghs)[-_][A-Za-z0-9._-]{16,}").unwrap(),
+            Regex::new(r"\bAIza[A-Za-z0-9_-]{20,}").unwrap(),
+            // 凭据字段名 = 值（api_key / apiKey / access_token / secret_key …；值 ≥ 12 位才掩，
+            // 避免把 `api_key=your_key_here` 这类占位说明改成占位符反而看不懂）
+            Regex::new(r#"(?i)\b[A-Za-z0-9_-]*api[_-]?key\b\s*[:=]\s*["']?[A-Za-z0-9._+/=~:-]{12,}["']?"#).unwrap(),
+            Regex::new(r#"(?i)\b(?:secret[_-]?key|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*["']?[A-Za-z0-9._+/=~:-]{12,}["']?"#).unwrap(),
             // 认证方案与凭据（与前端 src/lib/redact.ts 同口径 —— 两侧规则必须一致，
             // 否则同一段文本在服务端与界面显示不同）：
             // - Authorization 头整段（含 scheme 与凭据；凭据里可能有 , ; 分隔符）
@@ -95,14 +105,39 @@ mod tests {
         assert!(masked.contains("stored"));
     }
 
+    /// 品牌词与域名必须原样保留（真机 P2：`https://api.openai.com/v1` 曾被改成
+    /// `https://api.sk-****1234.com/v1`，用户照地址排查 baseUrl 被误导）。
     #[test]
-    fn scan_masks_provider_words_and_apikey_labels() {
-        let text = "provider=anthropic endpoint=openai.com my_api_key=abc";
+    fn scan_keeps_hostnames_and_provider_names() {
+        let text = "provider=anthropic endpoint=https://api.openai.com/v1 base_default=api.anthropic.com";
         let (masked, hits) = scan_and_mask(text);
-        assert!(hits >= 3, "hits={hits}");
-        assert!(!masked.contains("anthropic"));
-        assert!(!masked.contains("openai"));
-        assert!(!masked.contains("api_key"));
+        assert_eq!(hits, 0, "brand words are not secrets: {masked}");
+        assert_eq!(masked, text);
+    }
+
+    /// 真正的密钥仍必须被掩——包括没有 `sk-` 前缀的那几家。
+    #[test]
+    fn scan_masks_credentials_by_shape() {
+        let cases = [
+            ("key=sk-proj-abcdefghijklmnop1234", "abcdefghijklmnop1234"),
+            ("x=AIzaSyD-abcdefghijklmnopq", "AIzaSyD-abcdefghijklmnopq"),
+            ("token gsk_abcdefghijklmnop1234", "gsk_abcdefghijklmnop1234"),
+            ("my_api_key=abcdef123456", "abcdef123456"),
+            ("access_token: abcdef1234567890", "abcdef1234567890"),
+        ];
+        for (input, secret) in cases {
+            let (masked, hits) = scan_and_mask(input);
+            assert!(hits >= 1, "must hit for {input}");
+            assert!(!masked.contains(secret), "{secret} survived in {masked}");
+        }
+    }
+
+    /// 占位说明不该被改成占位符（否则用户更看不懂）。
+    #[test]
+    fn scan_keeps_short_placeholders() {
+        // 短值 / 明显占位（`api_key=changeme`）不掩——掩了反而看不懂
+        let (masked, hits) = scan_and_mask("api_key=changeme");
+        assert_eq!(hits, 0, "masked={masked}");
     }
 
     #[test]
@@ -115,7 +150,9 @@ mod tests {
     #[test]
     fn count_hits_works() {
         assert_eq!(count_hits("nothing here"), 0);
-        assert!(count_hits("sk-1 and API-KEY") >= 2);
+        // 品牌词与常见域名不算命中（真机 P2）
+        assert_eq!(count_hits("https://api.openai.com/v1 provider=anthropic"), 0);
+        assert!(count_hits("sk-1abcdefgh and api_key=abcdef1234567890") >= 2);
     }
 }
 

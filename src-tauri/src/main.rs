@@ -159,6 +159,7 @@ fn main() {
             commands::exec_install,
             commands::exec_cancel,
             commands::probe_run,
+            commands::app_signature,
             // CONFIG / VERIFY
             commands::config_write,
             commands::verify_send,

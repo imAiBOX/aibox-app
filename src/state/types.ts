@@ -127,6 +127,7 @@ export interface Plan {
   /** 路线（CONFIRM 页明示路线与通道） */
   route: string;
   channel: string;
+  /** 占磁盘（MB，**可能带小数**；展示用 `formatDiskMb()` 把 <1 写成「<1」） */
   diskMb: number;
   estMinutes: number;
   /** 区域判定来源（诊断：last-plan.json 里一眼可见当时生效判定） */

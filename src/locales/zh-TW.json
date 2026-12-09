@@ -108,7 +108,8 @@
     "archFallbackTitle": "這台電腦沒有對應的安裝檔，將以同平台的另一個架構安裝",
     "archFallbackBody": "本機是 {{want}}，這個應用程式只提供 {{have}} 版本。安裝後在 Windows 上會以系統模擬方式執行、在 Apple Silicon Mac 上需要 Rosetta 支援；如果打不開，請安裝官方對應架構的版本。",
     "unsupportedTitle": "這個應用程式暫不支援你的系統",
-    "unsupportedBody": "這個應用程式沒有為你的系統提供安裝檔（例如只發布了 Windows 版本）。你可以到應用程式官網下載，或稍後再看看目錄是否有新增。"
+    "unsupportedBody": "這個應用程式沒有為你的系統提供安裝檔（例如只發布了 Windows 版本）。你可以到應用程式官網下載，或稍後再看看目錄是否有新增。",
+    "scanIssueGeneric": "這項沒通過，安裝時可能受影響。可以先照上面的提示處理，或直接繼續（裝不上會告訴你原因）。"
   },
   "s4": {
     "title": "安裝中",
@@ -227,7 +228,14 @@
     "shareText": "我用 AiBOX.im 安裝了一個 AI 應用程式",
     "whereTitle": "安裝位置",
     "openFolder": "開啟資料夾",
-    "whereHint": "這些是應用程式自己的資料與設定資料夾。開啟後就能看到它實際安裝在哪裡。"
+    "whereHint": "這些是應用程式自己的資料與設定資料夾。開啟後就能看到它實際安裝在哪裡。",
+    "sigAdhocTitle": "這個應用程式沒有 Apple 公證（第一次開啟會被系統攔一下）",
+    "sigAdhocBody": "應用程式本身已經裝好了。開發者用的是臨時簽章，macOS 第一次執行會問「確定要開啟嗎」——這不是病毒警告，也不影響使用。",
+    "sigUnsignedTitle": "這個應用程式沒有 Apple 簽章（第一次開啟會被系統攔一下）",
+    "sigUnsignedBody": "應用程式本身已經裝好了。開發者沒有向 Apple 申請簽章憑證，macOS 第一次執行會攔下它——這是這類開源應用常見的情況，不是我們安裝出錯。",
+    "sigHowRightClick": "在「應用程式」裡按住 Control 點這個應用程式（或按右鍵）→ 選「打開」→ 視窗裡再點「打開」。之後就能正常雙擊。",
+    "sigHowSettings": "如果視窗裡沒有「打開」：打開「系統設定 → 隱私與安全性」，往下找到這個應用程式，點「仍要打開」。",
+    "sigDetails": "技術細節"
   },
   "ss": {
     "title": "Windows 顯示「未知的發行者」？",
@@ -750,5 +758,6 @@
     "ad": "廣告",
     "sponsored": "贊助",
     "openLink": "開啟連結"
-  }
+  },
+  "batch.summaryWhy": "原因：{{why}}"
 }

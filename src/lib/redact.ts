@@ -52,6 +52,16 @@ const URL_CRED = /:\/\/[^\s/@]+:[^\s/@]+@/g;
  * 真正的 token 反而留在后面（第三轮审计发现的回归）。
  */
 const KV = /((?:api[_-]?key|apikey|secret[_-]?key|access[_-]?token|auth[_-]?token|authorization)["']?\s*[:=]\s*["']?)(?!Bearer\b|Basic\b|Digest\b)([A-Za-z0-9._+/=~:-]{6,})(["']?)/gi;
+/**
+ * 其它主流厂商 key 前缀（与 Rust `aibox_core::redact` 同口径）：
+ * `gsk_` / `xai-` / `hf_` / `glpat-` / `ghp_` … 以及 Google 无分隔符的 `AIza…`。
+ *
+ * **为什么不按品牌词（openai/anthropic）掩**：裸匹配品牌词会把
+ * `https://api.openai.com/v1` 变成 `https://api.sk-****1234.com/v1`，
+ * 用户照这个地址排查 baseUrl 会被彻底误导，而品牌词根本不是密钥（真机 P2）。
+ */
+const PREFIXED_KEY = /(?<![A-Za-z0-9_.-])(?:gsk|sk|xai|hf|glpat|ghp|gho|ghs)[-_][A-Za-z0-9._-]{16,}/gi;
+const GOOGLE_KEY = /(?<![A-Za-z0-9_.-])AIza[A-Za-z0-9_-]{20,}/g;
 
 /** 对任意文本做脱敏；不改长度语义，只替换敏感片段。 */
 export function maskSecrets(text: string): string {
@@ -63,5 +73,7 @@ export function maskSecrets(text: string): string {
   out = out.replace(DIGEST_PARAM, (_m, name: string) => `${name}=****`);
   out = out.replace(URL_CRED, "://****:****@");
   out = out.replace(KV, (_m, pre: string, _val: string, post: string) => `${pre}****${post}`);
+  out = out.replace(PREFIXED_KEY, (m) => `sk-****${m.slice(-4)}`);
+  out = out.replace(GOOGLE_KEY, (m) => `sk-****${m.slice(-4)}`);
   return out;
 }
