@@ -57,9 +57,9 @@ describe("语种清单（src/lib/langs.json）", () => {
     }
   });
 
-  it("READY_LANGS ⊆ ALL_LANGS，且波 0 只开了 en / zh-CN", () => {
+  it("READY_LANGS ⊆ ALL_LANGS，且波 1 只开了 en / zh-CN / zh-TW / ja / ko", () => {
     for (const id of READY_LANGS) expect(ALL_LANGS.some((l) => l.id === id)).toBe(true);
-    expect([...READY_LANGS]).toEqual(["en", "zh-CN"]);
+    expect([...READY_LANGS]).toEqual(["en", "zh-CN", "zh-TW", "ja", "ko"]);
     expect(READY_LANG_METAS.map((m) => m.id)).toEqual([...READY_LANGS]);
   });
 

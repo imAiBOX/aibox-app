@@ -14,5 +14,5 @@
     { "id": "de", "nativeName": "Deutsch", "bcp47": "de" },
     { "id": "es", "nativeName": "Español", "bcp47": "es" }
   ],
-  "ready": ["en", "zh-CN"]
+  "ready": ["en", "zh-CN", "zh-TW", "ja", "ko"]
 }

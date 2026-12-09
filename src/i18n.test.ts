@@ -1,8 +1,8 @@
 /**
  * 语言探测（`detect` / `matchLang`）与 `<html lang>` 写入。
  *
- * 波 0 的硬要求：**用户可见行为不变** —— 系统是繁体/日文/德文…的用户
- * 依然落到 en（zh-* 落到简体），菜单里只有 en / zh-CN。
+ * 波 1 的现状：已上线 en / zh-CN / zh-TW / ja / ko。繁体落 zh-TW（缺键兜 zh-CN→en），
+ * 日/韩按系统语言自动就位，其余 8 语种仍未就绪 → 落到 en。
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyDocumentLang, detect, matchLang, resolveStartupLang } from "./i18n";
@@ -27,10 +27,11 @@ afterEach(() => {
 
 describe("matchLang（系统语言 → 就绪语种）", () => {
   const table: Array<[string | undefined | null, string | null]> = [
-    ["zh-TW", "zh-CN"], // 繁体：波 0 只有简体字典 → 先落简体
-    ["zh-HK", "zh-CN"],
-    ["zh-Hant-HK", "zh-CN"],
-    ["zh-MO", "zh-CN"],
+    ["zh-TW", "zh-TW"], // 波 1 起繁体有自己的字典（缺键由 fallbackLng 兜 zh-CN）
+    ["zh-HK", "zh-TW"],
+    ["zh-Hant-HK", "zh-TW"],
+    ["zh-Hant", "zh-TW"],
+    ["zh-MO", "zh-TW"],
     ["zh", "zh-CN"],
     ["zh-CN", "zh-CN"],
     ["zh_CN", "zh-CN"], // 下划线形态（LANG / AppleLocale）
@@ -38,8 +39,10 @@ describe("matchLang（系统语言 → 就绪语种）", () => {
     ["en", "en"],
     ["en-GB", "en"],
     ["EN-us", "en"], // 大小写宽容
-    ["ja-JP", null], // 未就绪 → 由 detect 兜底 en（不抢跑）
-    ["de", null],
+    ["ja-JP", "ja"],
+    ["ja_JP", "ja"],
+    ["ko-KR", "ko"],
+    ["de", null], // 波 2 才上线 → 现在仍兜底 en
     ["xx-YY", null],
     ["", null],
     [undefined, null],
@@ -66,13 +69,13 @@ describe("detect（localStorage > navigator > en）", () => {
 
     stubStorage("klingon");
     stubNavigator("zh-TW");
-    expect(detect()).toBe("zh-CN");
+    expect(detect()).toBe("zh-TW");
   });
 
   it("navigator.languages 按顺序取第一个可匹配项", () => {
     stubStorage(null);
     stubNavigator("de-DE", ["de-DE", "zh-TW", "en"]);
-    expect(detect()).toBe("zh-CN");
+    expect(detect()).toBe("zh-TW");
   });
 
   it("只有 navigator.language", () => {
@@ -123,11 +126,12 @@ describe("resolveStartupLang（显式选择 > 系统 UI 语言 > 探测值）", 
   it("没选过 → 系统 UI 语言（中文 Windows 上 WebView 报 en-US 也要给中文）", () => {
     expect(resolveStartupLang(null, "zh-CN", "en")).toBe("zh-CN");
     expect(resolveStartupLang("", "zh-Hans-CN", "en")).toBe("zh-CN");
-    expect(resolveStartupLang(undefined, "zh-TW", "en")).toBe("zh-CN"); // 繁体先落简体
+    expect(resolveStartupLang(undefined, "zh-TW", "en")).toBe("zh-TW"); // 繁体走自己的字典
   });
 
-  it("系统语言未就绪（日/德…）→ 退回探测值", () => {
-    expect(resolveStartupLang(null, "ja-JP", "en")).toBe("en");
+  it("系统语言已就绪（日/韩）→ 直接用；未就绪（德…）→ 退回探测值", () => {
+    expect(resolveStartupLang(null, "ja-JP", "en")).toBe("ja");
+    expect(resolveStartupLang(null, "ko-KR", "en")).toBe("ko");
     expect(resolveStartupLang(null, "de-DE", "zh-CN")).toBe("zh-CN");
   });
 

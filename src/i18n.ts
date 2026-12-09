@@ -2,13 +2,16 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import en from "./locales/en.json";
 import zhCN from "./locales/zh-CN.json";
+import zhTW from "./locales/zh-TW.json";
+import ja from "./locales/ja.json";
+import ko from "./locales/ko.json";
 import { ALL_LANGS, READY_LANGS } from "./lib/langs";
 
 const STORAGE_KEY = "aibox.lang";
 
 /**
- * 目标语种 13 个（`src/lib/langs.json`），**当前只上线 en + zh-CN**（与官网两语一致；
- * 其余语种的 UI 翻译在后续波次补齐）。`SUPPORTED_LANGS` 这个名字保留下来是因为
+ * 目标语种 13 个（`src/lib/langs.json`），**当前已上线 5 个：en / zh-CN / zh-TW / ja / ko**
+ *（波 1；其余 8 语种在后续波次补齐）。`SUPPORTED_LANGS` 这个名字保留下来是因为
  * 代码里 30+ 处在引用它 —— 语义 = 「已就绪（有完整字典）的语种」。
  */
 export const SUPPORTED_LANGS: readonly string[] = READY_LANGS;
@@ -26,8 +29,8 @@ export type Lang = string;
  *
  * 规则：
  * 1. 精确命中就绪语种（`en` / `zh-CN`，大小写与 `_`/`-` 宽容）；
- * 2. 繁体（`zh-TW` / `zh-Hant` / `zh-HK` / `zh-MO`）→ **波 0 先落 `zh-CN`**
- *    （波 1 补上繁体字典后改这里，改成返回 `"zh-TW"`）；
+ * 2. 繁体（`zh-TW` / `zh-Hant` / `zh-HK` / `zh-MO`）→ `zh-TW`（波 1 已有完整繁体字典；
+ *    繁体字典缺键时由 `fallbackLng` 兜 `zh-CN` 再兜 `en`）；
  * 3. 语言主部前缀匹配（`en-GB` → `en`、`zh-Hans-CN` → `zh-CN`）；
  * 4. 其它（`xx-YY`）→ `null`。
  */
@@ -37,8 +40,9 @@ export function matchLang(tag: string | undefined | null): string | null {
   if (!t) return null;
   const exact = READY_LANGS.find((id) => id.toLowerCase() === t);
   if (exact) return exact;
-  // 繁体兜底：波 0 只有简体字典 → 繁体用户先看简体（总比英文强）
+  // 繁体：优先给繁体字典；万一繁体还没上线，退回简体（总比英文强）
   if (/^zh-(tw|hant|hk|mo)(-|$)/.test(t)) {
+    if (READY_LANGS.includes("zh-TW")) return "zh-TW";
     return READY_LANGS.includes("zh-CN") ? "zh-CN" : null;
   }
   const base = t.split("-")[0];
@@ -111,9 +115,16 @@ i18n.use(initReactI18next).init({
   resources: {
     en: { translation: en },
     "zh-CN": { translation: zhCN },
+    "zh-TW": { translation: zhTW },
+    ja: { translation: ja },
+    ko: { translation: ko },
   },
   lng: detect(),
-  fallbackLng: "en",
+  /**
+   * 回落链：繁体缺键 → 简体（同一语言，用户仍然看得懂）→ 英文（最终兜底）。
+   * 其它语种保持直接回落英文 —— 让 ja 缺键时显示中文是**错**的。
+   */
+  fallbackLng: { "zh-TW": ["zh-CN", "en"], default: ["en"] },
   interpolation: { escapeValue: false },
 });
 
