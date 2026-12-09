@@ -701,7 +701,8 @@
     "errRestorePaused": "Automatic restore is paused. Open the backup folder to recover your files manually.",
     "errRestoreTooOld": "This backup is too old — only recent backups can be restored. Nothing was changed.",
     "errRestorePlanChanged": "The backup changed after you saw the list, so nothing was changed. Look at the list again, then confirm.",
-    "errRestoreGeneric": "The restore didn't finish. Nothing was deleted — open the backup folder to see what's in there."
+    "errRestoreGeneric": "The restore didn't finish. Nothing was deleted — open the backup folder to see what's in there.",
+    "upgradeUnsafe": "Upgrade paused: this app's installer would delete {{paths}}, but that folder isn't part of its backup list — upgrading would wipe your data there. Back up that folder first, then retry."
   },
   "notify": {
     "tab": "Notifications",

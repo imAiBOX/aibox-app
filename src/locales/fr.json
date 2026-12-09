@@ -724,7 +724,8 @@
     "errRestorePaused": "La restauration automatique est suspendue. Ouvrez le dossier de sauvegarde pour récupérer vos fichiers manuellement.",
     "errRestoreTooOld": "Cette sauvegarde est trop ancienne — seules les sauvegardes récentes peuvent être restaurées. Rien n’a été modifié.",
     "errRestorePlanChanged": "La sauvegarde a changé après que vous avez vu la liste ; rien n’a donc été modifié. Relisez la liste, puis confirmez.",
-    "errRestoreGeneric": "La restauration ne s’est pas terminée. Rien n’a été supprimé — ouvrez le dossier de sauvegarde pour voir ce qu’il contient."
+    "errRestoreGeneric": "La restauration ne s’est pas terminée. Rien n’a été supprimé — ouvrez le dossier de sauvegarde pour voir ce qu’il contient.",
+    "upgradeUnsafe": "Mise à jour suspendue : le script d'installation de cette application supprime {{paths}}, mais ce dossier n'est pas dans la liste de sauvegarde. Une mise à jour effacerait ces données. Sauvegardez-le d'abord, puis réessayez."
   },
   "notify": {
     "tab": "Notifications",

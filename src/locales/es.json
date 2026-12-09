@@ -724,7 +724,8 @@
     "errRestorePaused": "La restauración automática está en pausa. Abre la carpeta de copias para recuperar tus archivos a mano.",
     "errRestoreTooOld": "Esta copia es demasiado antigua: solo se pueden restaurar las recientes. No se ha cambiado nada.",
     "errRestorePlanChanged": "La copia ha cambiado después de que vieras la lista, así que no se ha cambiado nada. Mira la lista otra vez y confirma.",
-    "errRestoreGeneric": "La restauración no terminó. No se ha borrado nada: abre la carpeta de copias para ver qué hay."
+    "errRestoreGeneric": "La restauración no terminó. No se ha borrado nada: abre la carpeta de copias para ver qué hay.",
+    "upgradeUnsafe": "Actualización en pausa: el instalador de esta aplicación elimina {{paths}}, pero esa carpeta no está en la lista de copias de seguridad. Actualizar borraría esos datos. Haz una copia manual y vuelve a intentarlo."
   },
   "notify": {
     "tab": "Notificaciones",

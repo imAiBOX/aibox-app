@@ -701,7 +701,8 @@
     "errRestorePaused": "Otomatik geri yükleme duraklatıldı. Dosyalarınızı elle kurtarmak için yedek klasörünü açın.",
     "errRestoreTooOld": "Bu yedek çok eski — yalnızca yakın tarihli yedekler geri yüklenebilir. Hiçbir şey değiştirilmedi.",
     "errRestorePlanChanged": "Listeyi gördükten sonra yedek değişti, bu yüzden hiçbir şey değiştirilmedi. Listeye yeniden bakın, sonra onaylayın.",
-    "errRestoreGeneric": "Geri yükleme bitmedi. Hiçbir şey silinmedi — neler olduğunu görmek için yedek klasörünü açın."
+    "errRestoreGeneric": "Geri yükleme bitmedi. Hiçbir şey silinmedi — neler olduğunu görmek için yedek klasörünü açın.",
+    "upgradeUnsafe": "Yükseltme duraklatıldı: Bu uygulamanın kurulum betiği {{paths}} klasörünü siliyor, ancak bu klasör yedekleme listesinde değil. Şimdi yükseltmek oradaki verileri siler. Önce yedekleyip yeniden deneyin."
   },
   "notify": {
     "tab": "Bildirimler",

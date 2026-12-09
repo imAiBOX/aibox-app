@@ -678,7 +678,8 @@
     "errRestorePaused": "Pemulihan otomatis dijeda. Buka folder cadangan untuk memulihkan berkas Anda secara manual.",
     "errRestoreTooOld": "Cadangan ini terlalu lama — hanya cadangan terbaru yang bisa dipulihkan. Tidak ada yang diubah.",
     "errRestorePlanChanged": "Cadangan berubah setelah Anda melihat daftarnya, jadi tidak ada yang diubah. Lihat daftarnya lagi, lalu konfirmasi.",
-    "errRestoreGeneric": "Pemulihan tidak selesai. Tidak ada yang dihapus — buka folder cadangan untuk melihat isinya."
+    "errRestoreGeneric": "Pemulihan tidak selesai. Tidak ada yang dihapus — buka folder cadangan untuk melihat isinya.",
+    "upgradeUnsafe": "Pembaruan dijeda: skrip pemasangan aplikasi ini menghapus {{paths}}, tetapi folder itu tidak ada di daftar cadangan. Memperbarui akan menghapus data di sana. Cadangkan dulu, lalu coba lagi."
   },
   "notify": {
     "tab": "Notifikasi",

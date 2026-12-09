@@ -701,7 +701,8 @@
     "errRestorePaused": "Das automatische Wiederherstellen ist angehalten. Öffnen Sie den Sicherungsordner und holen Sie Ihre Dateien von Hand zurück.",
     "errRestoreTooOld": "Diese Sicherung ist zu alt – wiederherstellen lassen sich nur aktuelle Sicherungen. Es wurde nichts verändert.",
     "errRestorePlanChanged": "Die Sicherung hat sich geändert, nachdem Sie die Liste gesehen haben, deshalb wurde nichts verändert. Sehen Sie die Liste noch einmal an und bestätigen Sie dann.",
-    "errRestoreGeneric": "Die Wiederherstellung wurde nicht abgeschlossen. Gelöscht wurde nichts – öffnen Sie den Sicherungsordner, um zu sehen, was darin ist."
+    "errRestoreGeneric": "Die Wiederherstellung wurde nicht abgeschlossen. Gelöscht wurde nichts – öffnen Sie den Sicherungsordner, um zu sehen, was darin ist.",
+    "upgradeUnsafe": "Upgrade angehalten: Das Installationsskript dieser App löscht {{paths}}, dieser Ordner ist aber nicht in der Sicherungsliste enthalten. Ein Upgrade würde die Daten dort löschen. Bitte zuerst sichern und erneut versuchen."
   },
   "notify": {
     "tab": "Benachrichtigungen",

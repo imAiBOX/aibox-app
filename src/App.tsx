@@ -56,6 +56,7 @@ import S8Manage from "./screens/S8Manage";
 import SmartScreen from "./screens/SmartScreen";
 import { useUpdateBanner, OFFICIAL_DOWNLOAD_URL } from "./hooks/useUpdateBanner";
 import { useIdleApply } from "./hooks/useIdleApply";
+import { upgradeSafety, type RegistryDocLike, type UpgradeSafety } from "./state/upgradeSafety";
 import { useSelfUpdate } from "./hooks/useSelfUpdate";
 import { isBusyStatus, noticeTextKey, progressPercent } from "./state/selfUpdate";
 import { useUpdateChecks } from "./hooks/useUpdateChecks";
@@ -739,6 +740,17 @@ export default function App() {
    * 卸载路径本来就有备份（`manage_backup`），**升级路径却一直没有** ——
    * 升级前先备份，备份失败或不完整时暂停升级。
    */
+  /**
+   * 升级安全闸门（G2）：脚本里 `rm -rf ~/X` 的 X 必须被 `maintenance.dataPaths` 覆盖，
+   * 否则「备份成功、数据被删」。registry CI 有同规则静态测试，这里是运行期双保险
+   * （旧缓存清单/手改数据也能拦住）。
+   */
+  const upgradeGate = useCallback(async (appId: string): Promise<UpgradeSafety> => {
+    const manifest = await api.registryApp(appId).catch(() => null);
+    const platform = platformRef.current ?? (await api.scanSystem().catch(() => null))?.os.platform;
+    return upgradeSafety(manifest as unknown as RegistryDocLike, platform);
+  }, []);
+
   const backupBeforeUpgrade = useCallback(
     async (appId: string): Promise<string | null> => {
       const manifest = await api.registryApp(appId);
@@ -825,6 +837,15 @@ export default function App() {
       if (queue) upgradeQueue.replace(queue);
       let backupDir: string | null;
       try {
+        // 安全闸门先行：脚本要删的目录若不在 dataPaths 里，备份再成功也救不回数据
+        // （sillytavern 真机事故：备份复制的是 Library，删的是 ~/SillyTavern）。
+        const gate = await upgradeGate(appId);
+        if (!gate.safe) {
+          upgradeQueue.replace([]);
+          channelToast.show(t("s8.upgradeUnsafe", { paths: gate.unsafePaths.map((p) => `~/${p}`).join("、") }));
+          if (currentStatus.current === status) setOverlay("manage");
+          return;
+        }
         backupDir = await backupBeforeUpgrade(appId);
       } catch (e) {
         upgradeQueue.replace([]);

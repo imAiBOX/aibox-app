@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { coveredByDataPaths, homeDeletes, homeRelativeDataPaths, upgradeSafety } from "./upgradeSafety";
+
+const silly = {
+  packages: [
+    {
+      id: "sillytavern-mac",
+      platforms: ["macos"],
+      install: { args: ["bash", "-lc", 'set -e; rm -rf "$HOME/SillyTavern"; mkdir -p "$HOME/SillyTavern"'] },
+    },
+  ],
+  maintenance: { dataPaths: ["~/Library/Application Support/SillyTavern"] },
+};
+
+const sillyFixed = {
+  ...silly,
+  maintenance: { dataPaths: ["~/SillyTavern", "~/Library/Application Support/SillyTavern"] },
+};
+
+describe("升级安全闸门", () => {
+  it("脚本删 ~/SillyTavern 但 dataPaths 只有 Library 那个 → 拦下（真机事故原样）", () => {
+    const r = upgradeSafety(silly, "macos");
+    expect(r.safe).toBe(false);
+    expect(r.unsafePaths).toEqual(["SillyTavern"]);
+  });
+
+  it("dataPaths 补上 ~/SillyTavern 后 → 放行", () => {
+    expect(upgradeSafety(sillyFixed, "macos")).toEqual({ safe: true, unsafePaths: [] });
+  });
+
+  it("只看本机平台的包（Windows 包不该拦住 mac 升级）", () => {
+    const doc = {
+      packages: [
+        { id: "a-mac", platforms: ["macos"], install: { args: ["sh", "-c", 'rm -rf "$HOME/Data"'] } },
+        { id: "a-win", platforms: ["windows"], install: { args: ["powershell", "-Command", 'Remove-Item $env:USERPROFILE\\Other'] } },
+      ],
+      maintenance: { dataPaths: ["~/Data"] },
+    };
+    expect(upgradeSafety(doc, "macos").safe).toBe(true);
+    expect(upgradeSafety(doc, "windows").safe).toBe(false);
+  });
+
+  it("平台未知 → 检查全部包（宁严不宽）", () => {
+    const doc = {
+      packages: [{ id: "a-win", platforms: ["windows"], install: { args: ["powershell", "-Command", 'Remove-Item $env:USERPROFILE\\Other'] } }],
+      maintenance: { dataPaths: ["~/Data"] },
+    };
+    expect(upgradeSafety(doc, undefined).safe).toBe(false);
+  });
+
+  it("自家缓存与临时目录不算用户资产", () => {
+    expect(homeDeletes({ install: { args: ["sh", "-c", 'rm -rf "$HOME/.aibox/x"; rm -rf "$HOME/tmp/y"'] } })).toEqual([]);
+  });
+
+  it("dataPaths 归一化支持 ~ / $HOME / %USERPROFILE%", () => {
+    const doc = { maintenance: { dataPaths: ["~/A", "$HOME/B", "%USERPROFILE%\\C\\D"] } };
+    expect(homeRelativeDataPaths(doc)).toEqual(["A", "B", "C/D"]);
+  });
+
+  it("覆盖判定按路径段，不做前缀误判", () => {
+    expect(coveredByDataPaths("SillyTavern", ["SillyTavern"])).toBe(true);
+    expect(coveredByDataPaths("SillyTavern/data", ["SillyTavern"])).toBe(true);
+    expect(coveredByDataPaths("SillyTavern", ["SillyTavern/data"])).toBe(true);
+    expect(coveredByDataPaths("SillyTavern2", ["SillyTavern"])).toBe(false);
+  });
+});

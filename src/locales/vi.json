@@ -678,7 +678,8 @@
     "errRestorePaused": "Việc tự động khôi phục đang tạm dừng. Hãy mở thư mục sao lưu để tự khôi phục các tệp của bạn.",
     "errRestoreTooOld": "Bản sao lưu này quá cũ — chỉ có thể khôi phục những bản gần đây. Không có gì bị thay đổi.",
     "errRestorePlanChanged": "Bản sao lưu đã thay đổi sau khi bạn xem danh sách nên không có gì bị thay đổi. Hãy xem lại danh sách rồi xác nhận.",
-    "errRestoreGeneric": "Việc khôi phục chưa xong. Không có gì bị xoá — hãy mở thư mục sao lưu để xem bên trong có gì."
+    "errRestoreGeneric": "Việc khôi phục chưa xong. Không có gì bị xoá — hãy mở thư mục sao lưu để xem bên trong có gì.",
+    "upgradeUnsafe": "Tạm dừng nâng cấp: trình cài đặt của ứng dụng này sẽ xóa {{paths}}, nhưng thư mục đó không nằm trong danh sách sao lưu. Nâng cấp lúc này sẽ mất dữ liệu. Hãy sao lưu thủ công rồi thử lại."
   },
   "notify": {
     "tab": "Thông báo",

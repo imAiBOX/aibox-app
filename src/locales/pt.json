@@ -724,7 +724,8 @@
     "errRestorePaused": "A restauração automática está pausada. Abra a pasta do backup para recuperar seus arquivos manualmente.",
     "errRestoreTooOld": "Este backup é antigo demais — só backups recentes podem ser restaurados. Nada foi alterado.",
     "errRestorePlanChanged": "O backup mudou depois que você viu a lista, então nada foi alterado. Veja a lista de novo e confirme.",
-    "errRestoreGeneric": "A restauração não terminou. Nada foi apagado — abra a pasta do backup para ver o que há nela."
+    "errRestoreGeneric": "A restauração não terminou. Nada foi apagado — abra a pasta do backup para ver o que há nela.",
+    "upgradeUnsafe": "Atualização pausada: o instalador deste aplicativo apaga {{paths}}, mas essa pasta não está na lista de backup. Atualizar apagaria esses dados. Faça backup manual e tente novamente."
   },
   "notify": {
     "tab": "Notificações",
