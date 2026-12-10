@@ -8,6 +8,7 @@
 mod autostart;
 mod commands;
 mod error;
+mod idle;
 mod state;
 mod tray;
 
@@ -33,7 +34,10 @@ fn main() {
     // 必须**最先**处理：此时不进 Tauri、不建窗口，只做「等父进程退出 → 替换自身 →
     // 重启 → 校验启动证据 → 必要时回滚」。详见 `aibox_core::applyupdate`。
     let argv: Vec<String> = std::env::args().collect();
-    if argv.iter().any(|a| a == aibox_core::applyupdate::HELPER_FLAG) {
+    if argv
+        .iter()
+        .any(|a| a == aibox_core::applyupdate::HELPER_FLAG)
+    {
         if let Some(idx) = argv
             .iter()
             .position(|a| a == aibox_core::applyupdate::HELPER_FLAG)
@@ -112,6 +116,13 @@ fn main() {
         }
         default_hook(info);
     }));
+
+    // 空闲静默升级换完文件后的重启：带 `--aibox-silent` → **不弹主窗口**，只留托盘。
+    // 真机实测（v0.1.52）：只在 `setup` 里 hide 不够 —— Tauri 随后仍会把窗口显示出来，
+    // 所以 `Ready` 里再藏一次（`Ready` 一定晚于「窗口已创建」）。
+    let silent_boot = argv
+        .iter()
+        .any(|a| a == aibox_core::applyupdate::SILENT_FLAG);
 
     tauri::Builder::default()
         // SQLite（断点续装）：只注册，表结构与读写在 TS 侧
@@ -216,7 +227,7 @@ fn main() {
             // 空闲静默升级换完文件后的重启：带 `--aibox-silent` → **不弹主窗口**，只留托盘。
             // 这是「无感」的最后一步：用户没点退出，是我们趁他不用时换成新版，
             // 再把窗口推到他脸上就是打扰。下标 0 以外的行为一律不变。
-            if std::env::args().any(|a| a == aibox_core::applyupdate::SILENT_FLAG) {
+            if silent_boot {
                 if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
                     let _ = w.hide();
                 }
@@ -229,11 +240,19 @@ fn main() {
             // 匿名遥测后台循环：30s 后发 start，之后每 6h 看一眼该不该发 daily（24h 闸门在内部）。
             // 全程后台线程 + 失败静默：绝不阻塞启动、绝不在界面上制造噪音。
             aibox_core::telemetry::spawn_background();
+            // 空闲静默升级看门狗（Rust 侧 30s 循环，不依赖 WebView 定时器）
+            idle::spawn_watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while building AiBOX")
-        .run(|app, event| match event {
+        .run(move |app, event| match event {
+            // 静默重启：窗口已创建后再藏一次（见上面的 `silent_boot` 注释）
+            tauri::RunEvent::Ready if silent_boot => {
+                if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
+                    let _ = w.hide();
+                }
+            }
             // **应用被系统重新唤起**（macOS dock 点击 / 再次双击 exe）→ 把主窗口叫出来。
             // 常驻托盘的应用窗口是藏着的：用户点了却什么都没看到 = 白点了一次。
             // Reopen 只在 macOS 存在（dock 点击）→ 用 cfg 隔离，其他平台编译不受影响
