@@ -227,6 +227,7 @@
     "versionUnavailable": "Chưa xác minh phiên bản",
     "title": "Đã cài. Dùng được thật.",
     "titleNoModel": "Đã cài — mô hình chưa thiết lập",
+    "titleNotTested": "Đã cài — chưa gửi tin nhắn thử",
     "subtitlePartial": "Các mục đã cài ở bên dưới; những mục có dấu ⊘ thì không thành công.",
     "listTitle": "Các mục đã cài",
     "listEmpty": "Không có gì được ghi lại.",

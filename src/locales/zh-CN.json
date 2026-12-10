@@ -227,6 +227,7 @@
     "versionUnavailable": "版本待核实",
     "title": "装好了。它真的能用。",
     "titleNoModel": "安装完成，模型还没配置",
+    "titleNotTested": "安装完成，还没发过测试消息",
     "subtitlePartial": "装好的在下面；标 ⊘ 的那几项没装上。",
     "listTitle": "已装清单",
     "listEmpty": "暂无记录。",

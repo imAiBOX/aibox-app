@@ -237,6 +237,7 @@
     "versionUnavailable": "Versión sin verificar",
     "title": "Instalada. Y realmente usable.",
     "titleNoModel": "Instalado — modelo sin configurar",
+    "titleNotTested": "Instalado — sin mensaje de prueba",
     "subtitlePartial": "Abajo están los elementos instalados; los marcados con ⊘ no lo consiguieron.",
     "listTitle": "Elementos instalados",
     "listEmpty": "No hay nada registrado.",

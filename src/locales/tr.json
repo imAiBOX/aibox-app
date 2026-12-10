@@ -232,6 +232,7 @@
     "versionUnavailable": "Sürüm doğrulanamadı",
     "title": "Kuruldu. Gerçekten kullanılabilir.",
     "titleNoModel": "Kuruldu — model henüz ayarlanmadı",
+    "titleNotTested": "Kuruldu — test mesajı gönderilmedi",
     "subtitlePartial": "Kurulanlar aşağıda; ⊘ ile işaretliler başarılı olamadı.",
     "listTitle": "Kurulan öğeler",
     "listEmpty": "Kayıt yok.",

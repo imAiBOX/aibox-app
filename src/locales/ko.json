@@ -227,6 +227,7 @@
     "versionUnavailable": "버전 미확인",
     "title": "설치 완료. 바로 쓸 수 있습니다.",
     "titleNoModel": "설치 완료 — 모델 미설정",
+    "titleNotTested": "설치 완료 — 테스트 메시지 안 보냄",
     "subtitlePartial": "설치된 항목은 아래에 있습니다. ⊘ 표시된 항목은 설치되지 않았습니다.",
     "listTitle": "설치된 항목",
     "listEmpty": "기록이 없습니다.",

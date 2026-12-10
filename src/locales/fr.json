@@ -237,6 +237,7 @@
     "versionUnavailable": "Version non vérifiée",
     "title": "Installé. Vraiment utilisable.",
     "titleNoModel": "Installé — modèle pas encore configuré",
+    "titleNotTested": "Installé — aucun message de test envoyé",
     "subtitlePartial": "Les éléments installés sont ci-dessous ; ceux marqués ⊘ n’ont pas abouti.",
     "listTitle": "Éléments installés",
     "listEmpty": "Rien d’enregistré.",

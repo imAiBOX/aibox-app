@@ -58,6 +58,7 @@ export default function S7Done({
     probePresent: target?.probeStatus === "present",
     modelMissing,
     skippedCount: skipped.length,
+    notTested: state.configPathId !== null && !state.verifyOk,
   });
   const title = t(titleKey, { count: skipped.length });
   const subtitle = unverified

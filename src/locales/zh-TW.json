@@ -227,6 +227,7 @@
     "versionUnavailable": "版本待確認",
     "title": "安裝完成。真的可以用。",
     "titleNoModel": "安裝完成，模型還沒設定",
+    "titleNotTested": "安裝完成，還沒送過測試訊息",
     "subtitlePartial": "已安裝的列在下面；標示 ⊘ 的項目沒有安裝成功。",
     "listTitle": "已安裝清單",
     "listEmpty": "目前沒有記錄。",

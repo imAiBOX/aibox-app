@@ -232,6 +232,7 @@
     "versionUnavailable": "Version unverified",
     "title": "Installed. Really usable.",
     "titleNoModel": "Installed — model not set up yet",
+    "titleNotTested": "Installed — no test message sent",
     "subtitlePartial": "Installed items are below; the ones marked ⊘ didn't make it.",
     "listTitle": "Installed items",
     "listEmpty": "Nothing recorded.",

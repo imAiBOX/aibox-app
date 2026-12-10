@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { doneTitleKey } from "./done";
 
-const base = { unverified: false, probePresent: false, modelMissing: false, skippedCount: 0 };
+const base = { unverified: false, probePresent: false, modelMissing: false, skippedCount: 0, notTested: false };
 
 describe("doneTitleKey：报喜口径", () => {
   it("全部就绪 → 才允许说「真的可以用」", () => {
@@ -29,5 +29,13 @@ describe("doneTitleKey：报喜口径", () => {
 
   it("有组件没装上（模型正常）→ titlePartial", () => {
     expect(doneTitleKey({ ...base, skippedCount: 1 })).toBe("s7.titlePartial");
+  });
+
+  it("配置写了但没测成（跳过验证 / 网络不通后跳过）→ 不说「真的可以用」", () => {
+    expect(doneTitleKey({ ...base, notTested: true })).toBe("s7.titleNotTested");
+  });
+
+  it("真测通了 → 才回到 normal 标题", () => {
+    expect(doneTitleKey({ ...base, notTested: false })).toBe("s7.title");
   });
 });

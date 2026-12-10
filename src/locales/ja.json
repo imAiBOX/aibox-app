@@ -227,6 +227,7 @@
     "versionUnavailable": "バージョン未確認",
     "title": "インストール完了。実際に使えます。",
     "titleNoModel": "インストール完了（モデル未設定）",
+    "titleNotTested": "インストール完了（テスト未送信）",
     "subtitlePartial": "インストールされた項目は以下です。⊘ が付いたものは完了しませんでした。",
     "listTitle": "インストールされた項目",
     "listEmpty": "記録はありません。",

@@ -227,6 +227,7 @@
     "versionUnavailable": "Versi belum terverifikasi",
     "title": "Terpasang. Benar-benar bisa dipakai.",
     "titleNoModel": "Terpasang — model belum diatur",
+    "titleNotTested": "Terpasang — belum ada pesan uji",
     "subtitlePartial": "Yang terpasang ada di bawah; yang bertanda ⊘ tidak berhasil.",
     "listTitle": "Item terpasang",
     "listEmpty": "Tidak ada catatan.",
