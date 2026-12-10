@@ -2,20 +2,21 @@
  * 设置页外壳：标题 + 返回 + 页签（通用 / 更新 / 网络 / 通知）。
  * 默认落在网络页——体检入口（E3）与「查看日志」都从这里进。
  * 「更新」单独一栏：自动更新是用户最需要明确表态的开关（见 SettingsUpdate）。
+ * 没有「隐私」栏：产品裁决（2026-12-10）——不做面向用户的采集开关与说明，
+ * 采集口径由服务端总开关控制（后台「数据健康」页）。
  */
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import SettingsGeneral from "./SettingsGeneral";
 import SettingsNetwork from "./SettingsNetwork";
 import SettingsNotify from "./SettingsNotify";
-import SettingsPrivacy from "./SettingsPrivacy";
 import SettingsUpdate from "./SettingsUpdate";
 import BoardPanel from "../components/BoardPanel";
 import { useBoard } from "../hooks/useBoard";
 import type { SelfUpdateRuntime } from "../hooks/useSelfUpdate";
 import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs } from "../state/notifyPrefs";
 
-type Tab = "general" | "update" | "network" | "notify" | "privacy";
+type Tab = "general" | "update" | "network" | "notify";
 
 /** 未接线时的空状态（页面仍可打开、只是没有实时数据；避免为可测性塞非空断言） */
 const EMPTY_SELF_UPDATE: SelfUpdateRuntime = {
@@ -63,7 +64,6 @@ export default function Settings({
     { id: "update", labelKey: "update.tab" },
     { id: "network", labelKey: "net.tab" },
     { id: "notify", labelKey: "notify.tab" },
-    { id: "privacy", labelKey: "privacy.tab" },
   ];
 
   return (
@@ -107,8 +107,6 @@ export default function Settings({
           onChange={onNotifyPrefsChange ?? (() => undefined)}
           trayHint={trayHint ?? ""}
         />
-      ) : tab === "privacy" ? (
-        <SettingsPrivacy />
       ) : (
         <SettingsNetwork autoRun={autoRunDoctor} />
       )}

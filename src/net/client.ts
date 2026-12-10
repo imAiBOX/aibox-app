@@ -39,9 +39,6 @@ import {
   mockSelfUpdateSourceSet,
   mockSelfUpdateApply,
   mockSelfUpdateNotice,
-  mockTelemetryStatus,
-  mockTelemetrySetEnabled,
-  mockTelemetryResetId,
   mockDiagExport,
   mockConfigWrite,
   mockDownloadStart,
@@ -554,15 +551,6 @@ export interface ApplyOutcome {
   detail?: string;
 }
 
-/**
- * 匿名遥测状态（telemetry_status）。
- * `installIdPreview` 只给前 8 位：够用户认出「是这一个」，不需要把全量标识摊在界面上。
- */
-export interface TelemetryState {
-  enabled: boolean;
-  installIdPreview: string;
-}
-
 /** 一次检查结果（selfupdate_check；5min 缓存） */
 export interface SelfUpdateCheck {
   currentVersion: string;
@@ -787,12 +775,6 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
       return mockSelfUpdateNotice() as T;
     case "selfupdate_source_set":
       return mockSelfUpdateSourceSet(String(args.source ?? "auto") as SelfUpdateSource) as T;
-    case "telemetry_status":
-      return mockTelemetryStatus() as T;
-    case "telemetry_enabled_set":
-      return mockTelemetrySetEnabled(Boolean(args.enabled)) as T;
-    case "telemetry_install_id_reset":
-      return mockTelemetryResetId() as T;
     case "locales_load":
       return mockLocalesLoad(String(args?.lang ?? "en")) as T;
     case "task_log_read":
@@ -938,13 +920,6 @@ export const api = {
   selfUpdateIdleApply: () => invoke<ApplyOutcome>("selfupdate_idle_apply"),
   /** 取走「上次更新留下的提示」（回滚/替换失败）；读完即删 → 只能取一次 */
   selfUpdateNotice: () => invoke<SelfUpdateNotice | null>("selfupdate_notice"),
-  /** 匿名遥测开关 + 标识预览（设置-隐私页首屏） */
-  telemetryStatus: () => invoke<TelemetryState>("telemetry_status"),
-  /** 关掉后一条都不再上报（本地开关，不追回已发出的） */
-  telemetrySetEnabled: (enabled: boolean) =>
-    invoke<TelemetryState>("telemetry_enabled_set", { enabled }),
-  /** 重置匿名标识（后台统计连续性会断一次） */
-  telemetryResetId: () => invoke<TelemetryState>("telemetry_install_id_reset"),
   localesLoad: (lang: string) => invoke<Record<string, string>>("locales_load", { lang }),
   /**
    * 读任务日志尾部（「查看日志」面板的数据源 = 磁盘 `~/.aibox/logs/<app>/…log`）。

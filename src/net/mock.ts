@@ -31,7 +31,6 @@ import type {
   SelfUpdateAuto,
   SelfUpdateSource,
   SelfUpdateState,
-  TelemetryState,
   SelfUpdateCheck,
   StageOutcome,
   StagedRelease,
@@ -733,8 +732,6 @@ export function mockPrefetchStart(appId: string): PrefetchOutcome {
 /** 自动更新 mock（内存档位；检查恒「已是最新」= 开发态不真下包） */
 let mockSelfUpdateAuto: SelfUpdateAuto = "install";
 let mockSelfUpdateSource: SelfUpdateSource = "auto";
-let mockTelemetryEnabled = true;
-let mockTelemetryId = "3f6c1f7e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
 let mockSelfUpdateStaged: StagedRelease | undefined;
 const MOCK_SELFUPDATE_VERSION = "0.1.44";
 export function mockSelfUpdateStatus(): SelfUpdateState {
@@ -753,18 +750,6 @@ export function mockSelfUpdateAutoSet(mode: SelfUpdateAuto): SelfUpdateState {
 export function mockSelfUpdateSourceSet(source: SelfUpdateSource): SelfUpdateState {
   mockSelfUpdateSource = source;
   return mockSelfUpdateStatus();
-}
-export function mockTelemetryStatus(): TelemetryState {
-  return { enabled: mockTelemetryEnabled, installIdPreview: `${mockTelemetryId.slice(0, 8)}…` };
-}
-export function mockTelemetrySetEnabled(enabled: boolean): TelemetryState {
-  mockTelemetryEnabled = enabled;
-  return mockTelemetryStatus();
-}
-export function mockTelemetryResetId(): TelemetryState {
-  // 每次重置换一个假标识（只验证 UI 会刷新，不伪造真实 uuid 语义）
-  mockTelemetryId = `00000000-0000-4000-8000-${String(Date.now()).slice(-12).padStart(12, "0")}`;
-  return mockTelemetryStatus();
 }
 export function mockSelfUpdateCheck(): SelfUpdateCheck {
   return {
