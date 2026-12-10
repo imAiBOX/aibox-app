@@ -129,11 +129,23 @@ describe("辅助纯函数", () => {
     expect(metaFor(metas, "anthropic")).toBeUndefined();
     expect(metaFor(undefined, "openrouter")).toBeUndefined();
   });
-  it("六路径构成：3 完整 3 TODO，仅 openrouter 推荐", () => {
-    expect(PROVIDERS).toHaveLength(6);
-    expect(PROVIDERS.filter((p) => p.status === "full")).toHaveLength(3);
-    expect(PROVIDERS.filter((p) => p.status === "todo")).toHaveLength(3);
+  it("六路径构成：顺序稳定、id 唯一、仅 openrouter 推荐", () => {
+    expect(PROVIDERS.map((p) => p.id)).toEqual([
+      "openrouter",
+      "anthropic",
+      "openai",
+      "google",
+      "claude-oauth",
+      "ollama",
+    ]);
+    expect(new Set(PROVIDERS.map((p) => p.id)).size).toBe(6);
     expect(PROVIDERS.filter((p) => p.recommended).map((p) => p.id)).toEqual(["openrouter"]);
+  });
+  it("本文件不再自带「完整/TODO」结论（唯一事实源是 registry configCapability）", () => {
+    for (const p of PROVIDERS) expect(p).not.toHaveProperty("status");
+  });
+  it("无 key 路线：只有 claude-oauth / ollama 声明 noKey", () => {
+    expect(PROVIDERS.filter((p) => p.noKey).map((p) => p.id)).toEqual(["claude-oauth", "ollama"]);
   });
 });
 

@@ -1,6 +1,12 @@
 /**
- * CONFIG 六路径数据驱动。
- * 3 完整（openrouter/anthropic/openai）+ 3 TODO 占位（google/claude-oauth/ollama）。
+ * CONFIG 六路径数据驱动（openrouter / anthropic / openai / gemini / claude-oauth / ollama）。
+ *
+ * **这里不再声明「哪条路完整、哪条是 TODO」**：能不能自动写，唯一事实源是 registry 的
+ * `configCapability`（站点/Rust 模板同一份，`scripts/check-config-capability.mjs` 三方校验）。
+ * 本文件曾经有一个 `status: "full" | "todo"` 字段，把 google/ollama 标成占位——而 registry
+ * 里其实有 12 个应用声明了 google、28 个声明了 ollama（真凭据格式 + 真模型清单）。
+ * 那种「副本式结论」只会过期并误导后来者（2026-12-10 删除）。
+ *
  * 视觉等权重；推荐徽章是右上角小标签（C1）。
  *
  * C3 key 格式：优先用 registry modelProviders.keyFormat（真数据，经 registry_app
@@ -10,7 +16,6 @@
 import type { ModelOption, ProviderMeta } from "./types";
 
 export type { ModelOption, ProviderMeta };
-export type ProviderStatus = "full" | "todo";
 
 export interface ProviderPath {
   id: string;
@@ -18,14 +23,16 @@ export interface ProviderPath {
   descKey: string;
   /** 推荐标签 = 联盟位，需明示返佣（C1①） */
   recommended?: boolean;
-  status: ProviderStatus;
   /** key 输入占位与校验（C3）；OAuth/本地路径无 key */
   keyPlaceholder?: string;
   /** 本地 keyPattern 回落（registry keyFormat 缺席时用） */
   keyPattern?: RegExp;
   /** 一句话取舍说明 key（C4 列表头） */
   modelHintKey?: string;
-  /** 本地模型 id 回落（registry recommendedModels 缺席时用） */
+  /**
+   * 本地模型 id 回落（registry `recommendedModels` 拉不到时才用）。
+   * 空数组是**结论而不是遗漏**：不猜模型名——一个并不存在的模型 id 比空列表更伤人。
+   */
   modelIds: string[];
   /** 官网入口（C2；registry getKeyUrl 优先，此处为兜底） */
   siteUrl?: string;
@@ -39,7 +46,6 @@ export const PROVIDERS: ProviderPath[] = [
     nameKey: "config.p.openrouter.name",
     descKey: "config.p.openrouter.desc",
     recommended: true,
-    status: "full",
     keyPlaceholder: "sk-or-v1-…",
     keyPattern: /^sk-or-v1-[A-Za-z0-9_-]{8,}$/,
     modelIds: ["anthropic/claude-sonnet-4", "openai/gpt-5", "google/gemini-2.5-flash"],
@@ -50,7 +56,6 @@ export const PROVIDERS: ProviderPath[] = [
     id: "anthropic",
     nameKey: "config.p.anthropic.name",
     descKey: "config.p.anthropic.desc",
-    status: "full",
     keyPlaceholder: "sk-ant-…",
     keyPattern: /^sk-ant-[A-Za-z0-9_-]{8,}$/,
     modelIds: ["claude-sonnet-4-5", "claude-haiku-4-5"],
@@ -61,7 +66,6 @@ export const PROVIDERS: ProviderPath[] = [
     id: "openai",
     nameKey: "config.p.openai.name",
     descKey: "config.p.openai.desc",
-    status: "full",
     keyPlaceholder: "sk-…",
     keyPattern: /^sk-(proj-)?[A-Za-z0-9_-]{16,}$/,
     modelIds: ["gpt-5.1", "gpt-5-mini"],
@@ -72,7 +76,6 @@ export const PROVIDERS: ProviderPath[] = [
     id: "google",
     nameKey: "config.p.google.name",
     descKey: "config.p.google.desc",
-    status: "todo",
     keyPlaceholder: "AIza…",
     keyPattern: /^AIza[0-9A-Za-z_-]{35}$/,
     modelIds: [],
@@ -82,7 +85,6 @@ export const PROVIDERS: ProviderPath[] = [
     id: "claude-oauth",
     nameKey: "config.p.claudeOAuth.name",
     descKey: "config.p.claudeOAuth.desc",
-    status: "todo",
     noKey: true,
     modelIds: [],
     siteUrl: "https://claude.ai/",
@@ -91,7 +93,6 @@ export const PROVIDERS: ProviderPath[] = [
     id: "ollama",
     nameKey: "config.p.ollama.name",
     descKey: "config.p.ollama.desc",
-    status: "todo",
     noKey: true,
     modelIds: [],
     siteUrl: "https://ollama.com/download",
