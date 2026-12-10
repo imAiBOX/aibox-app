@@ -184,6 +184,7 @@
     "writeTitle": "寫入設定檔",
     "writeNote": "會先備份原始檔案再合併寫入，你原有的設定都會保留。",
     "write": "寫入",
+    "toSnippet": "取得兩行設定",
     "writing": "寫入中…",
     "backupOk": "已備份原始檔案",
     "backupLabel": "備份檔",

@@ -320,6 +320,24 @@ describe("CONFIG_WRITTEN：跳过模型配置 → 直接 DONE（不进 VERIFY �
   });
 });
 
+describe("CONFIG_WRITTEN(snippet)：引导式手动收尾 → 直接 DONE（不进必定报「无法测试」的 VERIFY）", () => {
+  it("snippet=true → DONE + configSkipped，并保留路线 id", () => {
+    let s = flowTo("CONFIG");
+    s = reducer(s, { type: "CONFIG_WRITTEN", pathId: "tokenshub", snippet: true });
+    expect(s.status).toBe("DONE");
+    expect(s.configPathId).toBe("tokenshub");
+    expect(s.configSkipped).toBe(true);
+    expect(s.verifyOk).toBe(false);
+  });
+
+  it("snippet=false（能写入的路线）→ 照旧进 VERIFY", () => {
+    let s = flowTo("CONFIG");
+    s = reducer(s, { type: "CONFIG_WRITTEN", pathId: "openai", snippet: false });
+    expect(s.status).toBe("VERIFY");
+    expect(s.configSkipped).toBe(false);
+  });
+});
+
 describe("断点续装（IDLE 检测未完成会话）", () => {
   const snap = { appId: "openclaw", doneTaskIds: ["node"], savedAt: 1 };
 

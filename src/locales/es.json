@@ -194,6 +194,7 @@
     "writeTitle": "Guardar la configuración",
     "writeNote": "Primero hacemos una copia de tu archivo original y luego lo combinamos: tus ajustes actuales se conservan.",
     "write": "Guardar",
+    "toSnippet": "Obtener las dos líneas",
     "writing": "Guardando…",
     "backupOk": "Archivo original copiado",
     "backupLabel": "Copia de seguridad",

@@ -223,6 +223,20 @@ export function reduce(state: MachineState, event: Event): MachineState {
           error: null,
         };
       }
+      // 引导式手动（guidedManual，如聚合中转）：key 只是「给用户两行让他自己贴」，
+      // AiBOX 没往应用里写任何东西 → VERIFY 拿这个 provider 去请求只会得到
+      // `VERIFY_UNSUPPORTED_PROVIDER`，界面上还得建议「换一家服务商」（把人往错的方向推）。
+      // 正确收尾：直接到 DONE，并用「模型还没设定」卡如实说明还得自己贴。
+      if (event.snippet) {
+        return {
+          ...state,
+          status: "DONE",
+          configPathId: event.pathId,
+          configSkipped: true,
+          verifyOk: false,
+          error: null,
+        };
+      }
       return { ...state, status: "VERIFY", configPathId: event.pathId, error: null };
 
     case "VERIFY_OK":

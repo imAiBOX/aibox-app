@@ -184,6 +184,7 @@
     "writeTitle": "写入配置",
     "writeNote": "会先备份原文件再合并写入，你已有的设置都保留。",
     "write": "写入",
+    "toSnippet": "获取两行配置",
     "writing": "写入中…",
     "backupOk": "已备份原文件",
     "backupLabel": "备份文件",

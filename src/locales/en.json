@@ -189,6 +189,7 @@
     "writeTitle": "Save config",
     "writeNote": "We back up your original file first, then merge — your existing settings are kept.",
     "write": "Save",
+    "toSnippet": "Get the two lines",
     "writing": "Saving…",
     "backupOk": "Original file backed up",
     "backupLabel": "Backup",

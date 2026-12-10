@@ -36,10 +36,12 @@ export interface ConfigCreds {
 }
 
 /** 步骤导航条（5 步人话标签） */
-function StepNav({ step }: { step: WizardState["step"] }) {
+function StepNav({ step, guided }: { step: WizardState["step"]; guided?: boolean }) {
   const { t } = useTranslation();
   const order: WizardState["step"][] = ["C1", "C2", "C3", "C4", "C5"];
   const cur = order.indexOf(step);
+  /** 引导式手动到最后一步并不写文件 → 标签不能写「写入」 */
+  const label = (i: number) => t(i === 4 && guided ? "s5.toSnippet" : `s5.nav${i + 1}`);
   return (
     <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
       {order.map((s, i) => (
@@ -54,7 +56,7 @@ function StepNav({ step }: { step: WizardState["step"] }) {
                 : "border-aibox-line text-aibox-text2",
           ].join(" ")}
         >
-          {t(`s5.nav${i + 1}`)}
+          {label(i)}
         </span>
       ))}
     </div>
@@ -167,7 +169,7 @@ export default function S5Config({
     <div className="flex h-full flex-col gap-4">
       <h1 className="font-display text-xl font-bold text-aibox-cream">{t("s5.title")}</h1>
       <p className="text-sm text-aibox-text2">{t("s5.subtitle")}</p>
-      {w.step !== "C1" && canFlow && <StepNav step={w.step} />}
+      {w.step !== "C1" && canFlow && <StepNav step={w.step} guided={guided} />}
       {appId && !currentCatalog && <p className="text-xs text-aibox-text2">{t("s5.loadingCapability")}</p>}
 
       {/* ── C1 选择路径（顺序即推荐顺序） ── */}
@@ -402,7 +404,8 @@ export default function S5Config({
               onClick={() => dispatch({ type: "NEXT" })}
               className="rounded-[4px] bg-aibox-green px-5 py-2 font-display text-sm font-semibold text-aibox-bg disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {t("s5.write")}
+              {/* 引导式手动：下一步只是把两行摆出来，不写文件 → 不能写「写入」 */}
+              {t(guided ? "s5.toSnippet" : "s5.write")}
             </button>
           </div>
         </section>

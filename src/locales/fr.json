@@ -194,6 +194,7 @@
     "writeTitle": "Enregistrer la configuration",
     "writeNote": "Nous sauvegardons d’abord votre fichier d’origine, puis nous fusionnons : vos réglages existants sont conservés.",
     "write": "Enregistrer",
+    "toSnippet": "Obtenir les deux lignes",
     "writing": "Enregistrement…",
     "backupOk": "Fichier d’origine sauvegardé",
     "backupLabel": "Sauvegarde",

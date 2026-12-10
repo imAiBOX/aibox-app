@@ -194,6 +194,7 @@
     "writeTitle": "Salvar configuração",
     "writeNote": "Primeiro fazemos backup do seu arquivo original e depois mesclamos — suas configurações atuais são mantidas.",
     "write": "Salvar",
+    "toSnippet": "Obter as duas linhas",
     "writing": "Salvando…",
     "backupOk": "Arquivo original copiado",
     "backupLabel": "Backup",

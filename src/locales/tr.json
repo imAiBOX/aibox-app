@@ -189,6 +189,7 @@
     "writeTitle": "Yapılandırmayı kaydet",
     "writeNote": "Önce özgün dosyanızı yedekler, sonra birleştiririz — mevcut ayarlarınız korunur.",
     "write": "Kaydet",
+    "toSnippet": "İki satırı al",
     "writing": "Kaydediliyor…",
     "backupOk": "Özgün dosya yedeklendi",
     "backupLabel": "Yedek",

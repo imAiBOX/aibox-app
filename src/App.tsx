@@ -81,6 +81,7 @@ import { useSessionResume } from "./hooks/useSessionResume";
 import { useEscapeKey } from "./hooks/useEscapeKey";
 import E1DiagPanel from "./screens/E1DiagPanel";
 import { runVerify } from "./config/flow";
+import { providerById } from "./config/providers";
 import type { ConfigCreds } from "./screens/S5Config";
 
 type Overlay = "none" | "settings" | "smartscreen" | "manage";
@@ -1320,7 +1321,12 @@ export default function App() {
             onSelectPath={(id) => dispatch({ type: "CONFIG_SELECT", pathId: id })}
             onWritten={(id, c) => {
               setCreds(c);
-              dispatch({ type: "CONFIG_WRITTEN", pathId: id });
+              // guidedManual（写不进应用、只给两行可粘配置）→ 不进 VERIFY（那里必报「无法测试」）
+              dispatch({
+                type: "CONFIG_WRITTEN",
+                pathId: id,
+                snippet: providerById(c.provider)?.guidedManual === true,
+              });
             }}
           />
         ) : screen === "S6Verify" ? (

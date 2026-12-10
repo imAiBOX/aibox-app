@@ -189,6 +189,7 @@
     "writeTitle": "Konfiguration speichern",
     "writeNote": "Wir sichern zuerst Ihre Originaldatei und führen dann zusammen – Ihre bestehenden Einstellungen bleiben erhalten.",
     "write": "Speichern",
+    "toSnippet": "Die zwei Zeilen holen",
     "writing": "Wird gespeichert…",
     "backupOk": "Originaldatei gesichert",
     "backupLabel": "Sicherung",

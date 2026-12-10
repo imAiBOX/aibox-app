@@ -184,6 +184,7 @@
     "writeTitle": "설정 저장",
     "writeNote": "먼저 원본 파일을 백업한 뒤 병합합니다. 기존 설정은 그대로 유지됩니다.",
     "write": "저장",
+    "toSnippet": "두 줄 설정 받기",
     "writing": "저장 중…",
     "backupOk": "원본 파일을 백업했습니다",
     "backupLabel": "백업",

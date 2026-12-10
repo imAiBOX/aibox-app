@@ -221,7 +221,9 @@ export type Event =
   | { type: "TASK_INSTALLER_SUCCEEDED"; taskId: string }
   | { type: "ALL_DONE" } // EXECUTE → CONFIG（升级模式 → DONE）
   | { type: "UPGRADE_MODE" } // 标记本次为升级（装完不进配置步骤）
-  | { type: "CONFIG_WRITTEN"; pathId: string } // CONFIG → VERIFY（pathId="none" → DONE，跳过模型配置）
+  // CONFIG → VERIFY（pathId="none" → DONE，跳过模型配置）
+  // snippet=true → DONE，引导式手动（guidedManual）收尾：key 从来没写进应用，没有可测的东西
+  | { type: "CONFIG_WRITTEN"; pathId: string; snippet?: boolean }
   | { type: "VERIFY_OK" } // VERIFY → DONE
   | { type: "SKIP_VERIFY" } // VERIFY → DONE（未验证；用户没 key/不想测时的退出口）
   | { type: "ERROR"; code: string; messageKey: string; taskId?: string; human?: string } // 任意态 → ERROR
