@@ -32,12 +32,28 @@ export interface RegistryDocLike {
     install?: { args?: unknown[] };
   }[];
   maintenance?: { dataPaths?: string[] };
-  dataPaths?: string[];
+  /**
+   * 顶层 dataPaths：多数应用没有，个别应用写成了 `{}`/字符串（2026-12-10 真机踩到
+   * `sillytavern` 写成 `{}`）。这里按 unknown 收，读之前一律过 `asList`。
+   */
+  dataPaths?: unknown;
+}
+
+/**
+ * 把「应该是数组」的字段安全读成数组。
+ *
+ * 为什么不用 `?? []`：那只挡 null/undefined。registry 是外部数据，`{}`、`"x"`、`123`
+ * 都会让展开/迭代抛 TypeError —— 而调用方（S8Manage 的逐应用 try/catch）会把它吞掉，
+ * 结果是 **G1 说明卡静默不弹、直接进重装流程**（2026-12-10 真机：`sillytavern` 的
+ * `dataPaths: {}` 正是这样绕过 G1/G2 的）。安全闸门不许因为一条脏数据 fail-open。
+ */
+function asList<T = unknown>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
 }
 
 /** dataPaths → 相对用户家目录的路径段（`~/a/b` → `a/b`）。 */
 export function homeRelativeDataPaths(doc: RegistryDocLike | null | undefined): string[] {
-  const raw = [...(doc?.maintenance?.dataPaths ?? []), ...(doc?.dataPaths ?? [])];
+  const raw = [...asList<string>(doc?.maintenance?.dataPaths), ...asList<string>(doc?.dataPaths)];
   return raw
     .filter((p): p is string => typeof p === "string")
     .map((p) => p.trim())
@@ -53,7 +69,9 @@ export function homeRelativeDataPaths(doc: RegistryDocLike | null | undefined): 
 
 /** 某个安装包里会被删掉、且位于用户家目录下的路径（相对家目录）。 */
 export function homeDeletes(pkg: { install?: { args?: unknown[] } } | null | undefined): string[] {
-  const blob = (pkg?.install?.args ?? []).map((a) => String(a)).join(" ");
+  const blob = asList(pkg?.install?.args)
+    .map((a) => String(a))
+    .join(" ");
   const out = new Set<string>();
   for (const re of HOME_DELETE) {
     for (const m of blob.matchAll(re)) {
@@ -93,8 +111,8 @@ export function upgradeSafety(doc: RegistryDocLike | null | undefined, platform?
   const want = (platform ?? "").trim().toLowerCase();
   const unsafe = new Set<string>();
   const rebuild = new Set<string>();
-  for (const pkg of doc?.packages ?? []) {
-    const plats = (pkg.platforms ?? []).map((p) => String(p).toLowerCase());
+  for (const pkg of asList<NonNullable<RegistryDocLike["packages"]>[number]>(doc?.packages)) {
+    const plats = asList<string>(pkg?.platforms).map((p) => String(p).toLowerCase());
     if (want && plats.length > 0 && !plats.includes(want)) continue;
     for (const target of homeDeletes(pkg)) {
       if (coveredByDataPaths(target, dp)) rebuild.add(target);

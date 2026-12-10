@@ -59,6 +59,24 @@ describe("升级安全闸门", () => {
     expect(homeRelativeDataPaths(doc)).toEqual(["A", "B", "C/D"]);
   });
 
+  it("脏数据（非数组字段）不抛异常，也不让闸门 fail-open", () => {
+    // 2026-12-10 真机：sillytavern/app.json 顶层写成 `dataPaths: {}`（不是 null、不是数组）。
+    // 旧实现用 `?? []` 展开 → TypeError → S8Manage 的逐应用 try/catch 吞掉 →
+    // G1 说明卡静默不弹、直接进重装流程（而该脚本会 rm -rf ~/SillyTavern）。
+    const dirty = {
+      packages: [{ id: "mac", platforms: ["macos"], install: { args: ["bash", "-lc", 'rm -rf "$HOME/SillyTavern"'] } }],
+      maintenance: { dataPaths: ["~/SillyTavern"] },
+      dataPaths: {},
+    } as unknown as Parameters<typeof upgradeSafety>[0];
+    const r = upgradeSafety(dirty, "macOS");
+    expect(r.rebuildPaths).toEqual(["SillyTavern"]);
+    expect(r.safe).toBe(true);
+    expect(homeRelativeDataPaths({ dataPaths: {} } as never)).toEqual([]);
+    expect(homeRelativeDataPaths({ dataPaths: "~/X" } as never)).toEqual([]);
+    expect(homeDeletes({ install: { args: "rm -rf $HOME/X" } } as never)).toEqual([]);
+    expect(upgradeSafety({ packages: {} } as never).rebuildPaths).toEqual([]);
+  });
+
   it("覆盖判定按路径段，不做前缀误判", () => {
     expect(coveredByDataPaths("SillyTavern", ["SillyTavern"])).toBe(true);
     expect(coveredByDataPaths("SillyTavern/data", ["SillyTavern"])).toBe(true);
