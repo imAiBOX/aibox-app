@@ -1376,6 +1376,12 @@ pub struct SelfUpdateState {
     /// 上次更新留下的提示（回滚/替换失败），读完即删
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notice: Option<aibox_core::applyupdate::Notice>,
+    /// 本机保留的上一版（D1 一键回退的数据来源；没有 → 从来没在本机升级过）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rollback: Option<aibox_core::applyupdate::Snapshot>,
+    /// 用户刚退掉的那一版（只挡自动安装；手动「重启并更新」仍可重试）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<aibox_core::applyupdate::Pin>,
 }
 
 /// 一次检查的结果（`selfupdate_check` 返回；带 5min 缓存）。
@@ -1435,6 +1441,8 @@ fn selfupdate_state() -> CoreResult<SelfUpdateState> {
         source: selfupdate::source().as_str().to_string(),
         staged_blocked,
         notice: aibox_core::applyupdate::take_notice_at(&root),
+        rollback: aibox_core::applyupdate::latest_snapshot_at(&root),
+        pinned: aibox_core::applyupdate::read_pin_at(&root),
     })
 }
 
@@ -1637,6 +1645,8 @@ pub async fn selfupdate_apply(app: AppHandle) -> Cmd<ApplyOutcome> {
     let version = staged.version.clone();
     let handoff = blocking(move || {
         aibox_core::applyupdate::clear_blocked_at(&root, &version)?;
+        // 用户显式点「重启并更新」= 愿意再试一次刚退掉的版本 → 解除钉住
+        aibox_core::applyupdate::clear_pin_at(&root);
         // 安装/预下载在跑时不动文件（换成新版本后这些任务本来就白做了）
         if !state::jobs().is_empty() {
             return Err(CoreError::new(
@@ -1646,7 +1656,9 @@ pub async fn selfupdate_apply(app: AppHandle) -> Cmd<ApplyOutcome> {
         }
         let exe = std::env::current_exe()
             .map_err(|e| CoreError::new("SELFUPDATE_NO_EXE", format!("current_exe: {e}")))?;
-        aibox_core::applyupdate::handoff(&root, &staged, &exe)
+        // previous_version 必须带：升级成功后要靠它把「被换下的那一版」存成快照，
+        // 否则手动升级过的机器永远没有可回退的版本。
+        aibox_core::applyupdate::handoff_with(&root, &staged, &exe, &current, true, false)
     })
     .await;
     match handoff {
@@ -1673,6 +1685,57 @@ pub async fn selfupdate_apply(app: AppHandle) -> Cmd<ApplyOutcome> {
             Ok(ApplyOutcome {
                 status: "failed".into(),
                 version: Some(e.code),
+                detail: Some(e.human),
+            })
+        }
+    }
+}
+
+/// 一键退回上一版（D1 版本回退）：把本机保留的上一版交给帮助进程 → **App 退出**。
+///
+/// 与「重启并更新」共用同一条替换通道（`applyupdate`），差别只有三点：
+/// 数据来源是本机快照（不联网）、目标版本更旧（`downgrade=true`）、换完照样要
+/// 通过「启动证据」验证 —— 旧版起不来会自动换回当前版本并写 `downgrade-failed` 提示。
+///
+/// 拒绝条件：没有快照 / 快照不比当前旧 / 有任务在跑 / 上次交接还没走完。
+#[tauri::command]
+pub async fn selfupdate_rollback(app: AppHandle) -> Cmd<ApplyOutcome> {
+    let root = aibox_core::applyupdate::root_dir();
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let probe = current.clone();
+    let outcome = blocking(move || {
+        if !state::jobs().is_empty() {
+            return Err(CoreError::new(
+                "SELFUPDATE_BUSY",
+                "A task is running; roll back after it finishes",
+            ));
+        }
+        aibox_core::applyupdate::try_downgrade_at(&root, &probe)
+    })
+    .await;
+    match outcome {
+        Ok(plan) => {
+            tasklog_append_selfupdate(&format!(
+                "rollback requested by user: {} -> {} (parent pid {})",
+                current, plan.version, plan.parent_pid
+            ));
+            // 帮助进程正等我们退出；给 IPC 回包留一点时间（同 selfupdate_apply）
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(400));
+                handle.exit(0);
+            });
+            Ok(ApplyOutcome {
+                status: "handed-off".into(),
+                version: Some(plan.version),
+                detail: None,
+            })
+        }
+        Err(e) => {
+            tasklog_append_selfupdate(&format!("rollback refused [{}]: {}", e.code, e.human));
+            Ok(ApplyOutcome {
+                status: "failed".into(),
+                version: None,
                 detail: Some(e.human),
             })
         }

@@ -71,6 +71,12 @@ pub const BLOCKED_FILE: &str = "blocked.json";
 pub const HELPER_DIR: &str = "helper";
 /// 启动尝试计数（崩溃环路自愈用）：`{version, count, firstStartMs, lastStartMs}`。
 pub const BOOT_ATTEMPTS_FILE: &str = "boot-attempts.json";
+/// 上一版快照根（**回退到上一版**的数据来源；只在升级成功那一刻写入）。
+pub const VERSIONS_DIR: &str = "versions";
+/// 快照元数据文件名（`versions/<version>/entry.json`）。
+pub const SNAPSHOT_FILE: &str = "entry.json";
+/// 「刚被用户退掉的那一版」（`rollback-pin.json`）：只挡**自动**安装，手动重试照旧。
+pub const PIN_FILE: &str = "rollback-pin.json";
 /// 上一次启动距今超过这么久，就不算「崩溃环路」（用户是正常用完后才重开的）。
 pub const CRASH_LOOP_WINDOW_MS: u64 = 120_000;
 
@@ -131,6 +137,20 @@ pub struct ApplyPlan {
     /// 此时把窗口推到他脸上就是打扰。手动「重启并更新」和启动交接都保持 `false`。
     #[serde(default)]
     pub silent: bool,
+    /// 退版计划专用：settings.json 的绝对路径（空 = 普通升级，不碰用户设置）。
+    ///
+    /// 只有 `try_downgrade_at` 会填它：退版成功后要把 `update.auto` 从 `install` 降为
+    /// `download`，否则**退回去的旧版不认 pin**，下次退出又会自己装回来。
+    /// 留空是为了单测不碰真实设置文件。
+    #[serde(default)]
+    pub settings_path: String,
+    /// 这次替换是**用户主动退回旧版**（D1 版本回退）。
+    ///
+    /// 只影响两句话：验证失败时写 `downgrade-failed` 而不是 `rollback`（否则会说成
+    /// 「新版本没起来，已用到上一版」，而用户点的本来就是「回上一版」），成功后写
+    /// `downgraded` 并**删掉已消耗的快照**（当前就是旧版，快照不该再留一份）。
+    #[serde(default)]
+    pub downgrade: bool,
 }
 
 fn default_restart() -> bool {
@@ -182,6 +202,90 @@ pub struct BlockedEntry {
 
 const MAX_BLOCKED: usize = 8;
 
+/// 上一版快照（`versions/<version>/entry.json`）：**回退到上一版**的唯一数据来源。
+///
+/// 为什么需要它：升级会把 `.old`（上一版）在「新版本启动成功」后删掉——那一刻旧版确实
+/// 没用了，但用户第二天发现新版不能用时，就再也没有可退回去的东西了。所以升级成功时
+/// 把本该删掉的 `.old` 搬进这里存一份（只留 1 份，下次升级覆盖）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    /// 可回退到的版本（已去 `v` 前缀）
+    pub version: String,
+    /// 快照本体绝对路径（`.app` 目录 / `.exe` 文件）
+    pub path: String,
+    pub adapter: Adapter,
+    /// 字节数（目录 = 递归总和；帮助进程拿它算磁盘余量）
+    pub size: u64,
+    /// 从哪个版本退下来的（= 快照创建时刚装上的新版本）
+    pub from_version: String,
+    pub created_at_ms: u64,
+}
+
+impl Snapshot {
+    /// 快照还在不在（路径被用户删了 → 不能拿它回退）。
+    pub fn exists(&self) -> bool {
+        Path::new(&self.path).exists()
+    }
+}
+
+/// 用户刚退掉的那一版（`rollback-pin.json`）。
+///
+/// 为什么需要它：用户退版通常是因为「新版在我这儿不能用」。如果自动更新接着又把同一版
+/// 装回来，这次回退就等于白点。所以退版成功后**只挡自动路径**（启动交接 / 空闲静默 /
+/// 退出式静默），手动「重启并更新」不受影响（那条路本来就会先清封禁再装）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pin {
+    /// 被退掉的版本（已去 `v` 前缀）
+    pub version: String,
+    pub at_ms: u64,
+}
+
+pub fn read_pin_at(root: &Path) -> Option<Pin> {
+    read_json(&pin_path(root))
+}
+
+pub fn write_pin_at(root: &Path, version: &str) -> CoreResult<()> {
+    write_json(
+        &pin_path(root),
+        &Pin {
+            version: version.trim_start_matches('v').to_string(),
+            at_ms: now_ms(),
+        },
+    )
+}
+
+pub fn clear_pin_at(root: &Path) {
+    let _ = std::fs::remove_file(pin_path(root));
+}
+
+/// 退版成功后的两道「别自己装回来」的锁（路径可注入，单测不碰真实设置）。
+///
+/// ① `rollback-pin.json` —— 本版及以后的代码在自动路径上会跳过这一版；
+/// ② 把 `update.auto` 从 `install` 降为 `download` —— **旧版不认 pin**（它比这个功能还老），
+///    但它认 settings.json，所以退回去的旧版也不会自己静默装回来。
+///
+/// 只降 `install → download`；`off` / `download` 原样保留。用户随时可在设置里改回去。
+/// 返回是否顺手降了档位（调用方写日志用）。
+pub fn pin_and_quiet_auto_at(root: &Path, settings_path: &Path, version: &str) -> bool {
+    let _ = write_pin_at(root, version);
+    let text = std::fs::read_to_string(settings_path).unwrap_or_default();
+    let settings: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    if selfupdate::auto_from(&settings) != selfupdate::AutoMode::Install {
+        return false;
+    }
+    selfupdate::set_auto_at(settings_path, selfupdate::AutoMode::Download).is_ok()
+}
+
+/// 这个暂存版本是不是「用户刚退掉的那一版」（是 → 自动路径一律不动它）。
+pub fn pinned_at(root: &Path, version: &str) -> bool {
+    match read_pin_at(root) {
+        Some(pin) => pin.version.trim_start_matches('v') == version.trim_start_matches('v'),
+        None => false,
+    }
+}
+
 /// 帮助进程的最终结果（写日志 + 单测断言用）。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HelperOutcome {
@@ -227,10 +331,218 @@ pub fn blocked_path(root: &Path) -> PathBuf {
 pub fn helper_dir(root: &Path) -> PathBuf {
     root.join(HELPER_DIR)
 }
+/// `~/.aibox/updates/versions/`（上一版快照根；`prune_old_staging_at` 不碰它，名字不以数字开头）。
+pub fn versions_root_at(root: &Path) -> PathBuf {
+    state(root, VERSIONS_DIR)
+}
+pub fn pin_path(root: &Path) -> PathBuf {
+    state(root, PIN_FILE)
+}
 
 /// 当前时间（epoch ms；复用 registry 的时钟，行为一致）。
 fn now_ms() -> u64 {
     crate::registry::now_ms() as u64
+}
+
+// ── 上一版快照（D1 版本回退的数据来源）──────────────────────────────
+
+/// 递归字节数（目录；符号链接不跟随；取不到的长度算 0）。
+fn dir_size_bytes(path: &Path) -> u64 {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if !meta.is_dir() {
+        return meta.len();
+    }
+    let mut total = 0u64;
+    if let Ok(entries) = std::fs::read_dir(path) {
+        for e in entries.flatten() {
+            total = total.saturating_add(dir_size_bytes(&e.path()));
+        }
+    }
+    total
+}
+
+/// 拷贝一棵树/一个文件。macOS 上目录优先用 `ditto`（保留扩展属性与代码签名，`.app` 拷完还能跑）；
+/// 其它平台（以及 ditto 失败时）逐层递归拷贝。
+fn copy_tree(src: &Path, dst: &Path) -> CoreResult<()> {
+    let meta = std::fs::symlink_metadata(src)
+        .map_err(|e| CoreError::new("SELFUPDATE_IO", format!("stat {}: {e}", src.display())))?;
+    if meta.is_dir() {
+        #[cfg(target_os = "macos")]
+        {
+            if let Ok(out) = std::process::Command::new("ditto")
+                .arg(src)
+                .arg(dst)
+                .output()
+            {
+                if out.status.success() {
+                    return Ok(());
+                }
+            }
+            let _ = remove_any(dst);
+        }
+        std::fs::create_dir_all(dst).map_err(|e| {
+            CoreError::new("SELFUPDATE_IO", format!("mkdir {}: {e}", dst.display()))
+        })?;
+        let entries = std::fs::read_dir(src)
+            .map_err(|e| CoreError::new("SELFUPDATE_IO", format!("read {}: {e}", src.display())))?;
+        for entry in entries.flatten() {
+            copy_tree(&entry.path(), &dst.join(entry.file_name()))?;
+        }
+        return Ok(());
+    }
+    std::fs::copy(src, dst)
+        .map(|_| ())
+        .map_err(|e| {
+            CoreError::new(
+                "SELFUPDATE_IO",
+                format!("copy {} -> {}: {e}", src.display(), dst.display()),
+            )
+        })
+}
+
+/// 读一个快照目录的 `entry.json`。
+pub fn read_snapshot_at(dir: &Path) -> Option<Snapshot> {
+    read_json::<Snapshot>(&dir.join(SNAPSHOT_FILE))
+}
+
+/// 本机所有保留的快照（按创建时间从新到旧）。
+pub fn list_snapshots_at(root: &Path) -> Vec<Snapshot> {
+    let mut out: Vec<Snapshot> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(versions_root_at(root)) {
+        for e in entries.flatten() {
+            if !e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                continue;
+            }
+            if let Some(snap) = read_snapshot_at(&e.path()) {
+                out.push(snap);
+            }
+        }
+    }
+    out.sort_by(|a, b| b.created_at_ms.cmp(&a.created_at_ms));
+    out
+}
+
+/// 最近一份快照（= 一键回退的默认目标）。
+pub fn latest_snapshot_at(root: &Path) -> Option<Snapshot> {
+    list_snapshots_at(root).into_iter().next()
+}
+
+/// 只保留 `keep` 这一份（其余 best-effort 删除；keep = None → 全清）。
+pub fn prune_snapshots_at(root: &Path, keep: Option<&str>) {
+    let Ok(entries) = std::fs::read_dir(versions_root_at(root)) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if keep == Some(name.as_str()) {
+            continue;
+        }
+        let _ = remove_any(&e.path());
+    }
+}
+
+/// **留住上一版**：把本该删掉的 `.old` 搬进 `versions/<version>/` 并写 `entry.json`。
+///
+/// 失败一律返回 `None`（回退能力是「额外的好处」，绝不能因为它影响升级本身）；
+/// 成功后**只保留这一份**快照（磁盘可控，语义也只有「上一版」一个）。
+pub fn snapshot_previous_at(
+    root: &Path,
+    previous_version: &str,
+    old: &Path,
+    current_version: &str,
+) -> Option<Snapshot> {
+    let version = selfupdate::staging_dir_name(previous_version).ok()?;
+    let meta = std::fs::symlink_metadata(old).ok()?;
+    let name = old.file_name()?.to_str()?.to_string();
+    let versions = versions_root_at(root);
+    if std::fs::create_dir_all(&versions).is_err() {
+        return None;
+    }
+    let dir = versions.join(&version);
+    // 同名旧快照（上次也停在这个版本）先清，避免目录叠着目录
+    let _ = remove_any(&dir);
+    if std::fs::create_dir_all(&dir).is_err() {
+        return None;
+    }
+    let dst = dir.join(&name);
+    if let Err(e) = copy_tree(old, &dst) {
+        let _ = remove_any(&dir);
+        let _ = crate::tasklog::append(
+            "aibox",
+            "selfupdate",
+            &format!("snapshot previous failed [{}]: {}", e.code, e.human),
+        );
+        return None;
+    }
+    let size = dir_size_bytes(&dst);
+    if size == 0 {
+        let _ = remove_any(&dir);
+        return None;
+    }
+    let snapshot = Snapshot {
+        version: version.clone(),
+        path: dst.to_string_lossy().into_owned(),
+        adapter: if meta.is_dir() {
+            Adapter::AppBundle
+        } else {
+            Adapter::Exe
+        },
+        size,
+        from_version: current_version.trim_start_matches('v').to_string(),
+        created_at_ms: now_ms(),
+    };
+    if write_json(&dir.join(SNAPSHOT_FILE), &snapshot).is_err() {
+        let _ = remove_any(&dir);
+        return None;
+    }
+    prune_snapshots_at(root, Some(&version));
+    Some(snapshot)
+}
+
+/// 这个快照现在能不能用来回退？`None` = 可以；`Some(reason)` = 不能（reason 进日志/命令行错误码）。
+pub fn downgrade_block(snapshot: &Snapshot, current_version: &str) -> Option<&'static str> {
+    if !snapshot.exists() {
+        return Some("snapshot-missing");
+    }
+    match selfupdate::version_cmp(&snapshot.version, current_version) {
+        std::cmp::Ordering::Less => None,
+        std::cmp::Ordering::Equal => Some("same-version"),
+        std::cmp::Ordering::Greater => Some("newer-than-current"),
+    }
+}
+
+/// 组装「退回上一版」的计划（纯逻辑，可单测）。
+///
+/// `staged_sha256` 留空 = 没有发布摘要可比（与崩溃自愈换回 `.old` 同一条路径，
+/// 帮助进程会跳过摘要校验，但仍会检查目标可写与磁盘余量）。
+pub fn downgrade_plan_for(
+    snapshot: &Snapshot,
+    exe: &Path,
+    current_version: &str,
+    now: u64,
+) -> CoreResult<ApplyPlan> {
+    let version = selfupdate::staging_dir_name(&snapshot.version)?;
+    let (target, adapter) = target_for(exe);
+    let old = old_path_for(&target)?;
+    Ok(ApplyPlan {
+        version,
+        staged: snapshot.path.clone(),
+        staged_sha256: String::new(),
+        staged_size: snapshot.size,
+        target: target.to_string_lossy().into_owned(),
+        adapter,
+        old: old.to_string_lossy().into_owned(),
+        parent_pid: std::process::id(),
+        created_at_ms: now,
+        previous_version: current_version.trim_start_matches('v').to_string(),
+        restart: true,
+        silent: false,
+        // 默认空：只有 `try_downgrade_at`（真实入口）才填真实 settings 路径
+        settings_path: String::new(),
+        downgrade: true,
+    })
 }
 
 // ── 目标判定 ─────────────────────────────────────────────────────────
@@ -286,6 +598,8 @@ pub fn plan_for(root: &Path, staged: &StagedRelease, exe: &Path) -> CoreResult<A
         previous_version: String::new(),
         restart: true,
         silent: false,
+        settings_path: String::new(),
+        downgrade: false,
     })
 }
 
@@ -514,10 +828,10 @@ fn swap_bundle(plan: &ApplyPlan, root: &Path) -> CoreResult<()> {
     let target = Path::new(&plan.target);
     let old = Path::new(&plan.old);
     let new = new_path_for(target)?;
-    if !staged.is_file() {
+    if !staged.is_file() && !staged.is_dir() {
         return Err(CoreError::new(
             "SELFUPDATE_MISSING_STAGED",
-            format!("staged dmg missing: {}", staged.display()),
+            format!("staged build missing: {}", staged.display()),
         ));
     }
     if !target.is_dir() {
@@ -528,6 +842,47 @@ fn swap_bundle(plan: &ApplyPlan, root: &Path) -> CoreResult<()> {
     }
     let mount = root.join(format!("mnt-{}", plan.version));
     remove_any(&mount)?;
+
+    // 本地快照（D1 回退）：`staged` 已经是一个 `.app` 目录 —— 不挂载，直接 ditto。
+    // 与 dmg 路径共用同一套「先出 new、再换名、失败回换」的原子性逻辑。
+    if staged.is_dir() {
+        remove_any(&new)?;
+        let ditto = Command::new("ditto")
+            .arg(staged)
+            .arg(&new)
+            .output()
+            .map_err(|e| CoreError::new("SELFUPDATE_COPY_FAILED", format!("ditto: {e}")))?;
+        if !ditto.status.success() {
+            let _ = remove_any(&new);
+            return Err(CoreError::new(
+                "SELFUPDATE_COPY_FAILED",
+                format!(
+                    "ditto failed: {}",
+                    String::from_utf8_lossy(&ditto.stderr).trim()
+                ),
+            ));
+        }
+        remove_any(old)?;
+        std::fs::rename(target, old).map_err(|e| {
+            CoreError::new(
+                "SELFUPDATE_RENAME_OLD",
+                format!(
+                    "rename bundle {} -> {}: {e}",
+                    target.display(),
+                    old.display()
+                ),
+            )
+        })?;
+        if let Err(e) = std::fs::rename(&new, target) {
+            let _ = std::fs::rename(old, target);
+            return Err(CoreError::new(
+                "SELFUPDATE_RENAME_NEW",
+                format!("rename {} -> {}: {e}", new.display(), target.display()),
+            ));
+        }
+        return Ok(());
+    }
+
     std::fs::create_dir_all(&mount)
         .map_err(|e| CoreError::new("SELFUPDATE_IO", format!("mkdir {}: {e}", mount.display())))?;
     let attach = Command::new("hdiutil")
@@ -1014,6 +1369,53 @@ pub fn run_helper_with(plan: &ApplyPlan, root: &Path, host: &mut dyn HelperHost)
     });
     let _ = fsops::write_json_atomic(&pending_path(root), &confirmed);
     let _ = std::fs::remove_file(apply_path(root));
+    // ⑦' 留住上一版（D1 版本回退的数据来源）：把本来要删的 `.old` 搬进 `versions/`。
+    // 退版流程（downgrade）本身不产生新快照 —— 快照是一次性的，用过即弃。
+    if !plan.downgrade && !plan.previous_version.trim().is_empty() {
+        if let Some(snap) = snapshot_previous_at(
+            root,
+            &plan.previous_version,
+            Path::new(&plan.old),
+            &plan.version,
+        ) {
+            host.log(&format!(
+                "kept previous build {} at {} ({} bytes)",
+                snap.version, snap.path, snap.size
+            ));
+        }
+    }
+    if plan.downgrade {
+        // 挡住「自动更新又把刚退掉的那版装回来」——否则这次回退等于白点（详见该函数注释）
+        let quieted = if plan.settings_path.trim().is_empty() {
+            let _ = write_pin_at(root, &plan.previous_version);
+            false
+        } else {
+            pin_and_quiet_auto_at(
+                root,
+                Path::new(&plan.settings_path),
+                &plan.previous_version,
+            )
+        };
+        host.log(if quieted {
+            "pinned rolled-back version; automatic update lowered to download-only"
+        } else {
+            "pinned rolled-back version"
+        });
+        // 用户主动退版成功：说一声（否则重启后只剩版本号变了，没有任何交代）
+        write_notice_at(
+            root,
+            &Notice {
+                kind: "downgraded".into(),
+                version: plan.version.clone(),
+                reason: String::new(),
+                at_ms: host.now_ms(),
+            },
+        );
+    }
+    if !plan.downgrade {
+        // 已经成功升级到新版 → 「刚退掉的那一版」不再有意义
+        clear_pin_at(root);
+    }
     // 旧版本可以删了（`.old` 可能因多实例占用失败 → 下次启动再清）
     let _ = remove_any(Path::new(&plan.old));
     // 暂存目录里的这版已安装完 → 清掉，避免下次又拿去「更新」
@@ -1078,7 +1480,12 @@ fn rollback(
     write_notice_at(
         root,
         &Notice {
-            kind: "rollback".into(),
+            // 退版失败 ≠ 升级回滚：用户点的本来就是「回到旧版」，文案得跟着换
+            kind: if plan.downgrade {
+                "downgrade-failed".into()
+            } else {
+                "rollback".into()
+            },
             version: plan.version.clone(),
             reason: reason.to_string(),
             at_ms: host.now_ms(),
@@ -1211,6 +1618,10 @@ fn auto_apply_candidate(root: &Path, current_version: &str) -> Option<StagedRele
     if is_blocked(&read_blocked_at(root), &staged.version) {
         return None;
     }
+    // 用户刚退掉的那一版 → 自动路径不再装回来（手动重试不受影响）
+    if pinned_at(root, &staged.version) {
+        return None;
+    }
     Some(staged)
 }
 
@@ -1270,6 +1681,8 @@ pub enum IdleSkip {
     NotNewer,
     /// 该版本失败过，已封禁
     Blocked,
+    /// 用户刚退掉这一版（自动路径不装回来，手动可以）
+    Pinned,
     /// 上次交接还没走完（`apply.json` 还在）
     PendingPlan,
     /// 刚下载完，还在宽限期
@@ -1287,6 +1700,7 @@ impl IdleSkip {
             IdleSkip::NoStaged => "no-staged",
             IdleSkip::NotNewer => "not-newer",
             IdleSkip::Blocked => "blocked",
+            IdleSkip::Pinned => "pinned",
             IdleSkip::PendingPlan => "pending-plan",
             IdleSkip::Grace => "grace",
             IdleSkip::Active => "active",
@@ -1325,6 +1739,9 @@ pub fn idle_ready_at(
     }
     if is_blocked(&read_blocked_at(root), &staged.version) {
         return Err(IdleSkip::Blocked);
+    }
+    if pinned_at(root, &staged.version) {
+        return Err(IdleSkip::Pinned);
     }
     if now_ms.saturating_sub(staged.staged_at_ms) < IDLE_STAGED_GRACE_MS {
         return Err(IdleSkip::Grace);
@@ -1454,6 +1871,55 @@ pub fn try_auto_apply_on_exit_at(root: &Path, current_version: &str) -> bool {
     }
 }
 
+// ── 用户主动退版（D1 版本回退）──────────────────────────────────────
+
+/// 退回上一版：校验快照可用 → 写 `apply.json`（`downgrade=true`）→ 拉起帮助进程。
+///
+/// 返回 `Plan` = 已交接（调用方随后退出 App，帮助进程换文件并重启旧版）；
+/// 返回 `Err` = 没有任何文件被改动（快照缺失 / 不是更旧的版本 / 已有交接在跑）。
+///
+/// 帮助进程会给旧版同一个「启动证据」校验：起不来就自动换回当前版本并写
+/// `downgrade-failed` 提示 —— 回退不是单行道，但也不允许把用户留在「什么都没有」的状态。
+pub fn try_downgrade_at(root: &Path, current_version: &str) -> CoreResult<ApplyPlan> {
+    if read_plan_at(root).is_some() {
+        return Err(CoreError::new(
+            "SELFUPDATE_BUSY",
+            "another update handoff is still in progress",
+        ));
+    }
+    let snapshot = latest_snapshot_at(root).ok_or_else(|| {
+        CoreError::new(
+            "SELFUPDATE_NO_SNAPSHOT",
+            "no previous version kept on this machine",
+        )
+    })?;
+    if let Some(reason) = downgrade_block(&snapshot, current_version) {
+        return Err(CoreError::new(
+            "SELFUPDATE_NO_SNAPSHOT",
+            format!("cannot roll back to {}: {reason}", snapshot.version),
+        ));
+    }
+    let exe = std::env::current_exe()
+        .map_err(|e| CoreError::new("SELFUPDATE_NO_EXE", format!("current_exe: {e}")))?;
+    let mut plan = downgrade_plan_for(&snapshot, &exe, current_version, now_ms())?;
+    plan.settings_path = crate::paths::settings_file().to_string_lossy().into_owned();
+    let plan_path = apply_path(root);
+    write_plan_at(root, &plan)?;
+    if let Err(e) = spawn_helper_at(root, &exe, &plan_path) {
+        let _ = std::fs::remove_file(&plan_path);
+        return Err(e);
+    }
+    let _ = crate::tasklog::append(
+        "aibox",
+        "selfupdate",
+        &format!(
+            "rollback requested by user: {} -> {}",
+            current_version, plan.version
+        ),
+    );
+    Ok(plan)
+}
+
 // ── 崩溃环路自愈（退出式静默更新的安全网）──────────────────────────────
 
 /// 启动尝试记录（每个版本一份，`count` = 连续未确认的启动次数）。
@@ -1576,6 +2042,21 @@ pub fn confirm_boot_at(root: &Path, version: &str) {
     });
     let _ = fsops::write_json_atomic(&pending_path(root), &confirmed);
     // 新版本已验证 → 旧备份与已安装的暂存产物都可以清了
+    // （先把旧版存一份快照：D1 版本回退只能靠它，删了就真没地方退了）
+    let previous_version = confirmed
+        .get("previousVersion")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let old_path = confirmed
+        .get("old")
+        .and_then(|v| v.as_str())
+        .map(std::path::PathBuf::from);
+    if !previous_version.trim().is_empty() {
+        if let Some(old) = old_path.as_deref() {
+            let _ = snapshot_previous_at(root, &previous_version, old, version);
+        }
+    }
     if let Some(old) = confirmed.get("old").and_then(|v| v.as_str()) {
         let _ = remove_any(Path::new(old));
     }
@@ -1689,6 +2170,8 @@ pub fn restore_plan_from(
         previous_version: broken_version.to_string(),
         silent: false,
         restart: true,
+        settings_path: String::new(),
+        downgrade: false,
     })
 }
 
@@ -1774,6 +2257,8 @@ mod tests {
             previous_version: String::new(),
             restart: true,
             silent: false,
+            settings_path: String::new(),
+            downgrade: false,
         }
     }
 
@@ -1807,6 +2292,8 @@ mod tests {
         launched_silent: Vec<bool>,
         killed: Vec<u32>,
         logs: Vec<String>,
+        /// `Boot::Ok` 时写出的版本号（默认 9.9.9；退版用例要它等于 plan.version）
+        boot_version: String,
     }
 
     impl FakeHost {
@@ -1822,6 +2309,7 @@ mod tests {
                 launched_silent: Vec::new(),
                 killed: Vec::new(),
                 logs: Vec::new(),
+                boot_version: "9.9.9".into(),
             }
         }
     }
@@ -1861,7 +2349,7 @@ mod tests {
             match self.boot {
                 Boot::Never => None,
                 Boot::Ok => Some(BootOk {
-                    version: "9.9.9".into(),
+                    version: self.boot_version.clone(),
                     at_ms: self.launched_at + 500,
                     pid: self.launched_pid,
                 }),
@@ -1898,6 +2386,8 @@ mod tests {
             previous_version: "9.9.8".into(),
             restart: true,
             silent: false,
+            settings_path: String::new(),
+            downgrade: false,
         }
     }
 
@@ -2645,5 +3135,273 @@ mod tests {
                 )
             }
         }
+    }
+
+    // ── D1 版本回退：上一版快照 ─────────────────────────────────────
+
+    #[test]
+    fn helper_keeps_previous_build_as_snapshot_after_success() {
+        let root = tmpdir("snap-ok");
+        let plan = ready(&root);
+        let mut host = FakeHost::new();
+        let out = run_helper_with(&plan, &root, &mut host);
+        assert!(out.verified);
+        let snaps = list_snapshots_at(&root);
+        assert_eq!(snaps.len(), 1, "写一份且只写一份");
+        let snap = &snaps[0];
+        assert_eq!(snap.version, "9.9.8", "存的是被换下的那一版");
+        assert_eq!(snap.from_version, "9.9.9");
+        assert_eq!(snap.adapter, Adapter::Exe);
+        assert_eq!(std::fs::read(&snap.path).unwrap(), b"old-build");
+        assert!(snap.size >= b"old-build".len() as u64);
+        // 原位置的 `.old` 已经搬走（不然会一直占着安装目录）
+        assert!(!root.join("AiBOX.exe.old").exists());
+        // entry.json 能读回同一条（重启后 UI 就靠它）
+        let again = latest_snapshot_at(&root).unwrap();
+        assert_eq!(&again, snap);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn snapshot_copies_bundle_dirs_and_keeps_only_one() {
+        let root = tmpdir("snap-dir");
+        let old = root.join("AiBOX.app");
+        std::fs::create_dir_all(old.join("Contents/MacOS")).unwrap();
+        std::fs::write(old.join("Contents/MacOS/AiBOX"), vec![7u8; 1024]).unwrap();
+        let first = snapshot_previous_at(&root, "0.1.57", &old, "0.1.58").unwrap();
+        assert_eq!(first.adapter, Adapter::AppBundle);
+        assert_eq!(first.size, 1024);
+        assert!(Path::new(&first.path)
+            .join("Contents/MacOS/AiBOX")
+            .exists());
+        // 下一次升级 → 旧快照被换掉（本机只留「上一版」）
+        let second = snapshot_previous_at(&root, "0.1.58", &old, "0.1.59").unwrap();
+        let all = list_snapshots_at(&root);
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].version, "0.1.58");
+        assert!(!Path::new(&first.path).exists());
+        assert!(second.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn snapshot_refuses_missing_source_and_illegal_version() {
+        let root = tmpdir("snap-bad");
+        assert!(snapshot_previous_at(&root, "0.1.57", &root.join("nope"), "0.1.58").is_none());
+        let f = root.join("build");
+        std::fs::write(&f, b"x").unwrap();
+        // 非版本号（防路径穿越的同一套字符集）→ 拒绝，且不留空壳目录
+        assert!(snapshot_previous_at(&root, "keep-me", &f, "0.1.58").is_none());
+        assert!(snapshot_previous_at(&root, "..", &f, "0.1.58").is_none());
+        assert!(list_snapshots_at(&root).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn downgrade_block_only_allows_older_existing_snapshot() {
+        let root = tmpdir("down-block");
+        let f = root.join("build");
+        std::fs::write(&f, b"x").unwrap();
+        let snap = snapshot_previous_at(&root, "0.1.57", &f, "0.1.58").unwrap();
+        assert_eq!(downgrade_block(&snap, "0.1.58"), None);
+        assert_eq!(downgrade_block(&snap, "0.1.57"), Some("same-version"));
+        assert_eq!(downgrade_block(&snap, "0.1.50"), Some("newer-than-current"));
+        // 路径被用户删了 → 不能拿它回退（诚实拒绝，而不是换出个空目录）
+        std::fs::remove_file(&snap.path).unwrap();
+        assert_eq!(downgrade_block(&snap, "0.1.58"), Some("snapshot-missing"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn downgrade_plan_targets_snapshot_without_published_digest() {
+        let root = tmpdir("down-plan");
+        let target = root.join("AiBOX.exe");
+        std::fs::write(&target, b"current").unwrap();
+        let f = root.join("older");
+        std::fs::write(&f, b"older-build").unwrap();
+        let snap = snapshot_previous_at(&root, "0.1.57", &f, "0.1.58").unwrap();
+        let plan = downgrade_plan_for(&snap, &target, "0.1.58", 1_800_000_000_000).unwrap();
+        assert!(plan.downgrade);
+        assert_eq!(plan.version, "0.1.57");
+        assert_eq!(plan.previous_version, "0.1.58", "失败要能换回原来那版");
+        assert_eq!(plan.staged, snap.path);
+        assert!(plan.staged_sha256.is_empty(), "本地快照没有发布摘要，必须留空让帮助进程跳过校验");
+        assert_eq!(plan.staged_size, snap.size);
+        assert!(plan.restart, "退完必须把旧版拉起来");
+        assert!(
+            plan.settings_path.is_empty(),
+            "计划构造本身不许碰用户设置（真实路径只在 try_downgrade_at 里填）"
+        );
+        assert_eq!(plan.old, root.join("AiBOX.exe.old").to_string_lossy());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn downgrade_failure_writes_its_own_notice_and_restores_current() {
+        let root = tmpdir("down-fail");
+        let target = root.join("AiBOX.exe");
+        std::fs::write(&target, b"current").unwrap();
+        let f = root.join("older");
+        std::fs::write(&f, b"older-build").unwrap();
+        let snap = snapshot_previous_at(&root, "0.1.57", &f, "0.1.58").unwrap();
+        let plan = downgrade_plan_for(&snap, &target, "0.1.58", 1_800_000_000_000).unwrap();
+        // 假帮助进程只认 9.9.9 → 旧版「起不来」→ 必须换回原版本
+        let mut host = FakeHost::new();
+        let out = run_helper_with(&plan, &root, &mut host);
+        assert!(out.rolled_back);
+        assert_eq!(std::fs::read(&target).unwrap(), b"current");
+        let notice = take_notice_at(&root).unwrap();
+        assert_eq!(notice.kind, "downgrade-failed", "文案不能套用「升级回滚」");
+        assert_eq!(notice.version, "0.1.57");
+        assert!(is_blocked(&read_blocked_at(&root), "0.1.57"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn downgrade_success_consumes_snapshot_and_says_so() {
+        let root = tmpdir("down-ok");
+        let target = root.join("AiBOX.exe");
+        std::fs::write(&target, b"current").unwrap();
+        let f = root.join("older");
+        std::fs::write(&f, b"older-build").unwrap();
+        let snap = snapshot_previous_at(&root, "0.1.57", &f, "0.1.58").unwrap();
+        let plan = downgrade_plan_for(&snap, &target, "0.1.58", 1_800_000_000_000).unwrap();
+        let mut host = FakeHost::new();
+        host.boot_version = "0.1.57".into();
+        let out = run_helper_with(&plan, &root, &mut host);
+        assert!(out.verified && !out.rolled_back);
+        assert_eq!(std::fs::read(&target).unwrap(), b"older-build");
+        // 快照是一次性消耗品：退回来以后它就不再是「上一版」了
+        assert!(list_snapshots_at(&root).is_empty());
+        assert_eq!(take_notice_at(&root).unwrap().kind, "downgraded");
+        // 刚退掉的那一版被「钉住」：自动更新不许再把它装回来
+        assert_eq!(read_pin_at(&root).unwrap().version, "0.1.58");
+        assert!(pinned_at(&root, "v0.1.58"));
+        // 退版本身不该再留一份「上一版」快照（否则会在两版之间来回横跳）
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn confirm_boot_snapshots_previous_for_deferred_update() {
+        let root = tmpdir("snap-deferred");
+        std::fs::write(root.join("AiBOX.exe"), b"new").unwrap();
+        std::fs::write(root.join("AiBOX.exe.old"), b"prev").unwrap();
+        let pending = json!({
+            "version": "0.1.58",
+            "target": root.join("AiBOX.exe").to_string_lossy(),
+            "old": root.join("AiBOX.exe.old").to_string_lossy(),
+            "staged": root.join("0.1.58/AiBOX.exe").to_string_lossy(),
+            "previousVersion": "0.1.57",
+            "deferred": true,
+            "appliedAtMs": 1,
+            "confirmedAtMs": Value::Null,
+        });
+        fsops::write_json_atomic(&pending_path(&root), &pending).unwrap();
+        confirm_boot_at(&root, "0.1.58");
+        let snap = latest_snapshot_at(&root).unwrap();
+        assert_eq!(snap.version, "0.1.57");
+        assert_eq!(std::fs::read(&snap.path).unwrap(), b"prev");
+        assert!(!root.join("AiBOX.exe.old").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn try_downgrade_refuses_without_snapshot_or_while_handoff_pending() {
+        let root = tmpdir("down-refuse");
+        let err = try_downgrade_at(&root, "0.1.58").unwrap_err();
+        assert_eq!(err.code, "SELFUPDATE_NO_SNAPSHOT");
+        // 有快照但版本不比当前旧 → 同样拒绝（绝不是「降级通道」的漏洞）
+        let f = root.join("build");
+        std::fs::write(&f, b"x").unwrap();
+        let _ = snapshot_previous_at(&root, "0.1.58", &f, "0.1.59");
+        let err = try_downgrade_at(&root, "0.1.58").unwrap_err();
+        assert_eq!(err.code, "SELFUPDATE_NO_SNAPSHOT");
+        // 已有交接在跑 → BUSY（避免两次替换叠在一起）
+        let pending_plan = plan_in(&root, "0.1.60", b"x");
+        write_plan_at(&root, &pending_plan).unwrap();
+        let err = try_downgrade_at(&root, "0.1.58").unwrap_err();
+        assert_eq!(err.code, "SELFUPDATE_BUSY");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pin_blocks_automatic_idle_apply_but_not_the_pin_itself() {
+        let root = tmpdir("pin-idle");
+        stage_ready(&root, "9.9.9", 1_000);
+        write_pin_at(&root, "v9.9.9").unwrap();
+        let now = 1_000 + IDLE_STAGED_GRACE_MS + 1;
+        let out = idle_ready_at(
+            &root,
+            "9.9.8",
+            selfupdate::AutoMode::Install,
+            false,
+            IDLE_HIDDEN_SECS,
+            false,
+            now,
+        );
+        assert_eq!(
+            out.unwrap_err(),
+            IdleSkip::Pinned,
+            "用户刚退掉的版本不许被静默装回来"
+        );
+        // 别的版本不受影响（钉住的只是那一版）
+        assert!(!pinned_at(&root, "9.9.10"));
+        clear_pin_at(&root);
+        assert!(idle_ready_at(
+            &root,
+            "9.9.8",
+            selfupdate::AutoMode::Install,
+            false,
+            IDLE_HIDDEN_SECS,
+            false,
+            now,
+        )
+        .is_ok());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn successful_update_clears_the_pin_of_the_rolled_back_version() {
+        let root = tmpdir("pin-clear");
+        write_pin_at(&root, "0.1.59").unwrap();
+        let plan = ready(&root);
+        let mut host = FakeHost::new();
+        let out = run_helper_with(&plan, &root, &mut host);
+        assert!(out.verified);
+        assert!(read_pin_at(&root).is_none(), "升级到新版后钉住记录就该消失");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn downgrade_downgrades_auto_install_to_download_only() {
+        // 旧版不认 pin，但它认 settings.json → 退版时必须顺手把档位降下来
+        let root = tmpdir("pin-quiet");
+        let settings = root.join("settings.json");
+        std::fs::write(&settings, r#"{"update":{"auto":"install"},"anonymousId":"x"}"#).unwrap();
+        assert!(pin_and_quiet_auto_at(&root, &settings, "0.1.59"));
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+        assert_eq!(v.pointer("/update/auto").unwrap().as_str(), Some("download"));
+        assert_eq!(v.get("anonymousId").unwrap().as_str(), Some("x"), "别的设置不许动");
+        assert_eq!(read_pin_at(&root).unwrap().version, "0.1.59");
+        // 已经是 download / off → 不再动它（returns false，值也不变）
+        assert!(!pin_and_quiet_auto_at(&root, &settings, "0.1.59"));
+        std::fs::write(&settings, r#"{"update":{"auto":"off"}}"#).unwrap();
+        assert!(!pin_and_quiet_auto_at(&root, &settings, "0.1.60"));
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+        assert_eq!(v.pointer("/update/auto").unwrap().as_str(), Some("off"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pin_round_trips_and_tolerates_v_prefix() {
+        let root = tmpdir("pin-rt");
+        write_pin_at(&root, "0.1.59").unwrap();
+        let pin = read_pin_at(&root).unwrap();
+        assert_eq!(pin.version, "0.1.59");
+        assert!(pinned_at(&root, "v0.1.59"));
+        assert!(!pinned_at(&root, "0.1.60"));
+        clear_pin_at(&root);
+        assert!(read_pin_at(&root).is_none());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

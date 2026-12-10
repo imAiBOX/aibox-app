@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "../lib/format";
+import { ROLLBACK_BLOCK_TEXT, ROLLBACK_CAVEATS, rollbackBlocker } from "../state/rollback";
 import { applyUiPhase, noticeTextKey, progressPercent } from "../state/selfUpdate";
 import type { SelfUpdateAuto, SelfUpdateSource } from "../net/client";
 import { api } from "../net/client";
@@ -42,6 +43,11 @@ export default function SettingsUpdate({ rt }: { rt: SelfUpdateRuntime }) {
   const [revealErr, setRevealErr] = useState(false);
   /** 正在提交「重启并更新」（按钮 busy 态，防重复点击） */
   const [applying, setApplying] = useState(false);
+  /** 退回上一版：确认态（先说要丢什么，再动手）/ 提交中 / 已交出去 */
+  const [confirmDowngrade, setConfirmDowngrade] = useState(false);
+  const [rollingBack, setRollingBack] = useState(false);
+  const [rollbackErr, setRollbackErr] = useState<string | null>(null);
+  const [rollbackHandedOff, setRollbackHandedOff] = useState<string | null>(null);
   /** 已交给帮助进程的版本（有值 → 说明「正在重启并更新」，按钮不再可点） */
   const [handedOff, setHandedOff] = useState<string | null>(null);
   /** 没能开始更新的人话原因（后端 detail 优先，其次通用文案） */
@@ -75,6 +81,8 @@ export default function SettingsUpdate({ rt }: { rt: SelfUpdateRuntime }) {
 
   const pct = rt.progress ? progressPercent(rt.progress.downloaded, rt.progress.total) : null;
   const current = rt.state?.currentVersion ?? rt.check?.currentVersion ?? "—";
+  // 本机保留的上一版能不能退（同版本/更新版本/没快照都不画可点按钮）
+  const blocker = rollbackBlocker(rt.rollback, current);
   const latest = rt.check?.latestVersion ?? "—";
   const staged = rt.staged;
   const stagedVersion = staged?.version;
@@ -105,6 +113,28 @@ export default function SettingsUpdate({ rt }: { rt: SelfUpdateRuntime }) {
       setApplying(false);
     }
   }, [applying, handedOff, rt, stagedVersion, t]);
+
+  /**
+   * 退回上一版（D1）：与「重启并更新」同一条通道 —— 交出去后 App 自己退出，
+   * 所以同样**不回读状态**，只把「正在换版本」说清楚。
+   */
+  const runRollback = useCallback(async () => {
+    if (rollingBack || rollbackHandedOff !== null) return;
+    setRollingBack(true);
+    setRollbackErr(null);
+    try {
+      const out = await rt.rollbackNow();
+      if (applyUiPhase(out.status) === "handed-off") {
+        setRollbackHandedOff(out.version ?? rt.rollback?.version ?? "");
+      } else {
+        setRollbackErr(out.detail ?? t("update.rollbackFailed"));
+      }
+    } catch {
+      setRollbackErr(t("update.rollbackFailed"));
+    } finally {
+      setRollingBack(false);
+    }
+  }, [rollingBack, rollbackHandedOff, rt, t]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
@@ -336,6 +366,104 @@ export default function SettingsUpdate({ rt }: { rt: SelfUpdateRuntime }) {
           )}
         </section>
       )}
+
+      {/* 版本回退（D1）：本机保留的上一版 → 二段确认（先讲清代价）→ 帮助进程换文件重启。
+          为什么单独一节：这是「升级失败了怎么办」的唯一退路，藏在日志/官网里等于没有；
+          但也绝不能一点就走 —— 会重启、会让新版独有的功能消失，所以先展开代价。 */}
+      <section
+        className="rounded-[6px] border border-aibox-line bg-aibox-raised p-4"
+        data-testid="selfupdate-rollback"
+      >
+        <h3 className="font-display text-sm font-semibold text-aibox-cream">
+          {t("update.rollbackTitle")}
+        </h3>
+        {blocker === null && rt.rollback ? (
+          <>
+            <p className="mt-1 text-xs leading-relaxed text-aibox-text1">
+              {t("update.rollbackBody", {
+                version: rt.rollback.version,
+                size: formatBytes(rt.rollback.size),
+              })}
+            </p>
+            <p className="mt-1 break-all font-mono text-[11px] text-aibox-text2">
+              {rt.rollback.path}
+            </p>
+            {rollbackHandedOff === null ? (
+              !confirmDowngrade ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRollbackErr(null);
+                    setConfirmDowngrade(true);
+                  }}
+                  className="mt-3 rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
+                  data-testid="selfupdate-rollback-ask"
+                >
+                  {t("update.rollbackAction", { version: rt.rollback.version })}
+                </button>
+              ) : (
+                <div
+                  className="mt-3 rounded-[4px] border border-aibox-danger/50 bg-aibox-danger/5 p-3"
+                  data-testid="selfupdate-rollback-confirm"
+                >
+                  <p className="text-xs font-semibold text-aibox-text1">
+                    {t("update.rollbackConfirmTitle", { version: rt.rollback.version })}
+                  </p>
+                  <ul className="mt-2 list-disc pl-4 text-[11px] leading-relaxed text-aibox-text2">
+                    {ROLLBACK_CAVEATS.map((k) => (
+                      <li key={k}>{t(k)}</li>
+                    ))}
+                  </ul>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={rollingBack}
+                      onClick={() => void runRollback()}
+                      className="rounded-[4px] border border-aibox-danger bg-aibox-danger/15 px-3 py-1.5 font-mono text-xs font-semibold text-aibox-danger hover:bg-aibox-danger/25 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {rollingBack ? t("update.rollbacking") : t("update.rollbackConfirm")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={rollingBack}
+                      onClick={() => setConfirmDowngrade(false)}
+                      className="rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green disabled:opacity-50"
+                    >
+                      {t("update.rollbackCancel")}
+                    </button>
+                  </div>
+                  {rollbackErr && (
+                    <p
+                      className="mt-2 font-mono text-[11px] leading-relaxed text-aibox-danger"
+                      role="alert"
+                    >
+                      {rollbackErr}
+                    </p>
+                  )}
+                </div>
+              )
+            ) : (
+              <p className="mt-2 text-xs leading-relaxed text-aibox-green">
+                {t("update.rollbackHandedOff")}
+              </p>
+            )}
+          </>
+        ) : (
+          // 没有可退回的版本也要说清「为什么没有」——不画一个点了没反应的按钮
+          <p className="mt-1 text-xs leading-relaxed text-aibox-text2">
+            {t(ROLLBACK_BLOCK_TEXT[blocker ?? "no-snapshot"])}
+          </p>
+        )}
+        {/* 刚退掉的那一版：自动更新不会再装回来（否则这次回退等于白点），手动仍可重试 */}
+        {rt.pinned && (
+          <p
+            className="mt-2 text-[11px] leading-relaxed text-aibox-text2"
+            data-testid="selfupdate-pinned"
+          >
+            {t("update.rollbackPinned", { version: rt.pinned.version })}
+          </p>
+        )}
+      </section>
     </div>
   );
 }

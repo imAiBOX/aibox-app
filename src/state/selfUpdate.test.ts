@@ -77,6 +77,10 @@ describe("noticeTextKey（上次更新的结局）", () => {
     expect(noticeTextKey("rollback")).toBe("update.noticeRollback");
     expect(noticeTextKey("apply-failed")).toBe("update.noticeApplyFailed");
   });
+  it("downgraded / downgrade-failed 各说各的（不套用升级回滚）", () => {
+    expect(noticeTextKey("downgraded")).toBe("update.noticeDowngraded");
+    expect(noticeTextKey("downgrade-failed")).toBe("update.noticeDowngradeFailed");
+  });
   it("未知 kind → 按安装失败说（不声称发生了回滚）", () => {
     expect(noticeTextKey("weird")).toBe("update.noticeApplyFailed");
   });

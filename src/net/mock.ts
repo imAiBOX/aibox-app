@@ -741,6 +741,15 @@ export function mockSelfUpdateStatus(): SelfUpdateState {
     ...(mockSelfUpdateStaged ? { staged: mockSelfUpdateStaged } : {}),
     stagingDir: "~/.aibox/updates",
     source: mockSelfUpdateSource,
+    rollback: {
+      version: "0.1.43",
+      path: "~/.aibox/updates/versions/0.1.43/AiBOX.app",
+      adapter: "app-bundle",
+      size: 214_958_080,
+      fromVersion: MOCK_SELFUPDATE_VERSION,
+      createdAtMs: 1_800_000_000_000,
+    },
+    pinned: { version: MOCK_SELFUPDATE_VERSION, atMs: 1_800_000_000_000 },
   };
 }
 export function mockSelfUpdateAutoSet(mode: SelfUpdateAuto): SelfUpdateState {
@@ -782,6 +791,14 @@ export function mockSelfUpdateStage(): StageOutcome {
 export function mockSelfUpdateApply(): ApplyOutcome {
   if (!mockSelfUpdateStaged) return { status: "no-staged" };
   return { status: "handed-off", version: mockSelfUpdateStaged.version };
+}
+
+/**
+ * 一键退回上一版 mock：开发态恒 failed（没有真快照就不假装能退版）。
+ * 真实替换只在真 Tauri + 真快照下发生。
+ */
+export function mockSelfUpdateRollback(): ApplyOutcome {
+  return { status: "failed", detail: "mock: no previous version kept" };
 }
 
 /** 上次更新提示 mock：开发态恒 null（不伪造回滚，避免假告警） */

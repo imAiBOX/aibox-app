@@ -21,6 +21,7 @@ import {
   onEvent,
   type ApplyOutcome,
   type SelfUpdateAuto,
+  type RollbackSnapshot,
   type SelfUpdateCheck,
   type SelfUpdateNotice,
   type SelfUpdateSource,
@@ -63,6 +64,12 @@ export interface SelfUpdateRuntime {
   dismissNotice: () => void;
   /** 重启并更新：交给帮助进程换文件（handed-off → App 约 400ms 后自己退出） */
   apply: () => Promise<ApplyOutcome>;
+  /** 本机保留的上一版（D1 版本回退的数据来源；没有 → 没有可退回的版本） */
+  rollback?: RollbackSnapshot;
+  /** 刚被用户退掉的那一版（自动更新不会装回来；手动重试可以） */
+  pinned?: { version: string; atMs: number };
+  /** 退回上一版：交给帮助进程换文件（handed-off → App 约 400ms 后自己退出） */
+  rollbackNow: () => Promise<ApplyOutcome>;
 }
 
 export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
@@ -182,6 +189,9 @@ export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
   // 重启并更新：**不回读状态**（handed-off 后进程就要没了），错误交给调用方展示。
   const apply = useCallback(async () => api.selfUpdateApply(), []);
 
+  // 退回上一版：与 apply 同一条通道，同样不回读状态（换完文件进程就换成旧版了）。
+  const rollbackNow = useCallback(async () => api.selfUpdateRollback(), []);
+
   return {
     state,
     check,
@@ -196,5 +206,8 @@ export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
     notice,
     dismissNotice,
     apply,
+    rollback: state?.rollback,
+    pinned: state?.pinned,
+    rollbackNow,
   };
 }

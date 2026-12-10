@@ -185,6 +185,7 @@ fn main() {
             commands::selfupdate_check,
             commands::selfupdate_stage,
             commands::selfupdate_apply,
+            commands::selfupdate_rollback,
             commands::selfupdate_idle_apply,
             commands::selfupdate_notice,
             commands::selfupdate_source_set,

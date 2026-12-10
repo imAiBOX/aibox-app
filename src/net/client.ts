@@ -38,6 +38,7 @@ import {
   mockSelfUpdateStage,
   mockSelfUpdateSourceSet,
   mockSelfUpdateApply,
+  mockSelfUpdateRollback,
   mockSelfUpdateNotice,
   mockDiagExport,
   mockConfigWrite,
@@ -520,11 +521,41 @@ export interface StagedRelease {
  * **后端读完即删** —— 这个对象只能被取到一次，前端存下来给设置页用。
  */
 export interface SelfUpdateNotice {
-  /** `rollback`（新版本启动失败已回退）| `apply-failed`（替换失败） */
+  /**
+   * `rollback`（新版本启动失败已回退）
+   * | `apply-failed`（替换失败）
+   * | `downgraded`（一键退回上一版成功）
+   * | `downgrade-failed`（退回失败，已换回原版本）
+   */
   kind: string;
   version: string;
   /** 人话原因（Rust 侧给，可能含路径） */
   reason: string;
+  atMs: number;
+}
+
+/**
+ * 本机保留的「上一版」（D1 版本回退的数据来源）。
+ *
+ * 只在**升级成功那一刻**写入（把本该删掉的旧安装搬进 `~/.aibox/updates/versions/`），
+ * 本机只留 1 份；回退成功后即被消耗掉。
+ */
+export interface RollbackSnapshot {
+  /** 可回退到的版本（已去 `v` 前缀） */
+  version: string;
+  /** 快照本体绝对路径（`.app` 目录 / `.exe` 文件） */
+  path: string;
+  adapter: "exe" | "app-bundle";
+  /** 字节数（目录 = 递归总和） */
+  size: number;
+  /** 从哪个版本退下来的（= 快照创建时刚装上的新版本） */
+  fromVersion: string;
+  createdAtMs: number;
+}
+
+/** 「刚退掉的那一版」：自动更新不许再装回来，手动重试照旧。 */
+export interface RollbackPin {
+  version: string;
   atMs: number;
 }
 
@@ -540,6 +571,10 @@ export interface SelfUpdateState {
   stagedBlocked?: string;
   /** 上次更新留下的提示（读完即删；与 `selfupdate_notice` 同一个槽） */
   notice?: SelfUpdateNotice;
+  /** 本机保留的上一版（没有 → 从没在本机升级过，或快照已消耗） */
+  rollback?: RollbackSnapshot;
+  /** 刚被用户退掉的那一版（只挡自动安装；手动「重启并更新」仍可重试） */
+  pinned?: RollbackPin;
 }
 
 /** 一次「重启并更新」的结果（selfupdate_apply） */
@@ -771,6 +806,8 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
     case "selfupdate_apply":
     case "selfupdate_idle_apply":
       return mockSelfUpdateApply() as T;
+    case "selfupdate_rollback":
+      return mockSelfUpdateRollback() as T;
     case "selfupdate_notice":
       return mockSelfUpdateNotice() as T;
     case "selfupdate_source_set":
@@ -916,6 +953,12 @@ export const api = {
    * 用户主动点不受「该版本被自动封禁」限制（Rust 侧会先清封禁记录）。
    */
   selfUpdateApply: () => invoke<ApplyOutcome>("selfupdate_apply"),
+  /**
+   * 一键退回上一版：把本机保留的旧版交给帮助进程 → **App 约 400ms 后自己退出**，
+   * 帮助进程换完文件重启旧版（旧版起不来会自动换回当前版本并留提示）。
+   * 不联网：来源只有 `~/.aibox/updates/versions/` 里那一份快照。
+   */
+  selfUpdateRollback: () => invoke<ApplyOutcome>("selfupdate_rollback"),
   /** 空闲静默升级（不弹窗口、失败静默）：只有前端判定「用户很久没动了」才调 */
   selfUpdateIdleApply: () => invoke<ApplyOutcome>("selfupdate_idle_apply"),
   /** 取走「上次更新留下的提示」（回滚/替换失败）；读完即删 → 只能取一次 */

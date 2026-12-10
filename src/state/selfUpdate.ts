@@ -178,14 +178,31 @@ export function applyUiPhase(status: string): Exclude<ApplyUiPhase, "idle"> {
   }
 }
 
+export type NoticeTextKey =
+  | "update.noticeRollback"
+  | "update.noticeApplyFailed"
+  | "update.noticeDowngraded"
+  | "update.noticeDowngradeFailed";
+
 /**
- * 提示条文案 key：`rollback` → 「已自动回退」；其余（含未知）→ 「安装失败」。
- * 不确知发生过回滚就不说回滚 —— 两种提示给用户的下一步完全不同。
+ * 提示条文案 key（四种结局，一步都不能含糊）：
+ * - `rollback` → 「新版本没起来，已自动回到上一版」
+ * - `apply-failed` → 「换文件失败，还在原版本」
+ * - `downgraded` → 「已退回上一版」（用户自己点的，得给个确认）
+ * - `downgrade-failed` → 「退回失败，已换回原版本」（不能说成「升级回滚」）
+ * 未知 kind → 按「安装失败」说（不声称发生过任何版本的切换）。
  */
-export function noticeTextKey(
-  kind: string,
-): "update.noticeRollback" | "update.noticeApplyFailed" {
-  return kind === "rollback" ? "update.noticeRollback" : "update.noticeApplyFailed";
+export function noticeTextKey(kind: string): NoticeTextKey {
+  switch (kind) {
+    case "rollback":
+      return "update.noticeRollback";
+    case "downgraded":
+      return "update.noticeDowngraded";
+    case "downgrade-failed":
+      return "update.noticeDowngradeFailed";
+    default:
+      return "update.noticeApplyFailed";
+  }
 }
 
 /**
