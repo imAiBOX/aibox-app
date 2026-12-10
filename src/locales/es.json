@@ -745,7 +745,16 @@
     "selfCheckBackupLabel": "Copia previa a la actualización",
     "selfCheckRollbackTitle": "Si la nueva versión falla",
     "selfCheckRollbackBody": "AiBOX no revierte solo. Cierra la aplicación, copia lo que necesites de la carpeta de arriba y vuelve a instalar la versión anterior desde la web oficial. El historial queda en este panel.",
-    "upgradeConfirmTitleMany": "Actualizar {{n}} aplicaciones reconstruye estas carpetas"
+    "upgradeConfirmTitleMany": "Actualizar {{n}} aplicaciones reconstruye estas carpetas",
+    "residualHint": "Comprobado ahora mismo en esta máquina: solo si la carpeta existe, nunca su contenido.",
+    "residualChecking": "comprobando…",
+    "residualExists": "sigue ahí",
+    "residualGone": "ya no está",
+    "residualUnknown": "no se pudo comprobar",
+    "residualRecheck": "Comprobar otra vez",
+    "residualOpen": "Abrir carpeta",
+    "residualSummary": "{{n}} siguen en el disco",
+    "residualOpenFailed": "No se pudo abrir la carpeta."
   },
   "notify": {
     "tab": "Notificaciones",

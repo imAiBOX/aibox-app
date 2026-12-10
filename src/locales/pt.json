@@ -745,7 +745,16 @@
     "selfCheckBackupLabel": "Backup de antes da atualização",
     "selfCheckRollbackTitle": "Se a nova versão der problema",
     "selfCheckRollbackBody": "O AiBOX não reverte sozinho. Feche o aplicativo, copie o que precisar da pasta acima e instale a versão anterior pelo site oficial. O histórico fica neste painel.",
-    "upgradeConfirmTitleMany": "Atualizar {{n}} aplicativos recria estas pastas"
+    "upgradeConfirmTitleMany": "Atualizar {{n}} aplicativos recria estas pastas",
+    "residualHint": "Verificado agora, nesta máquina: apenas se a pasta existe, nunca o conteúdo.",
+    "residualChecking": "verificando…",
+    "residualExists": "ainda está lá",
+    "residualGone": "já não está",
+    "residualUnknown": "não foi possível verificar",
+    "residualRecheck": "Verificar de novo",
+    "residualOpen": "Abrir pasta",
+    "residualSummary": "{{n}} ainda no disco",
+    "residualOpenFailed": "Não foi possível abrir a pasta."
   },
   "notify": {
     "tab": "Notificações",

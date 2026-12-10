@@ -745,7 +745,16 @@
     "selfCheckBackupLabel": "Sauvegarde d'avant la mise à jour",
     "selfCheckRollbackTitle": "Si la nouvelle version pose problème",
     "selfCheckRollbackBody": "AiBOX ne revient pas en arrière automatiquement. Fermez l'application, copiez ce dont vous avez besoin depuis le dossier ci-dessus, puis réinstallez la version précédente depuis le site officiel. L'historique reste dans ce panneau.",
-    "upgradeConfirmTitleMany": "Mettre à jour {{n}} applications reconstruit ces dossiers"
+    "upgradeConfirmTitleMany": "Mettre à jour {{n}} applications reconstruit ces dossiers",
+    "residualHint": "Vérifié maintenant sur cette machine : uniquement la présence du dossier, jamais son contenu.",
+    "residualChecking": "vérification…",
+    "residualExists": "toujours là",
+    "residualGone": "absent",
+    "residualUnknown": "impossible à vérifier",
+    "residualRecheck": "Revérifier",
+    "residualOpen": "Ouvrir le dossier",
+    "residualSummary": "{{n}} encore sur le disque",
+    "residualOpenFailed": "Impossible d’ouvrir ce dossier."
   },
   "notify": {
     "tab": "Notifications",

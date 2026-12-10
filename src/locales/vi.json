@@ -699,7 +699,16 @@
     "selfCheckBackupLabel": "Bản sao lưu trước khi nâng cấp",
     "selfCheckRollbackTitle": "Nếu bản mới có vấn đề",
     "selfCheckRollbackBody": "AiBOX không tự quay lại. Hãy đóng ứng dụng, sao chép những gì cần từ thư mục trên, rồi cài lại bản trước từ trang chính thức. Lịch sử vẫn nằm trong bảng này.",
-    "upgradeConfirmTitleMany": "Nâng cấp {{n}} ứng dụng sẽ tạo lại các thư mục này"
+    "upgradeConfirmTitleMany": "Nâng cấp {{n}} ứng dụng sẽ tạo lại các thư mục này",
+    "residualHint": "Kiểm tra ngay trên máy này: chỉ xem thư mục còn hay không, không bao giờ đọc nội dung bên trong.",
+    "residualChecking": "đang kiểm tra…",
+    "residualExists": "vẫn còn",
+    "residualGone": "đã không còn",
+    "residualUnknown": "không kiểm tra được",
+    "residualRecheck": "Kiểm tra lại",
+    "residualOpen": "Mở thư mục",
+    "residualSummary": "{{n}} vẫn còn trên đĩa",
+    "residualOpenFailed": "Không mở được thư mục này."
   },
   "notify": {
     "tab": "Thông báo",

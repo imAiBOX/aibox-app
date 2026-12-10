@@ -699,7 +699,16 @@
     "selfCheckBackupLabel": "アップグレード前のバックアップ",
     "selfCheckRollbackTitle": "新しいバージョンに問題がある場合",
     "selfCheckRollbackBody": "AiBOX は自動では元に戻しません。アプリを終了し、上記フォルダーから必要なものをコピーしてから、公式サイトで前のバージョンをインストールしてください。インストールとバージョンの記録はこのパネルに残ります。",
-    "upgradeConfirmTitleMany": "{{n}} 個のアプリをアップグレードすると、これらのフォルダーが作り直されます"
+    "upgradeConfirmTitleMany": "{{n}} 個のアプリをアップグレードすると、これらのフォルダーが作り直されます",
+    "residualHint": "このマシンで今すぐ確認します。フォルダーが存在するかどうかだけで、中身は読みません。",
+    "residualChecking": "確認中…",
+    "residualExists": "残っています",
+    "residualGone": "ありません",
+    "residualUnknown": "確認できません",
+    "residualRecheck": "再確認",
+    "residualOpen": "フォルダーを開く",
+    "residualSummary": "{{n}} 件がディスクに残っています",
+    "residualOpenFailed": "フォルダーを開けませんでした。"
   },
   "notify": {
     "tab": "通知",

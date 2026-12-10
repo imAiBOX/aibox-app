@@ -722,7 +722,16 @@
     "selfCheckBackupLabel": "Güncelleme öncesi yedek",
     "selfCheckRollbackTitle": "Yeni sürüm sorun çıkarırsa",
     "selfCheckRollbackBody": "AiBOX kendiliğinden geri almaz. Uygulamayı kapatın, yukarıdaki klasörden gerekli dosyaları kopyalayın, sonra resmî siteden önceki sürümü kurun. Kurulum geçmişi bu panelde kalır.",
-    "upgradeConfirmTitleMany": "{{n}} uygulamayı güncellemek bu klasörleri yeniden oluşturur"
+    "upgradeConfirmTitleMany": "{{n}} uygulamayı güncellemek bu klasörleri yeniden oluşturur",
+    "residualHint": "Bu makinede şimdi kontrol edildi: yalnızca klasörün var olup olmadığına bakılır, içeriği asla okunmaz.",
+    "residualChecking": "kontrol ediliyor…",
+    "residualExists": "hâlâ duruyor",
+    "residualGone": "artık yok",
+    "residualUnknown": "kontrol edilemedi",
+    "residualRecheck": "Yeniden kontrol et",
+    "residualOpen": "Klasörü aç",
+    "residualSummary": "{{n}} tanesi hâlâ diskte",
+    "residualOpenFailed": "Bu klasör açılamadı."
   },
   "notify": {
     "tab": "Bildirimler",

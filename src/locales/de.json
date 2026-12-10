@@ -722,7 +722,16 @@
     "selfCheckBackupLabel": "Sicherung von vor dem Update",
     "selfCheckRollbackTitle": "Wenn die neue Version Ärger macht",
     "selfCheckRollbackBody": "AiBOX macht nichts automatisch rückgängig. App schließen, die benötigten Dateien aus dem obigen Ordner kopieren und die vorherige Version von der offiziellen Seite installieren. Installation und Versionsverlauf bleiben in diesem Bereich erhalten.",
-    "upgradeConfirmTitleMany": "Beim Aktualisieren von {{n}} Apps werden diese Ordner neu angelegt"
+    "upgradeConfirmTitleMany": "Beim Aktualisieren von {{n}} Apps werden diese Ordner neu angelegt",
+    "residualHint": "Wird jetzt auf diesem Rechner geprüft – nur ob der Ordner existiert, nie der Inhalt.",
+    "residualChecking": "wird geprüft…",
+    "residualExists": "noch vorhanden",
+    "residualGone": "weg",
+    "residualUnknown": "nicht prüfbar",
+    "residualRecheck": "Erneut prüfen",
+    "residualOpen": "Ordner öffnen",
+    "residualSummary": "{{n}} noch auf der Platte",
+    "residualOpenFailed": "Der Ordner ließ sich nicht öffnen."
   },
   "notify": {
     "tab": "Benachrichtigungen",

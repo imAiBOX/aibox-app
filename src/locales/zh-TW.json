@@ -699,7 +699,16 @@
     "selfCheckBackupLabel": "升級前的備份",
     "selfCheckRollbackTitle": "新版不好用怎麼辦",
     "selfCheckRollbackBody": "AiBOX 不會自動回復。先關掉應用程式，把上面那個目錄裡你需要的東西複製出來，再去應用程式官網裝回上一版。安裝與版本記錄都留在這個面板裡。",
-    "upgradeConfirmTitleMany": "升級這 {{n}} 個應用程式會重建這些目錄"
+    "upgradeConfirmTitleMany": "升級這 {{n}} 個應用程式會重建這些目錄",
+    "residualHint": "在這台機器上現查的：只判斷資料夾還在不在，不讀取裡面任何內容。",
+    "residualChecking": "檢查中…",
+    "residualExists": "還在",
+    "residualGone": "已不在",
+    "residualUnknown": "查不出來",
+    "residualRecheck": "重新檢查",
+    "residualOpen": "開啟所在資料夾",
+    "residualSummary": "還有 {{n}} 個在磁碟上",
+    "residualOpenFailed": "打不開這個資料夾。"
   },
   "notify": {
     "tab": "通知",

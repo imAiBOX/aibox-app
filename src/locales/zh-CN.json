@@ -699,7 +699,16 @@
     "selfCheckBackupLabel": "升级前的备份",
     "selfCheckRollbackTitle": "新版不好用怎么办",
     "selfCheckRollbackBody": "AiBOX 不会自动回滚。先关掉应用，把上面那个目录里你需要的东西复制出来，再去应用官网装回上一版。安装与版本记录都留在这个面板里。",
-    "upgradeConfirmTitleMany": "升级这 {{n}} 个应用会重建这些目录"
+    "upgradeConfirmTitleMany": "升级这 {{n}} 个应用会重建这些目录",
+    "residualHint": "在这一台机器上现查的：只判断目录还在不在，不读取里面任何内容。",
+    "residualChecking": "检查中…",
+    "residualExists": "还在",
+    "residualGone": "已不在",
+    "residualUnknown": "查不出来",
+    "residualRecheck": "重新检查",
+    "residualOpen": "打开所在文件夹",
+    "residualSummary": "还有 {{n}} 个在盘上",
+    "residualOpenFailed": "打不开这个文件夹。"
   },
   "notify": {
     "tab": "通知",

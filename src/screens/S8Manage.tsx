@@ -1,6 +1,7 @@
 /** S8: installed app updates, backup access, and read-only uninstall/reinstall guidance. */
 import { KeyBatchPanel } from "../components/KeyBatchPanel";
 import UpgradeConfirm, { type UpgradeConfirmEntry } from "../components/UpgradeConfirm";
+import ResidualScan from "../components/ResidualScan";
 import { RestorePanel } from "../components/RestorePanel";
 import { PreservedPanel } from "../components/PreservedPanel";
 import { useCallback, useEffect, useState } from "react";
@@ -264,16 +265,9 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
               ) : (
                 <p className="mt-2">{t("s8.manualNoSteps")}</p>
               )}
-              {residualPaths.length > 0 && (
-                <>
-                  <p className="mt-2">{t("s8.manualResidualPaths")}</p>
-                  <ul className="mt-1 list-disc space-y-1 pl-5 font-mono text-[11px]">
-                    {residualPaths.map((p) => (
-                      <li key={p} className="break-all">{p}</li>
-                    ))}
-                  </ul>
-                </>
-              )}
+              {/* 残留目录：展开才去问文件系统（不在列表渲染时刷一遍盘），
+                  只显示「还在 / 已不在 / 查不出来」+ 打开入口，从不自动删。 */}
+              {residualPaths.length > 0 && <ResidualScan paths={residualPaths} />}
               <p className="mt-2">{t("s8.manualReinstall")}</p>
               <p className="mt-2">{t("s8.manualRecord")}</p>
             </details>

@@ -722,7 +722,16 @@
     "selfCheckBackupLabel": "Backup taken before the upgrade",
     "selfCheckRollbackTitle": "If the new version misbehaves",
     "selfCheckRollbackBody": "AiBOX does not roll back automatically. Close the app, copy the files you need out of the folder above, then install the previous version from the app's official site. Your install and version history is kept in this panel.",
-    "upgradeConfirmTitleMany": "Upgrading {{n}} apps rebuilds these folders"
+    "upgradeConfirmTitleMany": "Upgrading {{n}} apps rebuilds these folders",
+    "residualHint": "Checked live on this machine — only whether the folder exists, never what is inside it.",
+    "residualChecking": "checking…",
+    "residualExists": "still there",
+    "residualGone": "gone",
+    "residualUnknown": "couldn't check",
+    "residualRecheck": "Check again",
+    "residualOpen": "Open folder",
+    "residualSummary": "{{n}} still on disk",
+    "residualOpenFailed": "Could not open that folder."
   },
   "notify": {
     "tab": "Notifications",

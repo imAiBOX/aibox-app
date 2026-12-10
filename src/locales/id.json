@@ -699,7 +699,16 @@
     "selfCheckBackupLabel": "Cadangan sebelum pembaruan",
     "selfCheckRollbackTitle": "Kalau versi baru bermasalah",
     "selfCheckRollbackBody": "AiBOX tidak mengembalikan otomatis. Tutup aplikasi, salin yang Anda butuhkan dari folder di atas, lalu pasang versi sebelumnya dari situs resmi. Riwayat tetap ada di panel ini.",
-    "upgradeConfirmTitleMany": "Memperbarui {{n}} aplikasi akan membuat ulang folder ini"
+    "upgradeConfirmTitleMany": "Memperbarui {{n}} aplikasi akan membuat ulang folder ini",
+    "residualHint": "Diperiksa langsung di mesin ini: hanya ada atau tidaknya folder, isinya tidak pernah dibaca.",
+    "residualChecking": "memeriksa…",
+    "residualExists": "masih ada",
+    "residualGone": "sudah tidak ada",
+    "residualUnknown": "tidak bisa diperiksa",
+    "residualRecheck": "Periksa lagi",
+    "residualOpen": "Buka folder",
+    "residualSummary": "{{n}} masih ada di disk",
+    "residualOpenFailed": "Folder tidak bisa dibuka."
   },
   "notify": {
     "tab": "Notifikasi",

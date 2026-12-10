@@ -699,7 +699,16 @@
     "selfCheckBackupLabel": "업그레이드 전 백업",
     "selfCheckRollbackTitle": "새 버전에 문제가 있으면",
     "selfCheckRollbackBody": "AiBOX는 자동으로 되돌리지 않습니다. 앱을 종료하고 위 폴더에서 필요한 것을 복사한 뒤, 공식 사이트에서 이전 버전을 설치하세요. 설치 및 버전 기록은 이 패널에 남습니다.",
-    "upgradeConfirmTitleMany": "앱 {{n}}개를 업그레이드하면 이 폴더들이 다시 만들어집니다"
+    "upgradeConfirmTitleMany": "앱 {{n}}개를 업그레이드하면 이 폴더들이 다시 만들어집니다",
+    "residualHint": "이 컴퓨터에서 지금 확인합니다. 폴더가 있는지만 보고, 안의 내용은 읽지 않습니다.",
+    "residualChecking": "확인 중…",
+    "residualExists": "남아 있음",
+    "residualGone": "없음",
+    "residualUnknown": "확인할 수 없음",
+    "residualRecheck": "다시 확인",
+    "residualOpen": "폴더 열기",
+    "residualSummary": "디스크에 {{n}}개 남음",
+    "residualOpenFailed": "폴더를 열 수 없습니다."
   },
   "notify": {
     "tab": "알림",

@@ -722,7 +722,16 @@
     "selfCheckBackupLabel": "अपग्रेड से पहले का बैकअप",
     "selfCheckRollbackTitle": "अगर नया संस्करण ठीक न चले",
     "selfCheckRollbackBody": "AiBOX अपने आप वापस नहीं जाता। ऐप बंद करें, ऊपर वाले फ़ोल्डर से ज़रूरी चीज़ें कॉपी करें, फिर आधिकारिक साइट से पिछला संस्करण इंस्टॉल करें। रिकॉर्ड इसी पैनल में रहता है।",
-    "upgradeConfirmTitleMany": "{{n}} ऐप अपग्रेड करने पर ये फ़ोल्डर फिर से बनेंगे"
+    "upgradeConfirmTitleMany": "{{n}} ऐप अपग्रेड करने पर ये फ़ोल्डर फिर से बनेंगे",
+    "residualHint": "इसी मशीन पर अभी जाँचा गया: सिर्फ़ फ़ोल्डर है या नहीं, उसके अंदर का कुछ नहीं पढ़ा जाता।",
+    "residualChecking": "जाँच हो रही है…",
+    "residualExists": "अभी भी मौजूद",
+    "residualGone": "अब नहीं है",
+    "residualUnknown": "जाँच नहीं हो सकी",
+    "residualRecheck": "फिर से जाँचें",
+    "residualOpen": "फ़ोल्डर खोलें",
+    "residualSummary": "डिस्क पर {{n}} अभी भी मौजूद",
+    "residualOpenFailed": "यह फ़ोल्डर नहीं खुल सका।"
   },
   "notify": {
     "tab": "सूचनाएँ",
