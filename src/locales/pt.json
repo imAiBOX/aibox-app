@@ -216,7 +216,9 @@
     "copied": "Copiado",
     "snippetWhere": "Cole em {{app}}, em «provedor personalizado / compatível com OpenAI».",
     "snippetWhich": "Quais aplicativos aceitam esta chave?",
-    "snippetWhichBody": "22 aplicativos citam essa chave; outros 13 funcionam com endereço próprio — 35 dos que pedem chave."
+    "snippetWhichBody": "22 aplicativos citam essa chave; outros 13 funcionam com endereço próprio — 35 dos que pedem chave.",
+    "c1Hint": "Na dúvida, escolha o primeiro: TokensHubs. Uma chave para os principais modelos; 22 aplicativos a aceitam direto.",
+    "manualCompat": "você cola duas linhas (nós fornecemos)"
   },
   "s6": {
     "title": "Mensagem de teste real",

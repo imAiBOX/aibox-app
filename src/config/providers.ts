@@ -65,7 +65,9 @@ export const PROVIDERS: ProviderPath[] = [
     nameKey: "config.p.tokenshub.name",
     descKey: "config.p.tokenshub.desc",
     recommended: true,
-    keyPlaceholder: "sk-…",
+    // 官网「去哪弄 key」写的是 `sk-TH-…`；这里只做占位提示，**不做硬校验**：
+    // 官方若换格式，硬卡前缀会把真 key 判成错的（用户直接卡死在这一步）。
+    keyPlaceholder: "sk-TH-…",
     modelIds: ["claude-sonnet-4.6", "claude-opus-4.8", "gemini-3.8-flash", "deepseek-v4-pro"],
     modelHintKey: "config.p.tokenshub.models",
     siteUrl: "https://tokenshubs.com/",

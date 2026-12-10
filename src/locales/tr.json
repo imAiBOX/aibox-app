@@ -211,7 +211,9 @@
     "copied": "Kopyalandı",
     "snippetWhere": "{{app}} içinde «özel / OpenAI uyumlu sağlayıcı» alanına girin.",
     "snippetWhich": "Bu anahtarı hangi uygulamalar kabul eder?",
-    "snippetWhichBody": "22 uygulama doğrudan destekliyor; 13 uygulama sunucu adresi girilince çalışıyor — anahtar isteyen 35 uygulamanın tamamı."
+    "snippetWhichBody": "22 uygulama doğrudan destekliyor; 13 uygulama sunucu adresi girilince çalışıyor — anahtar isteyen 35 uygulamanın tamamı.",
+    "c1Hint": "Hangisini seçeceğinizi bilmiyor musunuz? İlkini seçin — TokensHubs. Tüm popüler modeller için tek anahtar; 22 uygulama doğrudan kabul eder.",
+    "manualCompat": "iki satırı siz yapıştırın (hazır veriyoruz)"
   },
   "s6": {
     "title": "Gerçek test mesajı",

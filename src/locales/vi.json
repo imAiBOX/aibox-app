@@ -206,7 +206,9 @@
     "copied": "Đã sao chép",
     "snippetWhere": "Dán vào {{app}} ở mục «nhà cung cấp tùy chỉnh / tương thích OpenAI».",
     "snippetWhich": "Ứng dụng nào nhận khóa này?",
-    "snippetWhichBody": "22 ứng dụng ghi rõ hỗ trợ; 13 ứng dụng khác chỉ cần nhập địa chỉ — tổng 35 ứng dụng cần khóa."
+    "snippetWhichBody": "22 ứng dụng ghi rõ hỗ trợ; 13 ứng dụng khác chỉ cần nhập địa chỉ — tổng 35 ứng dụng cần khóa.",
+    "c1Hint": "Chưa biết chọn cái nào? Chọn cái đầu tiên — TokensHubs. Một khóa cho mọi mô hình chính; 22 ứng dụng dùng được ngay.",
+    "manualCompat": "bạn dán hai dòng (chúng tôi đưa sẵn)"
   },
   "s6": {
     "title": "Tin nhắn thử thật",

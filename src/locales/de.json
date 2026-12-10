@@ -211,7 +211,9 @@
     "copied": "Kopiert",
     "snippetWhere": "Trage beides in {{app}} unter „eigener / OpenAI-kompatibler Anbieter“ ein.",
     "snippetWhich": "Welche Apps akzeptieren diesen Schlüssel?",
-    "snippetWhichBody": "22 Apps nennen ihn ausdrücklich, 13 weitere funktionieren mit eigener Adresse – also 35 der Apps, die einen Schlüssel brauchen."
+    "snippetWhichBody": "22 Apps nennen ihn ausdrücklich, 13 weitere funktionieren mit eigener Adresse – also 35 der Apps, die einen Schlüssel brauchen.",
+    "c1Hint": "Unschlüssig? Nimm den ersten – TokensHubs. Ein Schlüssel für alle gängigen Modelle, 22 Apps akzeptieren ihn direkt.",
+    "manualCompat": "zwei Zeilen selbst einfügen (Vorlage inklusive)"
   },
   "s6": {
     "title": "Echte Testnachricht",

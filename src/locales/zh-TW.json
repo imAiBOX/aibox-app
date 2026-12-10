@@ -206,7 +206,9 @@
     "copied": "已複製",
     "snippetWhere": "填在 {{app}} 的「自訂 / OpenAI 相容服務商」裡即可。",
     "snippetWhich": "哪些應用能用這個 key？",
-    "snippetWhichBody": "22 個應用已明確支援；另有 13 個只要填自訂服務位址也能用，合計 35 個需要 key 的應用。"
+    "snippetWhichBody": "22 個應用已明確支援；另有 13 個只要填自訂服務位址也能用，合計 35 個需要 key 的應用。",
+    "c1Hint": "不知道選哪個？點第一個「TokensHubs」就好 —— 一個 key 用遍主流模型，人民幣儲值，22 個應用可以直接填。",
+    "manualCompat": "需要自己填兩行（我們給現成的）"
   },
   "s6": {
     "title": "送出一則真實訊息",

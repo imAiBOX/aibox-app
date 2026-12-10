@@ -206,7 +206,9 @@
     "copied": "已复制",
     "snippetWhere": "填在 {{app}} 的「自定义 / OpenAI 兼容服务商」里即可。",
     "snippetWhich": "哪些应用能用这个 key？",
-    "snippetWhichBody": "22 个应用已明确支持；另有 13 个只要填自定义服务地址也能用，合计 35 个需要 key 的应用。"
+    "snippetWhichBody": "22 个应用已明确支持；另有 13 个只要填自定义服务地址也能用，合计 35 个需要 key 的应用。",
+    "c1Hint": "不知道选哪个？点第一个「TokensHubs」就行 —— 一个 key 用遍主流模型，人民币充值，22 个应用可以直接填。",
+    "manualCompat": "需要自己填两行（我们给现成的）"
   },
   "s6": {
     "title": "发一条真实消息",

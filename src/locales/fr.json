@@ -216,7 +216,9 @@
     "copied": "Copié",
     "snippetWhere": "À saisir dans {{app}}, sous « fournisseur personnalisé / compatible OpenAI ».",
     "snippetWhich": "Quelles applications acceptent cette clé ?",
-    "snippetWhichBody": "22 applications le mentionnent, 13 autres fonctionnent avec une adresse personnalisée — soit 35 des applications qui demandent une clé."
+    "snippetWhichBody": "22 applications le mentionnent, 13 autres fonctionnent avec une adresse personnalisée — soit 35 des applications qui demandent une clé.",
+    "c1Hint": "Vous hésitez ? Prenez le premier — TokensHubs. Une clé pour tous les grands modèles, 22 applications l'acceptent directement.",
+    "manualCompat": "deux lignes à coller (fournies)"
   },
   "s6": {
     "title": "Vrai message de test",

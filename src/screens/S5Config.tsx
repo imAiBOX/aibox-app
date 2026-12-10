@@ -172,6 +172,12 @@ export default function S5Config({
 
       {/* ── C1 选择路径（顺序即推荐顺序） ── */}
       {w.step === "C1" && (
+        <>
+          {/* 新手最怕的就是「七个选项，我该点哪个」→ 先给一句话答案，再给选择。
+              这不是诱导：第一个本来就是默认最优（聚合 key 覆盖最广、充值门槛最低）。 */}
+          <p className="rounded-[6px] border border-aibox-line bg-aibox-raised px-3 py-2 text-xs leading-relaxed text-aibox-text2">
+            {t("s5.c1Hint")}
+          </p>
         <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]">
           {PROVIDERS.map((p) => (
             <button
@@ -201,12 +207,14 @@ export default function S5Config({
               )}
               {currentCatalog && configCapability(currentCatalog.profile, appId ?? "", p.id, platform) !== "assisted" && (
                 <span className="mt-1 self-start rounded-[3px] border border-aibox-line px-1.5 py-0.5 font-mono text-[10px] text-aibox-text2">
-                  {t("s5.manualGuide")}
+                  {/* 引导式手动 ≠ 甩给用户自己摸索：我们会给现成的两行配置 */}
+                  {p.guidedManual ? t("s5.manualCompat") : t("s5.manualGuide")}
                 </span>
               )}
             </button>
           ))}
         </div>
+        </>
       )}
 
       {w.step !== "C1" && !canFlow && provider && (

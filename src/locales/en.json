@@ -211,7 +211,9 @@
     "copied": "Copied",
     "snippetWhere": "Put them under the app's custom / OpenAI-compatible provider settings in {{app}}.",
     "snippetWhich": "Which apps accept this key?",
-    "snippetWhichBody": "22 apps list it explicitly; 13 more work once you set a custom base URL — 35 of the apps that need a key."
+    "snippetWhichBody": "22 apps list it explicitly; 13 more work once you set a custom base URL — 35 of the apps that need a key.",
+    "c1Hint": "Not sure which one? Pick the first — TokensHubs. One key for all major models, 22 apps take it directly.",
+    "manualCompat": "you paste two lines (we give them)"
   },
   "s6": {
     "title": "Real test message",

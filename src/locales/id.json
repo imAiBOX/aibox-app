@@ -206,7 +206,9 @@
     "copied": "Tersalin",
     "snippetWhere": "Tempel di {{app}} pada bagian «penyedia khusus / kompatibel OpenAI».",
     "snippetWhich": "Aplikasi mana yang menerima kunci ini?",
-    "snippetWhichBody": "22 aplikasi menyebutnya langsung; 13 lainnya bisa setelah alamat server diisi — total 35 dari aplikasi yang butuh kunci."
+    "snippetWhichBody": "22 aplikasi menyebutnya langsung; 13 lainnya bisa setelah alamat server diisi — total 35 dari aplikasi yang butuh kunci.",
+    "c1Hint": "Bingung pilih yang mana? Pilih yang pertama — TokensHubs. Satu kunci untuk semua model utama; 22 aplikasi bisa langsung memakainya.",
+    "manualCompat": "tempel dua baris (kami sediakan)"
   },
   "s6": {
     "title": "Pesan uji sungguhan",
