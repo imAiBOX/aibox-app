@@ -191,6 +191,7 @@
     "firstWriteNoBackup": "Đã tạo một tệp mới; trước đó không có tệp nào để sao lưu.",
     "written": "Đã lưu cấu hình. Tiếp theo: gửi một tin nhắn thử thật.",
     "toVerify": "Gửi thử",
+    "finish": "Xong",
     "price": {
       "low": "rẻ",
       "mid": "vừa phải",
@@ -225,6 +226,7 @@
     "verifyManually": "Hãy mở ứng dụng và kiểm tra phiên bản trước khi cấu hình.",
     "versionUnavailable": "Chưa xác minh phiên bản",
     "title": "Đã cài. Dùng được thật.",
+    "titleNoModel": "Đã cài — mô hình chưa thiết lập",
     "subtitlePartial": "Các mục đã cài ở bên dưới; những mục có dấu ⊘ thì không thành công.",
     "listTitle": "Các mục đã cài",
     "listEmpty": "Không có gì được ghi lại.",

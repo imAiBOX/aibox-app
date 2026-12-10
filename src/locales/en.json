@@ -196,6 +196,7 @@
     "firstWriteNoBackup": "A new file was created; there was no previous file to back up.",
     "written": "Config saved. Next: send one real test message.",
     "toVerify": "Send test",
+    "finish": "Done",
     "price": {
       "low": "cheap",
       "mid": "mid",
@@ -230,6 +231,7 @@
     "verifyManually": "Open the app and check its version before configuring it.",
     "versionUnavailable": "Version unverified",
     "title": "Installed. Really usable.",
+    "titleNoModel": "Installed — model not set up yet",
     "subtitlePartial": "Installed items are below; the ones marked ⊘ didn't make it.",
     "listTitle": "Installed items",
     "listEmpty": "Nothing recorded.",

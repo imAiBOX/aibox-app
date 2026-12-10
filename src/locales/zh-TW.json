@@ -191,6 +191,7 @@
     "firstWriteNoBackup": "這是第一次建立設定檔，沒有舊檔案需要備份。",
     "written": "設定已寫入。下一步：送出一則真實測試訊息。",
     "toVerify": "傳送測試",
+    "finish": "完成",
     "price": {
       "low": "便宜",
       "mid": "中等",
@@ -225,6 +226,7 @@
     "verifyManually": "請先開啟應用程式檢查版本，再進行設定。",
     "versionUnavailable": "版本待確認",
     "title": "安裝完成。真的可以用。",
+    "titleNoModel": "安裝完成，模型還沒設定",
     "subtitlePartial": "已安裝的列在下面；標示 ⊘ 的項目沒有安裝成功。",
     "listTitle": "已安裝清單",
     "listEmpty": "目前沒有記錄。",

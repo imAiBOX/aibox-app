@@ -462,7 +462,8 @@ export default function S5Config({
               onClick={finish}
               className="rounded-[4px] bg-aibox-green px-5 py-2 font-display text-sm font-semibold text-aibox-bg"
             >
-              {t("s5.toVerify")}
+              {/* 引导式手动没有可测的东西（key 不在应用里）→ 不能写「传送测试」 */}
+              {t(guided ? "s5.finish" : "s5.toVerify")}
             </button>
           </div>
         </section>

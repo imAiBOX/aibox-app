@@ -201,6 +201,7 @@
     "firstWriteNoBackup": "Um novo arquivo foi criado; não havia arquivo anterior para copiar.",
     "written": "Configuração salva. Agora: envie uma mensagem de teste de verdade.",
     "toVerify": "Enviar teste",
+    "finish": "Concluir",
     "price": {
       "low": "barato",
       "mid": "intermediário",
@@ -235,6 +236,7 @@
     "verifyManually": "Abra o app e confira a versão antes de configurá-lo.",
     "versionUnavailable": "Versão não verificada",
     "title": "Instalado. E realmente utilizável.",
+    "titleNoModel": "Instalado — modelo ainda não configurado",
     "subtitlePartial": "Os itens instalados estão abaixo; os marcados com ⊘ não deram certo.",
     "listTitle": "Itens instalados",
     "listEmpty": "Nada registrado.",

@@ -201,6 +201,7 @@
     "firstWriteNoBackup": "Un nouveau fichier a été créé ; il n’y avait aucun fichier précédent à sauvegarder.",
     "written": "Configuration enregistrée. Étape suivante : envoyer un vrai message de test.",
     "toVerify": "Envoyer un test",
+    "finish": "Terminer",
     "price": {
       "low": "économique",
       "mid": "moyen",
@@ -235,6 +236,7 @@
     "verifyManually": "Ouvrez l’application et vérifiez sa version avant de la configurer.",
     "versionUnavailable": "Version non vérifiée",
     "title": "Installé. Vraiment utilisable.",
+    "titleNoModel": "Installé — modèle pas encore configuré",
     "subtitlePartial": "Les éléments installés sont ci-dessous ; ceux marqués ⊘ n’ont pas abouti.",
     "listTitle": "Éléments installés",
     "listEmpty": "Rien d’enregistré.",

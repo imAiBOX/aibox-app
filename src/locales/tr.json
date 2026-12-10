@@ -196,6 +196,7 @@
     "firstWriteNoBackup": "Yeni bir dosya oluşturuldu; yedeklenecek önceki bir dosya yoktu.",
     "written": "Yapılandırma kaydedildi. Sırada: gerçek bir test mesajı gönderin.",
     "toVerify": "Test gönder",
+    "finish": "Tamam",
     "price": {
       "low": "ucuz",
       "mid": "orta",
@@ -230,6 +231,7 @@
     "verifyManually": "Yapılandırmadan önce uygulamayı açıp sürümünü kontrol edin.",
     "versionUnavailable": "Sürüm doğrulanamadı",
     "title": "Kuruldu. Gerçekten kullanılabilir.",
+    "titleNoModel": "Kuruldu — model henüz ayarlanmadı",
     "subtitlePartial": "Kurulanlar aşağıda; ⊘ ile işaretliler başarılı olamadı.",
     "listTitle": "Kurulan öğeler",
     "listEmpty": "Kayıt yok.",

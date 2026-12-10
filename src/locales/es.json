@@ -201,6 +201,7 @@
     "firstWriteNoBackup": "Se ha creado un archivo nuevo; no había uno anterior del que hacer copia.",
     "written": "Configuración guardada. Ahora envía un mensaje de prueba real.",
     "toVerify": "Enviar prueba",
+    "finish": "Listo",
     "price": {
       "low": "económico",
       "mid": "medio",
@@ -235,6 +236,7 @@
     "verifyManually": "Abre la aplicación y comprueba su versión antes de configurarla.",
     "versionUnavailable": "Versión sin verificar",
     "title": "Instalada. Y realmente usable.",
+    "titleNoModel": "Instalado — modelo sin configurar",
     "subtitlePartial": "Abajo están los elementos instalados; los marcados con ⊘ no lo consiguieron.",
     "listTitle": "Elementos instalados",
     "listEmpty": "No hay nada registrado.",

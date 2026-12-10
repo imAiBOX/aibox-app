@@ -191,6 +191,7 @@
     "firstWriteNoBackup": "Berkas baru dibuat; sebelumnya tidak ada berkas yang perlu dicadangkan.",
     "written": "Konfigurasi tersimpan. Berikutnya: kirim satu pesan uji sungguhan.",
     "toVerify": "Kirim uji",
+    "finish": "Selesai",
     "price": {
       "low": "murah",
       "mid": "sedang",
@@ -225,6 +226,7 @@
     "verifyManually": "Buka aplikasi dan periksa versinya sebelum mengonfigurasi.",
     "versionUnavailable": "Versi belum terverifikasi",
     "title": "Terpasang. Benar-benar bisa dipakai.",
+    "titleNoModel": "Terpasang — model belum diatur",
     "subtitlePartial": "Yang terpasang ada di bawah; yang bertanda ⊘ tidak berhasil.",
     "listTitle": "Item terpasang",
     "listEmpty": "Tidak ada catatan.",

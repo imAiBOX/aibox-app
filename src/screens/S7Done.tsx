@@ -11,6 +11,7 @@ import UpgradeSelfCheck from "../components/UpgradeSelfCheck";
 import BoardPanel from "../components/BoardPanel";
 import { useBoard } from "../hooks/useBoard";
 import { platformDataPaths } from "../state/selfCheck";
+import { doneTitleKey } from "../state/done";
 
 export default function S7Done({
   state,
@@ -46,9 +47,19 @@ export default function S7Done({
   /** 标题按「有没有没装上的」分开说，不无脑报喜 */
   const target = installed.find((tk) => tk.role === "target");
   const unverified = target?.probeStatus !== "version" && target?.probeStatus !== "mock";
-  const title = unverified
-    ? t(target?.probeStatus === "present" ? "s7.presentUnverified" : "s7.installUnverified")
-    : skipped.length > 0 ? t("s7.titlePartial", { count: skipped.length }) : t("s7.title");
+  /**
+   * 「真的可以用」是一句断言，不能无条件说。
+   * 引导式手动（聚合 key）与「跳过配置」两条路都没把 key 写进任何应用 → 要如实说模型还没设定；
+   * 升级流程不走配置步骤（沿用的是旧配置），不能因为 configSkipped 而误判未设定。
+   */
+  const modelMissing = state.configSkipped && !state.upgradeMode;
+  const titleKey = doneTitleKey({
+    unverified,
+    probePresent: target?.probeStatus === "present",
+    modelMissing,
+    skippedCount: skipped.length,
+  });
+  const title = t(titleKey, { count: skipped.length });
   const subtitle = unverified
     ? t("s7.verifyManually")
     : skipped.length > 0
@@ -92,7 +103,7 @@ export default function S7Done({
   return (
     <div className="mx-auto flex h-full max-w-2xl flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <h1 className={`font-display text-2xl font-bold ${unverified ? "text-aibox-info" : "text-aibox-ok"}`}>{title}</h1>
+        <h1 className={`font-display text-2xl font-bold ${unverified || modelMissing ? "text-aibox-info" : "text-aibox-ok"}`}>{title}</h1>
         <p className="text-sm text-aibox-text2">{subtitle}</p>
       </div>
 

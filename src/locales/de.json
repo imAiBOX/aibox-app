@@ -196,6 +196,7 @@
     "firstWriteNoBackup": "Es wurde eine neue Datei angelegt; eine frühere Datei zum Sichern gab es nicht.",
     "written": "Konfiguration gespeichert. Als Nächstes: eine echte Testnachricht senden.",
     "toVerify": "Test senden",
+    "finish": "Fertig",
     "price": {
       "low": "günstig",
       "mid": "mittel",
@@ -230,6 +231,7 @@
     "verifyManually": "Öffnen Sie die App und sehen Sie die Version nach, bevor Sie sie einrichten.",
     "versionUnavailable": "Version unbestätigt",
     "title": "Installiert. Und wirklich nutzbar.",
+    "titleNoModel": "Installiert – Modell noch nicht eingerichtet",
     "subtitlePartial": "Das Installierte steht unten; was mit ⊘ markiert ist, hat es nicht geschafft.",
     "listTitle": "Installierte Bestandteile",
     "listEmpty": "Nichts erfasst.",

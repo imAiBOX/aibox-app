@@ -191,6 +191,7 @@
     "firstWriteNoBackup": "这是首次创建配置文件，没有旧文件需要备份。",
     "written": "配置写好了。下一步：发一条真实测试消息。",
     "toVerify": "发测试",
+    "finish": "完成",
     "price": {
       "low": "便宜",
       "mid": "中等",
@@ -225,6 +226,7 @@
     "verifyManually": "请先打开应用检查版本，再进行配置。",
     "versionUnavailable": "版本待核实",
     "title": "装好了。它真的能用。",
+    "titleNoModel": "安装完成，模型还没配置",
     "subtitlePartial": "装好的在下面；标 ⊘ 的那几项没装上。",
     "listTitle": "已装清单",
     "listEmpty": "暂无记录。",
