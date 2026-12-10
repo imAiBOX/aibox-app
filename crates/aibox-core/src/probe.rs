@@ -10,8 +10,11 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::err::{CoreError, CoreResult};
-use crate::exec::{run_command, truncate_utf8, CommandSpec};
+use crate::exec::{run_command_with_cap, truncate_utf8, CommandSpec};
 use crate::redact::scan_and_mask;
+
+/// 版本探针的输出上限（见 `run_command_with_cap` 的注释）。
+const PROBE_OUT_CAP: usize = 1 << 20;
 
 /// 探测参数（ProbeSpec）。`requires_*` = 本包 registry requires 原文：探测子进程的
 /// PATH 注入与 exec 同口径按约束选目录；None/空/无法识别 → 取最高可跑（现状）。
@@ -213,14 +216,20 @@ pub fn run_probe(spec: &ProbeSpec) -> CoreResult<ProbeResult> {
         .and_then(crate::scan::VersionReq::parse);
     let env = crate::scan::exec_path_env(py_req.as_ref(), node_req.as_ref());
 
-    let outcome = run_command(&CommandSpec {
-        program: &program,
-        args: &args,
-        cwd: None,
-        env: &env,
-        timeout: probe_timeout(),
-        elevation_guard: false,
-    })?;
+    let outcome = run_command_with_cap(
+        &CommandSpec {
+            program: &program,
+            args: &args,
+            cwd: None,
+            env: &env,
+            timeout: probe_timeout(),
+            elevation_guard: false,
+        },
+        None,
+        // 版本探针的输出要**完整**参与正则匹配（读到一半 = 假失败）。1MB 对任何
+        // 版本探针都远远够用；真超了说明这条 probe 写错了，值得报出来而不是猜。
+        PROBE_OUT_CAP,
+    )?;
 
     if outcome.code != 0 {
         return Err(CoreError::new(
@@ -257,6 +266,25 @@ mod tests {
             requires_python: None,
             requires_node: None,
         }
+    }
+
+    /// 输出超过 4KB 且版本号落在中段时，仍然要能匹配成功。
+    ///
+    /// 真机现场（mac, 2026-12-10）：SillyTavern 的 `package.json` 约 12KB，
+    /// `"version"` 在第 118 行。之前 probe 复用了「给人看的 4KB 截断输出」
+    /// 做正则匹配，头尾保留、中段丢掉 → 每次升级都 `PROBE_MISMATCH`。
+    #[test]
+    fn probe_matches_version_in_middle_of_long_output() {
+        if !cfg!(unix) {
+            return; // 用 sh 造长输出，Windows 上跳过（同一逻辑由 exec 单测覆盖）
+        }
+        let filler = "x".repeat(8000);
+        let cmd = format!(
+            "printf '%s' '{filler}'; printf '%s' '{{\"version\": \"1.19.1\"}}'; printf '%s' '{filler}'"
+        );
+        let out = run_probe(&spec(&cmd, r#""version":\s*"\d+\.\d+\.\d+""#))
+            .expect("长输出中段的版本号必须能被匹配到");
+        assert_eq!(out.version.as_deref(), Some("1.19.1"));
     }
 
     #[test]

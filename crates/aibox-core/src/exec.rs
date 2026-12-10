@@ -292,6 +292,21 @@ pub fn run_command_cancellable(
     cs: &CommandSpec<'_>,
     cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> CoreResult<ExecOutcome> {
+    run_command_with_cap(cs, cancel, MAX_OUT_BYTES)
+}
+
+/// 跑一个命令，输出上限由调用方给（版本探针要读到整份 JSON 才能匹配）。
+///
+/// 为什么需要：`MAX_OUT_BYTES`（4KB）是为「展示给用户看的安装器输出」定的，
+/// 截断时**保留头尾**，中段丢掉。拿它去做 `expect` 正则匹配就等于「内容一长，
+/// 中间那行版本号就没了」。真机现场（mac, 2026-12-10）：SillyTavern 的
+/// `package.json` 约 12KB，`"version"` 在第 118 行（正中段）→ 每次升级都
+/// `PROBE_MISMATCH`，界面却显示「網路好像有問題」，用户被指去切地区。
+pub fn run_command_with_cap(
+    cs: &CommandSpec<'_>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    out_cap: usize,
+) -> CoreResult<ExecOutcome> {
     let mut cmd = Command::new(cs.program);
     cmd.args(cs.args)
         .stdin(Stdio::null())
@@ -385,7 +400,7 @@ pub fn run_command_cancellable(
     }
 
     let raw = String::from_utf8_lossy(&out_buf);
-    let out = truncate_utf8(&raw, MAX_OUT_BYTES);
+    let out = truncate_utf8(&raw, out_cap);
 
     if cancelled {
         return Ok(ExecOutcome {
