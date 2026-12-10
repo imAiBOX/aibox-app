@@ -8,6 +8,8 @@ import { appGuideUrl, siteUrl } from "../lib/links";
 import { signatureNotice, signatureProbeCmd, type SignatureNotice } from "../lib/appsig";
 import { api, type SignatureInfo } from "../net/client";
 import UpgradeSelfCheck from "../components/UpgradeSelfCheck";
+import BoardPanel from "../components/BoardPanel";
+import { useBoard } from "../hooks/useBoard";
 
 export default function S7Done({
   state,
@@ -23,6 +25,9 @@ export default function S7Done({
   onRestart: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  // 完成页底部的内容位（公告 / 广告）：无投放 → 什么都不画，不占位、不抢「下一步」CTA
+  const lang = i18n.resolvedLanguage ?? "en";
+  const boardItem = useBoard(lang, "done-footer");
   /** 「打开文件夹」失败（后端只允许打开家目录内的路径）→ 可见提示，别让按钮像坏了 */
   const [revealErr, setRevealErr] = useState(false);
   /** 数据目录（可能为空：registry 未声明 maintenance.dataPaths） */
@@ -218,6 +223,9 @@ export default function S7Done({
           {t("s7.nextCta")}
         </a>
       </section>
+
+      {/* 内容位放最后：它永远在主 CTA 之下，不与「下一步」抢视线 */}
+      <BoardPanel item={boardItem} variant="inline" />
 
       {/* 分享 / 反馈 */}
       <div className="flex items-center gap-3">

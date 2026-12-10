@@ -2,6 +2,8 @@
 import { KeyBatchPanel } from "../components/KeyBatchPanel";
 import UpgradeConfirm, { type UpgradeConfirmEntry } from "../components/UpgradeConfirm";
 import ResidualScan from "../components/ResidualScan";
+import BoardPanel from "../components/BoardPanel";
+import { useBoard } from "../hooks/useBoard";
 import { RestorePanel } from "../components/RestorePanel";
 import { PreservedPanel } from "../components/PreservedPanel";
 import { useCallback, useEffect, useState } from "react";
@@ -36,7 +38,9 @@ interface Row {
 }
 
 export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUpgradeAll, upgradeBackup }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // 管理页顶部内容位（公告 / 广告）：无投放 → 不画，不占位
+  const boardItem = useBoard(i18n.resolvedLanguage ?? "en", "manage-top");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [loadErr, setLoadErr] = useState(false);
   const [revealErr, setRevealErr] = useState(false);
@@ -103,6 +107,9 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
         </button>
       </header>
       <p className="text-sm text-aibox-text2">{t("s8.lede")}</p>
+
+      {/* 管理页顶部的内容位：整页只有这一块，且在所有升级按钮之上、只是一行字（不抢「升级」） */}
+      <BoardPanel item={boardItem} variant="inline" />
 
       {upgradeBackup && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-aibox-line bg-aibox-raised px-4 py-3">

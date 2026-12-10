@@ -9,6 +9,8 @@ import {
   CACHE_TTL_MS,
   BOARD_SLOTS,
   RENDERED_SLOTS,
+  RETIRED_SLOTS,
+  isRenderedSlot,
   boardUrl,
   cacheUsable,
   fetchBoard,
@@ -40,10 +42,31 @@ const item = (over: Partial<BoardItem> = {}): BoardItem => ({
 });
 
 describe("槽位", () => {
-  it("v1 只渲染 idle-sidebar，其余 5 个只登记不渲染", () => {
+  it("渲染 4 个「各占一屏」的槽位，退役 2 个与空闲页抢位置的", () => {
     expect(BOARD_SLOTS.length).toBe(6);
-    expect(RENDERED_SLOTS).toEqual(["idle-sidebar"]);
-    expect(BOARD_SLOTS.filter((s) => !RENDERED_SLOTS.includes(s)).length).toBe(5);
+    expect([...RENDERED_SLOTS]).toEqual([
+      "idle-sidebar",
+      "done-footer",
+      "settings-foot",
+      "manage-top",
+    ]);
+    // idle-footer / idle-card 和 idle-sidebar 是同一个空闲页 → 同时画就是「一屏三块」
+    expect([...RETIRED_SLOTS]).toEqual(["idle-footer", "idle-card"]);
+    expect(BOARD_SLOTS.filter((s) => !RENDERED_SLOTS.includes(s))).toEqual([
+      "idle-footer",
+      "idle-card",
+    ]);
+  });
+
+  it("退役槽位一律不拉不画（后台打开了也不发请求）", () => {
+    for (const slot of RETIRED_SLOTS) expect(isRenderedSlot(slot)).toBe(false);
+    for (const slot of RENDERED_SLOTS) expect(isRenderedSlot(slot)).toBe(true);
+    expect(isRenderedSlot("nope")).toBe(false);
+  });
+
+  it("渲染槽位之间没有重复（一屏最多一块靠槽位不重叠保证）", () => {
+    expect(new Set(RENDERED_SLOTS).size).toBe(RENDERED_SLOTS.length);
+    expect(new Set(BOARD_SLOTS).size).toBe(BOARD_SLOTS.length);
   });
 
   it("URL 带槽位与语言，且都做了转义", () => {

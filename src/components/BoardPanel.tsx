@@ -91,7 +91,22 @@ function inlines(block: LedeBlock): React.ReactNode[] {
   });
 }
 
-export default function BoardPanel({ item }: { item: BoardItem | null }) {
+export type BoardPanelVariant = "card" | "inline";
+
+/**
+ * `card` = 空闲页右栏那种带图带正文的卡片；
+ * `inline` = 页面底部/顶部的一行（安装完成页、设置页、管理页用）。
+ *
+ * 为什么 footer 不画大图：这些位置挨着主操作（「开始用」「安装」），
+ * 一块带图的广告会把视线从主 CTA 上拽走——规则里「不与主 CTA 抢视觉」就是这条。
+ */
+export default function BoardPanel({
+  item,
+  variant = "card",
+}: {
+  item: BoardItem | null;
+  variant?: BoardPanelVariant;
+}) {
   const { t } = useTranslation();
   // 图挂了（被删 / 网络）→ 退化成纯文字块，而不是留一个破图标
   const [imgOk, setImgOk] = useState(true);
@@ -114,6 +129,33 @@ export default function BoardPanel({ item }: { item: BoardItem | null }) {
     void openExternal(url);
   };
   const body = item.kind === "announcement" ? parseLede(item.body) : [];
+
+  if (variant === "inline") {
+    const clickable = canOpen;
+    const Row = clickable ? "button" : "div";
+    return (
+      <div
+        className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-aibox-line pt-2 text-[11px] leading-relaxed text-aibox-text2"
+        data-testid="board-panel"
+        data-board-kind={item.kind}
+        data-board-variant="inline"
+      >
+        <Badge kind={item.kind} />
+        <Row
+          {...(clickable
+            ? { type: "button" as const, onClick: () => open(item.link?.url), className: "text-left text-aibox-text1 hover:text-aibox-green" }
+            : { className: "text-left text-aibox-text1" })}
+        >
+          {item.title}
+        </Row>
+        {/* 正文最多两行：footer 只负责「知道有这回事」，细节留给空闲页右栏 / 官网 */}
+        {body.length > 0 && item.kind === "announcement" && (
+          <span className="line-clamp-2 min-w-0 flex-1 text-aibox-text2">{item.body}</span>
+        )}
+        {clickable && <span className="font-mono text-[10px] text-aibox-green">{item.link?.label || t("board.openLink")}</span>}
+      </div>
+    );
+  }
 
   return (
     <section

@@ -12,9 +12,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_SLOT,
-  RENDERED_SLOTS,
   cacheUsable,
   fetchBoard,
+  isRenderedSlot,
   makeCache,
   pickBoardItem,
   readCache,
@@ -38,14 +38,14 @@ export function shouldRefresh(lastFetchAt: number | null, now: number): boolean 
 /**
  * 订阅一个槽位的内容。
  *
- * 只在 [`RENDERED_SLOTS`] 里的槽位会真的发请求——预留槽位即使后台打开了，
- * 这一版也不画、不拉（省一次 KV 读，也避免「开了却看不见」的神秘现象）。
+ * 只有 [`RENDERED_SLOTS`] 里的槽位会真的发请求——退役槽位（`idle-footer` / `idle-card`）
+ * 即使后台打开了也不拉不画：省一次 KV 读，也避免「开了却看不见」的神秘现象。
  */
 export function useBoard(lang: string, slot: string = DEFAULT_SLOT): BoardItem | null {
   const [item, setItem] = useState<BoardItem | null>(null);
   const lastFetch = useRef<number | null>(null);
   const alive = useRef(true);
-  const enabled = RENDERED_SLOTS.includes(slot as (typeof RENDERED_SLOTS)[number]);
+  const enabled = isRenderedSlot(slot);
 
   const refresh = useCallback(
     async (force: boolean) => {

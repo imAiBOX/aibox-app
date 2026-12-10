@@ -10,6 +10,8 @@ import SettingsNetwork from "./SettingsNetwork";
 import SettingsNotify from "./SettingsNotify";
 import SettingsPrivacy from "./SettingsPrivacy";
 import SettingsUpdate from "./SettingsUpdate";
+import BoardPanel from "../components/BoardPanel";
+import { useBoard } from "../hooks/useBoard";
 import type { SelfUpdateRuntime } from "../hooks/useSelfUpdate";
 import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs } from "../state/notifyPrefs";
 
@@ -51,8 +53,10 @@ export default function Settings({
   /** 本体自动更新状态/操作（设置-更新栏；缺省 → 该页签仍可打开，显示默认档位） */
   selfUpdate?: SelfUpdateRuntime;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<Tab>("network");
+  // 设置页底部的内容位：整页只有这一条，且永远在页签内容之后（不挡任何开关）
+  const boardItem = useBoard(i18n.resolvedLanguage ?? "en", "settings-foot");
 
   const tabs: { id: Tab; labelKey: string }[] = [
     { id: "general", labelKey: "gen.title" },
@@ -108,6 +112,8 @@ export default function Settings({
       ) : (
         <SettingsNetwork autoRun={autoRunDoctor} />
       )}
+
+      <BoardPanel item={boardItem} variant="inline" />
     </div>
   );
 }

@@ -36,12 +36,31 @@ export const BOARD_SLOTS = [
 export type BoardSlot = (typeof BOARD_SLOTS)[number];
 
 /**
- * 客户端**当前会渲染**的槽位。
+ * 客户端**当前会渲染**的槽位（每个槽位对应一个独立页面/浮层，保证「每屏最多 1 块」）。
  *
- * 其余槽位只在目录里存在：后台即使把 `idle-footer` 打开，这一版也不会画出来——
- * 宁可「运营开了但还没上」，也不能让没做完的版式抢主功能的位置。
+ * 2026-12-10 补上另外三个页面：安装完成页底部、设置页底部、管理页顶部——
+ * 它们各自是独立界面，不与空闲页同屏，所以不违反「一屏一块」。
  */
-export const RENDERED_SLOTS: readonly BoardSlot[] = ["idle-sidebar"];
+export const RENDERED_SLOTS: readonly BoardSlot[] = [
+  "idle-sidebar",
+  "done-footer",
+  "settings-foot",
+  "manage-top",
+];
+
+/**
+ * **退役槽位**：目录里仍保留（历史投放/后台可选），但客户端永远不画。
+ *
+ * `idle-footer` / `idle-card` 与 `idle-sidebar` 是**同一个空闲页**的三个位置——
+ * 同时渲染就变成「一屏三块」，直接违背「每屏最多一块、不与主 CTA 抢视觉」的硬规则。
+ * 与其偷偷丢掉其中一个，不如明确退役：运营看到「已退役」就不会往里投素材。
+ */
+export const RETIRED_SLOTS: readonly BoardSlot[] = ["idle-footer", "idle-card"];
+
+/** 该槽位在这一版会不会被画出来（hook 据此决定要不要发请求）。 */
+export function isRenderedSlot(slot: string): boolean {
+  return (RENDERED_SLOTS as readonly string[]).includes(slot);
+}
 
 /** 默认槽位（空闲页右栏，体检按钮下方）。 */
 export const DEFAULT_SLOT: BoardSlot = "idle-sidebar";
