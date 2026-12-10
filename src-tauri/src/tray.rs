@@ -98,6 +98,11 @@ fn handles() -> MutexGuard<'static, Option<TrayHandles>> {
 
 /// 显示并聚焦主窗口（托盘左键/首项「打开」用）。
 pub fn show_main(app: &AppHandle) {
+    // `--aibox-silent` 重启后整个 App 是 hidden 状态（见 `main.rs` 的 `app.hide()`）。
+    // 真机实测（v0.1.53，2026-12-10）：app hidden 时只 `w.show()` 窗口仍然不出现 ——
+    // 用户点托盘看起来「什么也没发生」，而托盘是隐藏窗口后唯一入口。所以先 unhide App。
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
@@ -108,10 +113,7 @@ pub fn show_main(app: &AppHandle) {
 fn on_first(app: &AppHandle) {
     let download = crate::state::tray_ui().first_action == "download";
     if download {
-        let _ = app.emit(
-            "tray_action",
-            serde_json::json!({ "action": "download" }),
-        );
+        let _ = app.emit("tray_action", serde_json::json!({ "action": "download" }));
     } else {
         show_main(app);
     }
@@ -264,4 +266,3 @@ fn rebuild_menu(h: &TrayHandles, ui: &TrayUi) {
         let _ = h.tray.set_menu(Some(menu));
     }
 }
-

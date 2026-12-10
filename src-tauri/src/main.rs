@@ -223,15 +223,38 @@ fn main() {
             // 保留
             commands::channel_types,
         ])
-        .setup(|app| {
-            // 空闲静默升级换完文件后的重启：带 `--aibox-silent` → **不弹主窗口**，只留托盘。
-            // 这是「无感」的最后一步：用户没点退出，是我们趁他不用时换成新版，
-            // 再把窗口推到他脸上就是打扰。下标 0 以外的行为一律不变。
-            if silent_boot {
-                if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
-                    let _ = w.hide();
+        .setup(move |app| {
+            // 窗口在配置里就是 `visible: false`（见 `tauri.conf.json`）：
+            // 真机实测过两轮，「创建出来再 hide」压不住 —— setup 里 hide 之后 Tauri 仍会
+            // 把窗口显示出来，Ready 里再 hide 一次也不行（带 `--aibox-silent` 的进程
+            // 最终 still frontmost）。所以反过来：创建即不可见，**非静默启动才显示**。
+            //
+            // 只有「空闲静默升级换完文件后的重启」才带 `--aibox-silent`：那时是我们
+            // 趁用户不用时换成新版，再把窗口推到他脸上就是打扰。
+            let win = tauri::Manager::get_webview_window(app, "main");
+            if !silent_boot {
+                if let Some(w) = win.as_ref() {
+                    // 显示失败也不能吞掉：窗口不出现 = 用户以为没启动
+                    if let Err(e) = w.show() {
+                        eprintln!("[aibox] main window show failed: {e}");
+                        let _ = aibox_core::tasklog::append(
+                            "aibox",
+                            "boot",
+                            &format!("main window show failed: {e}"),
+                        );
+                    }
+                    let _ = w.set_focus();
                 }
             }
+            let _ = aibox_core::tasklog::append(
+                "aibox",
+                "boot",
+                &format!(
+                    "setup: silent={silent_boot} window={} visible={:?}",
+                    win.is_some(),
+                    win.as_ref().and_then(|w| w.is_visible().ok())
+                ),
+            );
             // 托盘/自启失败不阻塞启动（仅记日志；自启失败可在设置页重试）
             if let Err(e) = tray::init(app.handle()) {
                 eprintln!("[aibox] tray init failed: {e}");
@@ -247,10 +270,27 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building AiBOX")
         .run(move |app, event| match event {
-            // 静默重启：窗口已创建后再藏一次（见上面的 `silent_boot` 注释）
-            tauri::RunEvent::Ready if silent_boot => {
+            // 兜底：窗口创建时机若晚于 `setup`，这里按同一口径再定一次可见性。
+            tauri::RunEvent::Ready => {
                 if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
-                    let _ = w.hide();
+                    if silent_boot {
+                        let _ = w.hide();
+                        // 光藏窗口不够：真机实测（v0.1.53 built 2026-12-10）静默重启后
+                        // `lsappinfo front` 仍是 AiBOX —— 用户在别的软件打字会被抢走前台。
+                        // `hide()`（macOS = Cmd+H）把整个 App 隐掉并把焦点还给上一个 App。
+                        #[cfg(target_os = "macos")]
+                        let _ = app.hide();
+                    } else if !w.is_visible().unwrap_or(false) {
+                        let _ = w.show();
+                    }
+                    let _ = aibox_core::tasklog::append(
+                        "aibox",
+                        "boot",
+                        &format!(
+                            "ready: silent={silent_boot} visible={:?}",
+                            w.is_visible().ok()
+                        ),
+                    );
                 }
             }
             // **应用被系统重新唤起**（macOS dock 点击 / 再次双击 exe）→ 把主窗口叫出来。
