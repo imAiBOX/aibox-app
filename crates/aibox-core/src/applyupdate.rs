@@ -77,6 +77,10 @@ pub const VERSIONS_DIR: &str = "versions";
 pub const SNAPSHOT_FILE: &str = "entry.json";
 /// 「刚被用户退掉的那一版」（`rollback-pin.json`）：只挡**自动**安装，手动重试照旧。
 pub const PIN_FILE: &str = "rollback-pin.json";
+/// 引入 `downgraded` 提示的版本：退回到比它更老的版本时**不写**这条提示。
+///
+/// 老版本的 `noticeTextKey` 没有这个分支，未知 kind 会落到默认的「安装失败」→ 假报。
+pub const DOWNGRADE_NOTICE_SINCE: &str = "0.1.59";
 /// 上一次启动距今超过这么久，就不算「崩溃环路」（用户是正常用完后才重开的）。
 pub const CRASH_LOOP_WINDOW_MS: u64 = 120_000;
 
@@ -1401,16 +1405,24 @@ pub fn run_helper_with(plan: &ApplyPlan, root: &Path, host: &mut dyn HelperHost)
         } else {
             "pinned rolled-back version"
         });
-        // 用户主动退版成功：说一声（否则重启后只剩版本号变了，没有任何交代）
-        write_notice_at(
-            root,
-            &Notice {
-                kind: "downgraded".into(),
-                version: plan.version.clone(),
-                reason: String::new(),
-                at_ms: host.now_ms(),
-            },
-        );
+        // 用户主动退版成功：说一声（否则重启后只剩版本号变了，没有任何交代）。
+        //
+        // 但**退回去的旧版不认这个 kind**：它会把未知 kind 归到「安装失败」（默认分支），
+        // 于是屏幕上出现一句「更新安裝失敗」——那是假报。所以只在「退回到的版本认识这个
+        // 提示」时才写（`DOWNGRADE_NOTICE_SINCE` 是引入它的版本）。
+        if selfupdate::version_cmp(&plan.version, DOWNGRADE_NOTICE_SINCE)
+            != std::cmp::Ordering::Less
+        {
+            write_notice_at(
+                root,
+                &Notice {
+                    kind: "downgraded".into(),
+                    version: plan.version.clone(),
+                    reason: String::new(),
+                    at_ms: host.now_ms(),
+                },
+            );
+        }
     }
     if !plan.downgrade {
         // 已经成功升级到新版 → 「刚退掉的那一版」不再有意义
@@ -3264,10 +3276,10 @@ mod tests {
         std::fs::write(&target, b"current").unwrap();
         let f = root.join("older");
         std::fs::write(&f, b"older-build").unwrap();
-        let snap = snapshot_previous_at(&root, "0.1.57", &f, "0.1.58").unwrap();
-        let plan = downgrade_plan_for(&snap, &target, "0.1.58", 1_800_000_000_000).unwrap();
+        let snap = snapshot_previous_at(&root, "0.1.59", &f, "0.1.60").unwrap();
+        let plan = downgrade_plan_for(&snap, &target, "0.1.60", 1_800_000_000_000).unwrap();
         let mut host = FakeHost::new();
-        host.boot_version = "0.1.57".into();
+        host.boot_version = "0.1.59".into();
         let out = run_helper_with(&plan, &root, &mut host);
         assert!(out.verified && !out.rolled_back);
         assert_eq!(std::fs::read(&target).unwrap(), b"older-build");
@@ -3275,8 +3287,8 @@ mod tests {
         assert!(list_snapshots_at(&root).is_empty());
         assert_eq!(take_notice_at(&root).unwrap().kind, "downgraded");
         // 刚退掉的那一版被「钉住」：自动更新不许再把它装回来
-        assert_eq!(read_pin_at(&root).unwrap().version, "0.1.58");
-        assert!(pinned_at(&root, "v0.1.58"));
+        assert_eq!(read_pin_at(&root).unwrap().version, "0.1.60");
+        assert!(pinned_at(&root, "v0.1.60"));
         // 退版本身不该再留一份「上一版」快照（否则会在两版之间来回横跳）
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -3389,6 +3401,30 @@ mod tests {
         assert!(!pin_and_quiet_auto_at(&root, &settings, "0.1.60"));
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
         assert_eq!(v.pointer("/update/auto").unwrap().as_str(), Some("off"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// 退回**比提示功能更老的**版本 → 不写提示（老版本会把它显示成「安装失败」= 假报），
+    /// 但 pin / 快照消耗 / 设置降档照旧（那些老版本不认识也无害）。
+    #[test]
+    fn downgrade_to_version_without_the_notice_writes_no_notice() {
+        let root = tmpdir("downgrade-old-notice");
+        let target = root.join("AiBOX.exe");
+        std::fs::write(&target, b"current").unwrap();
+        let f = root.join("older");
+        std::fs::write(&f, b"older-build").unwrap();
+        let snap = snapshot_previous_at(&root, "0.1.58", &f, "0.1.59").unwrap();
+        let plan = downgrade_plan_for(&snap, &target, "0.1.59", 1_800_000_000_000).unwrap();
+        let mut host = FakeHost::new();
+        host.boot_version = "0.1.58".into();
+        let out = run_helper_with(&plan, &root, &mut host);
+        assert!(out.verified, "0.1.58 起得来就算成功");
+        assert!(
+            take_notice_at(&root).is_none(),
+            "退到不认这个提示的老版本时不许写（否则界面会说成「安装失败」= 假报）"
+        );
+        assert_eq!(read_pin_at(&root).unwrap().version, "0.1.59", "pin 照写（老版本不认识也无害）");
+        assert!(list_snapshots_at(&root).is_empty(), "快照照样消耗掉");
         let _ = std::fs::remove_dir_all(&root);
     }
 
