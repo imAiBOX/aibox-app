@@ -9,7 +9,7 @@
  * 安全信息也如实展示：只从本项目 Releases 走 https、下载后按 sha256 校验、绝不降级；
  * 新版本启动不成功会自动回滚，并把原因写在提示条里（`notice`，后端读完即删）。
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "../lib/format";
 import { ROLLBACK_BLOCK_TEXT, ROLLBACK_CAVEATS, rollbackBlocker } from "../state/rollback";
@@ -81,6 +81,21 @@ export default function SettingsUpdate({ rt }: { rt: SelfUpdateRuntime }) {
 
   const pct = rt.progress ? progressPercent(rt.progress.downloaded, rt.progress.total) : null;
   const current = rt.state?.currentVersion ?? rt.check?.currentVersion ?? "—";
+  /**
+   * 每次进这一页都回读一次状态。
+   *
+   * 首屏那次读在 App 启动早期，而「延迟更新确认后写上一版快照」发生在启动几秒后
+   * （`confirm_boot_at`）—— 不回读的话，用户升完级第一次打开设置页会看到
+   * 「还没有保留可退回的版本」，以为没这个功能。
+   */
+  const { refresh } = rt;
+  const refreshedOnce = useRef(false);
+  useEffect(() => {
+    if (refreshedOnce.current) return;
+    refreshedOnce.current = true;
+    void refresh?.();
+  }, [refresh]);
+
   // 本机保留的上一版能不能退（同版本/更新版本/没快照都不画可点按钮）
   const blocker = rollbackBlocker(rt.rollback, current);
   const latest = rt.check?.latestVersion ?? "—";

@@ -70,6 +70,8 @@ export interface SelfUpdateRuntime {
   pinned?: { version: string; atMs: number };
   /** 退回上一版：交给帮助进程换文件（handed-off → App 约 400ms 后自己退出） */
   rollbackNow: () => Promise<ApplyOutcome>;
+  /** 回读状态（设置页每次打开都调：延迟更新确认后才有快照，早读会看漏） */
+  refresh?: () => Promise<void>;
 }
 
 export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
@@ -126,17 +128,28 @@ export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
     [store, acceptNotice],
   );
 
-  // 首屏状态（纯本地读，无网络）
+  /**
+   * 回读状态（纯本地读，无网络）。
+   *
+   * 为什么要「再读一次」：首屏那次读发生在启动早期，而**延迟更新确认后写快照**是在
+   * 启动几秒后（`confirm_boot_at`）——早读会把「刚刚有了上一版」读成「没有上一版」，
+   * 用户升完级第一次进设置页就以为没这个功能。设置页打开时重读一次即可。
+   */
+  const refresh = useCallback(async () => {
+    try {
+      const st = await api.selfUpdateStatus();
+      setState(st);
+      acceptNotice(st.notice);
+    } catch {
+      /* 读失败保持上一次的值（不假装没有快照） */
+    }
+  }, [acceptNotice]);
+
+  // 首屏状态
   useEffect(() => {
-    void api
-      .selfUpdateStatus()
-      .then((st) => {
-        setState(st);
-        acceptNotice(st.notice);
-      })
-      .catch(() => undefined);
+    void refresh();
     void store.load().then((m) => setLastCheckMs(m.lastCheckMs ?? null));
-  }, [store, acceptNotice]);
+  }, [refresh, store]);
 
   // 启动时单独取一次「上次更新留下的提示」（后端读完即删 → 只能取一次）。
   // 失败静默：提示是「额外的解释」，宁可不打扰也不能阻塞启动。
@@ -209,5 +222,6 @@ export function useSelfUpdate(busy: boolean): SelfUpdateRuntime {
     rollback: state?.rollback,
     pinned: state?.pinned,
     rollbackNow,
+    refresh,
   };
 }

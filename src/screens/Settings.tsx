@@ -35,6 +35,7 @@ const EMPTY_SELF_UPDATE: SelfUpdateRuntime = {
   apply: async () => ({ status: "no-staged" }),
   rollback: undefined,
   rollbackNow: async () => ({ status: "failed" }),
+  refresh: async () => undefined,
 };
 
 export default function Settings({
