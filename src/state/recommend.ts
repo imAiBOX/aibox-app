@@ -36,6 +36,16 @@ export interface RecommendOptions {
   platform?: "windows" | "macos";
   /** 已装应用的 key 服务商集合（候选共用其中之一 → 更强的推荐信号） */
   installedKeyProviders?: string[];
+  /**
+   * 运营置顶名单（registry `recommend.pin`）。
+   *
+   * 顺序即展示顺序；没列到的仍然按分数排在其后。
+   * 为什么不加「强制推荐位=固定 4 个」：新手看到的应该是「跟他有关的」，
+   * 不是「运营想推的」——置顶只影响先后，不取消相关性过滤。
+   */
+  pin?: string[];
+  /** 运营隐藏名单（registry `recommend.hide`）：永不推荐 */
+  hide?: string[];
 }
 
 export function recommendApps<T extends CatalogApp>(
@@ -49,8 +59,12 @@ export function recommendApps<T extends CatalogApp>(
     catalog.filter((a) => installed.has(a.id)).map((a) => a.category ?? ""),
   );
 
+  const hidden = new Set(opts.hide ?? []);
+
   const candidates = catalog.filter((a) => {
     if (installed.has(a.id)) return false;
+    // 运营隐藏：连「相关性最高」也不推（但完整列表里还能找到它，不是下架）
+    if (hidden.has(a.id)) return false;
     // 只推已就绪（stable / 可安装）的
     if (a.status && a.status !== "stable") return false;
     // 平台不符的不推（装了也用不了）
@@ -70,7 +84,7 @@ export function recommendApps<T extends CatalogApp>(
     return sharesKey + sameCategory + popularity - difficulty * 0.5;
   };
 
-  return [...candidates]
+  const sorted = [...candidates]
     .sort((a, b) => {
       const d = score(b) - score(a);
       if (d !== 0) return d;
@@ -81,6 +95,21 @@ export function recommendApps<T extends CatalogApp>(
       const pb = b.popularity ?? 0;
       if (pa !== pb) return pb - pa;
       return a.name.localeCompare(b.name);
-    })
-    .slice(0, limit);
+    });
+
+  // 置顶：按运营给的顺序先排；不在名单里的保持分数顺序跟在后面。
+  // 名单里有但当前不可推（已装 / 平台不符 / 已隐藏）→ 直接跳过，不占位、不留空白卡。
+  const pin = (opts.pin ?? []).filter((id) => !hidden.has(id));
+  if (pin.length === 0) return sorted.slice(0, limit);
+  const byId = new Map(sorted.map((a) => [a.id, a]));
+  const pinned: T[] = [];
+  for (const id of pin) {
+    const hit = byId.get(id);
+    if (hit) {
+      pinned.push(hit);
+      byId.delete(id);
+    }
+  }
+  const rest = sorted.filter((a) => byId.has(a.id));
+  return [...pinned, ...rest].slice(0, limit);
 }

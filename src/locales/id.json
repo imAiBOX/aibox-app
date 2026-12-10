@@ -76,7 +76,10 @@
     "keyHubTitle": "Satu kunci, banyak aplikasi",
     "keyHubHint": "Satu API key bisa dipakai untuk banyak aplikasi di sini — atur sekali, pakai di mana saja.",
     "keyHubCount_other": "berfungsi untuk {{count}} aplikasi",
-    "recommendSharedKey": "memakai kunci {{provider}} yang sama dengan aplikasi yang Anda pasang"
+    "recommendSharedKey": "memakai kunci {{provider}} yang sama dengan aplikasi yang Anda pasang",
+    "keyHubCompatHint": "Selain {{direct}} aplikasi yang mencantumkan {{provider}}, ada {{compat}} aplikasi lain yang menerima alamat kompatibel OpenAI (tambah satu baris di pengaturan).",
+    "keyHubDirect_other": "{{count}} aplikasi bisa langsung",
+    "keyHubCompat_other": "{{count}} lainnya dengan alamat khusus"
   },
   "s2": {
     "title": "Laporan pemeriksaan",
@@ -196,7 +199,14 @@
     },
     "manualGuide": "Buka panduan penyiapan",
     "loadingCapability": "Memeriksa apakah aplikasi ini mendukung penyiapan terbantu…",
-    "manualOnlyHint": "AiBOX belum bisa memastikan penyiapan otomatis untuk aplikasi, penyedia, dan perangkat ini. Ikuti panduan untuk mengatur penyedia langsung di dalam aplikasi."
+    "manualOnlyHint": "AiBOX belum bisa memastikan penyiapan otomatis untuk aplikasi, penyedia, dan perangkat ini. Ikuti panduan untuk mengatur penyedia langsung di dalam aplikasi.",
+    "snippetTitle": "Langkah terakhir: tempel dua baris ini ke aplikasi",
+    "snippetHint": "TokensHubs kompatibel OpenAI: selain kunci, alamat server juga harus diisi. Tanpa itu aplikasi membalas 401.",
+    "copySnippet": "Salin kedua baris",
+    "copied": "Tersalin",
+    "snippetWhere": "Tempel di {{app}} pada bagian «penyedia khusus / kompatibel OpenAI».",
+    "snippetWhich": "Aplikasi mana yang menerima kunci ini?",
+    "snippetWhichBody": "22 aplikasi menyebutnya langsung; 13 lainnya bisa setelah alamat server diisi — total 35 dari aplikasi yang butuh kunci."
   },
   "s6": {
     "title": "Pesan uji sungguhan",
@@ -478,15 +488,20 @@
       },
       "google": {
         "name": "Google AI Studio",
-        "desc": "Ada paket gratisnya. Segera hadir."
+        "desc": "Gemini resmi Google, ada kuota gratis untuk dicoba."
       },
       "claudeOAuth": {
         "name": "Langganan Claude",
-        "desc": "Masuk dengan paket yang sudah Anda punya, tanpa kunci. Segera hadir."
+        "desc": "Masuk dengan langganan Claude yang sudah ada, tanpa kunci API terpisah."
       },
       "ollama": {
         "name": "Ollama lokal",
         "desc": "Gratis dan luring. Butuh RAM 8 GB+. Segera hadir."
+      },
+      "tokenshub": {
+        "name": "TokensHubs (satu kunci)",
+        "desc": "Satu kunci untuk semua model utama, bayar pakai kredit. Kompatibel OpenAI, jadi aplikasi apa pun yang bisa diisi alamat server bisa memakainya.",
+        "models": "Model dipilih otomatis: yang murah untuk obrolan harian, yang lebih kuat untuk tugas sulit."
       }
     }
   },

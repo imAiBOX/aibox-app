@@ -1,5 +1,7 @@
 /**
- * CONFIG 六路径数据驱动（openrouter / anthropic / openai / gemini / claude-oauth / ollama）。
+ * CONFIG 路径数据驱动（tokenshub / openrouter / anthropic / openai / google / claude-oauth / ollama）。
+ *
+ * 顺序即推荐顺序（2026-12-10：TokensHubs 聚合 key 第一位，OpenRouter 第二位且不挂推荐徽章）。
  *
  * **这里不再声明「哪条路完整、哪条是 TODO」**：能不能自动写，唯一事实源是 registry 的
  * `configCapability`（站点/Rust 模板同一份，`scripts/check-config-capability.mjs` 三方校验）。
@@ -38,14 +40,43 @@ export interface ProviderPath {
   siteUrl?: string;
   /** 无 key 路线（OAuth / 本地） */
   noKey?: boolean;
+  /**
+   * OpenAI / Anthropic 兼容中转的服务地址。
+   *
+   * 有值意味着「这个 key 不是发给某一家官方的」：用户还得把客户端指向这里，
+   * 否则拿着聚合 key 打官方地址只会 401。所以在 C5 必须把它当配置的一部分给出。
+   */
+  baseUrl?: string;
+  /**
+   * 「引导式手动」：AiBOX 写不进这个 key（应用没有写入模板），但要给出**可直接粘的两行配置**，
+   * 而不是一句「请手动配置」。
+   *
+   * 与 `noKey` 的区别：noKey 是「不需要填任何东西」；guidedManual 是「要填，但得你自己贴」。
+   */
+  guidedManual?: boolean;
 }
 
 export const PROVIDERS: ProviderPath[] = [
   {
+    // 主推（2026-12-10 产品裁决）：聚合 key 放第一位 + 推荐徽章，OpenRouter 退到第二位且不再挂推荐。
+    // 事实边界：registry 里没有任何应用声明 `tokenshub` 写入模板 → 走 guidedManual（给可粘的两行），
+    // 绝不假装「一键写入」。key 格式官方未公开，所以**不设 keyPattern**，只做通用体检。
+    id: "tokenshub",
+    nameKey: "config.p.tokenshub.name",
+    descKey: "config.p.tokenshub.desc",
+    recommended: true,
+    keyPlaceholder: "sk-…",
+    modelIds: ["claude-sonnet-4.6", "claude-opus-4.8", "gemini-3.8-flash", "deepseek-v4-pro"],
+    modelHintKey: "config.p.tokenshub.models",
+    siteUrl: "https://tokenshubs.com/",
+    // 官方文档（tokenshubs.com 首页 FAQ）：「point your client at https://tokenshubs.com/v1」。
+    baseUrl: "https://tokenshubs.com/v1",
+    guidedManual: true,
+  },
+  {
     id: "openrouter",
     nameKey: "config.p.openrouter.name",
     descKey: "config.p.openrouter.desc",
-    recommended: true,
     keyPlaceholder: "sk-or-v1-…",
     keyPattern: /^sk-or-v1-[A-Za-z0-9_-]{8,}$/,
     modelIds: ["anthropic/claude-sonnet-4", "openai/gpt-5", "google/gemini-2.5-flash"],

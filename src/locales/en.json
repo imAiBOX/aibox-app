@@ -79,7 +79,12 @@
     "keyHubHint": "A single API key works across many of these apps — configure it once, reuse it everywhere.",
     "keyHubCount_one": "works with {{count}} app",
     "keyHubCount_other": "works with {{count}} apps",
-    "recommendSharedKey": "shares the {{provider}} key with an app you installed"
+    "recommendSharedKey": "shares the {{provider}} key with an app you installed",
+    "keyHubCompatHint": "Beyond the {{direct}} apps that list {{provider}} directly, {{compat}} more accept a custom OpenAI-compatible base URL (one extra line in their settings).",
+    "keyHubDirect_one": "{{count}} app takes it directly",
+    "keyHubDirect_other": "{{count}} apps take it directly",
+    "keyHubCompat_one": "{{count}} more accepts a custom base URL",
+    "keyHubCompat_other": "{{count}} more accept a custom base URL"
   },
   "s2": {
     "title": "Checkup report",
@@ -199,7 +204,14 @@
     },
     "manualGuide": "Open the setup guide",
     "loadingCapability": "Checking whether this app supports assisted setup…",
-    "manualOnlyHint": "AiBOX cannot confirm automatic setup for this app, provider, and device. Follow the guide to set up the provider directly in the app."
+    "manualOnlyHint": "AiBOX cannot confirm automatic setup for this app, provider, and device. Follow the guide to set up the provider directly in the app.",
+    "snippetTitle": "Last step: paste these two lines into the app",
+    "snippetHint": "TokensHubs is OpenAI-compatible, so you need the base URL as well as the key. Key alone returns 401.",
+    "copySnippet": "Copy both lines",
+    "copied": "Copied",
+    "snippetWhere": "Put them under the app's custom / OpenAI-compatible provider settings in {{app}}.",
+    "snippetWhich": "Which apps accept this key?",
+    "snippetWhichBody": "22 apps list it explicitly; 13 more work once you set a custom base URL — 35 of the apps that need a key."
   },
   "s6": {
     "title": "Real test message",
@@ -483,15 +495,20 @@
       },
       "google": {
         "name": "Google AI Studio",
-        "desc": "Free tier available. Coming soon."
+        "desc": "Google's own Gemini — there is a free tier you can try first."
       },
       "claudeOAuth": {
         "name": "Claude subscription",
-        "desc": "Log in with your existing plan, no key needed. Coming soon."
+        "desc": "Sign in with the Claude subscription you already pay for — no separate API key."
       },
       "ollama": {
         "name": "Local Ollama",
         "desc": "Free and offline. Needs 8 GB+ RAM. Coming soon."
+      },
+      "tokenshub": {
+        "name": "TokensHubs (one key)",
+        "desc": "One key for all major models, paid in credits. It speaks the OpenAI API, so any app that lets you set a custom base URL can use it.",
+        "models": "Models are routed for you: cheap ones for chat, stronger ones for hard tasks."
       }
     }
   },

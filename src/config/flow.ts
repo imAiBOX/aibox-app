@@ -89,10 +89,18 @@ export function reduceWizard(s: WizardState, e: WizardEvent): WizardState {
       const p = providerById(e.providerId);
       if (!p) return s;
       // 换路径 = 重置 key/模型/写入态（防上一家的 key 混进下一家）
+      //
+      // 分流：
+      // - assisted（AiBOX 能写）→ C2 陪跑
+      // - guidedManual（写不进，但能给出可粘片段的兼容中转）→ **也走 C2**：让用户先拿到 key、
+      //   过了格式体检、选好模型，最后一步给他两行可直接贴的配置。旧行为会直接甩到 MANUAL，
+      //   用户拿不到 base URL，拿着聚合 key 打官方地址只会 401。
+      // - 其余 → MANUAL（一句人话 + 教程链接）
+      const enter = e.capability === "assisted" || p.guidedManual ? "C2" : "MANUAL";
       const fresh: WizardState = {
         ...createWizard(),
         providerId: p.id,
-        step: e.capability === "assisted" ? "C2" : "MANUAL",
+        step: enter,
       };
       return { ...fresh, metas: s.metas };
     }

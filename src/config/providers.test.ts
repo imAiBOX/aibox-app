@@ -129,8 +129,11 @@ describe("辅助纯函数", () => {
     expect(metaFor(metas, "anthropic")).toBeUndefined();
     expect(metaFor(undefined, "openrouter")).toBeUndefined();
   });
-  it("六路径构成：顺序稳定、id 唯一、仅 openrouter 推荐", () => {
+  it("路径构成：顺序稳定、id 唯一、**只有 TokensHubs 首位推荐**", () => {
+    // 2026-12-10 产品裁决：聚合 key 放第一位并挂推荐徽章，OpenRouter 退到第二位且不再推荐。
+    // 顺序即界面顺序 → 用 toEqual 钉死，谁把 tokenshub 挪走这里先红。
     expect(PROVIDERS.map((p) => p.id)).toEqual([
+      "tokenshub",
       "openrouter",
       "anthropic",
       "openai",
@@ -138,8 +141,26 @@ describe("辅助纯函数", () => {
       "claude-oauth",
       "ollama",
     ]);
-    expect(new Set(PROVIDERS.map((p) => p.id)).size).toBe(6);
-    expect(PROVIDERS.filter((p) => p.recommended).map((p) => p.id)).toEqual(["openrouter"]);
+    expect(new Set(PROVIDERS.map((p) => p.id)).size).toBe(PROVIDERS.length);
+    expect(PROVIDERS[0].id).toBe("tokenshub");
+    expect(PROVIDERS.filter((p) => p.recommended).map((p) => p.id)).toEqual(["tokenshub"]);
+  });
+  it("TokensHubs = 引导式手动（写不进配置但要给可粘的 base URL）", () => {
+    const th = providerById("tokenshub")!;
+    expect(th.guidedManual).toBe(true);
+    // 官方文档给的接入地址（tokenshubs.com 首页 FAQ：point your client at https://tokenshubs.com/v1）
+    expect(th.baseUrl).toBe("https://tokenshubs.com/v1");
+    // 官方未公开 key 格式 → 不设本地 keyPattern（乱设会误伤真 key）
+    expect(th.keyPattern).toBeUndefined();
+    // 聚合中转不是「不需要 key」路线
+    expect(th.noKey).toBeFalsy();
+  });
+  it("商家直连 key 不得声明 guidedManual/baseUrl（只给聚合中转用）", () => {
+    for (const id of ["openai", "anthropic", "google"]) {
+      const p = providerById(id)!;
+      expect(p.guidedManual).toBeFalsy();
+      expect(p.baseUrl).toBeUndefined();
+    }
   });
   it("本文件不再自带「完整/TODO」结论（唯一事实源是 registry configCapability）", () => {
     for (const p of PROVIDERS) expect(p).not.toHaveProperty("status");

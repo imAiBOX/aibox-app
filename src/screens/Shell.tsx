@@ -33,12 +33,15 @@ export function LeftNav({
   onOpenSettings,
   onOpenSmartScreen,
   onOpenManage,
+  navExtra,
 }: {
   status: Status;
   errorFrom?: Status;
   onOpenSettings: () => void;
   onOpenSmartScreen: () => void;
   onOpenManage: () => void;
+  /** 导航栏最底部追加的东西（语言切换等）；放在栏内 = 永远不会盖住内容区的按钮 */
+  navExtra?: ReactNode;
 }) {
   const { t } = useTranslation();
   const active = navIndex(status, errorFrom);
@@ -104,6 +107,7 @@ export function LeftNav({
         >
           ?
         </button>
+        {navExtra}
       </div>
     </nav>
   );
@@ -147,6 +151,7 @@ export function AppShell({
   onOpenSmartScreen,
   onOpenManage,
   banner,
+  navExtra,
   children,
 }: {
   status: Status;
@@ -156,6 +161,7 @@ export function AppShell({
   onOpenSmartScreen: () => void;
   onOpenManage: () => void;
   banner?: ReactNode;
+  navExtra?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -166,6 +172,7 @@ export function AppShell({
         onOpenSettings={onOpenSettings}
         onOpenSmartScreen={onOpenSmartScreen}
         onOpenManage={onOpenManage}
+        navExtra={navExtra}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         {banner}

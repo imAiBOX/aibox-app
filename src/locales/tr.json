@@ -79,7 +79,12 @@
     "keyHubHint": "Tek bir API anahtarı bu uygulamaların çoğunda geçerlidir — bir kez yapılandırın, her yerde yeniden kullanın.",
     "keyHubCount_one": "{{count}} uygulamayla çalışır",
     "keyHubCount_other": "{{count}} uygulamayla çalışır",
-    "recommendSharedKey": "kurduğunuz bir uygulamayla {{provider}} anahtarını paylaşıyor"
+    "recommendSharedKey": "kurduğunuz bir uygulamayla {{provider}} anahtarını paylaşıyor",
+    "keyHubCompatHint": "{{provider}} destekleyen {{direct}} uygulamaya ek olarak {{compat}} uygulama OpenAI uyumlu adres kabul eder (ayarlara bir satır daha).",
+    "keyHubDirect_one": "{{count}} uygulamada doğrudan",
+    "keyHubDirect_other": "{{count}} uygulamada doğrudan",
+    "keyHubCompat_one": "{{count}} uygulama adres girilerek",
+    "keyHubCompat_other": "{{count}} uygulama adres girilerek"
   },
   "s2": {
     "title": "Denetim raporu",
@@ -199,7 +204,14 @@
     },
     "manualGuide": "Kurulum kılavuzunu aç",
     "loadingCapability": "Bu uygulamanın yardımlı kurulumu destekleyip desteklemediği denetleniyor…",
-    "manualOnlyHint": "AiBOX bu uygulama, sağlayıcı ve cihaz için otomatik kurulumu doğrulayamıyor. Sağlayıcıyı doğrudan uygulamada ayarlamak için kılavuzu izleyin."
+    "manualOnlyHint": "AiBOX bu uygulama, sağlayıcı ve cihaz için otomatik kurulumu doğrulayamıyor. Sağlayıcıyı doğrudan uygulamada ayarlamak için kılavuzu izleyin.",
+    "snippetTitle": "Son adım: şu iki satırı uygulamaya yapıştırın",
+    "snippetHint": "TokensHubs OpenAI uyumlu: anahtarın yanında sunucu adresi de gerekir. Adres girilmezse 401 döner.",
+    "copySnippet": "İki satırı kopyala",
+    "copied": "Kopyalandı",
+    "snippetWhere": "{{app}} içinde «özel / OpenAI uyumlu sağlayıcı» alanına girin.",
+    "snippetWhich": "Bu anahtarı hangi uygulamalar kabul eder?",
+    "snippetWhichBody": "22 uygulama doğrudan destekliyor; 13 uygulama sunucu adresi girilince çalışıyor — anahtar isteyen 35 uygulamanın tamamı."
   },
   "s6": {
     "title": "Gerçek test mesajı",
@@ -483,15 +495,20 @@
       },
       "google": {
         "name": "Google AI Studio",
-        "desc": "Ücretsiz katman mevcut. Çok yakında."
+        "desc": "Google'ın kendi Gemini'si — denemek için ücretsiz kota var."
       },
       "claudeOAuth": {
         "name": "Claude aboneliği",
-        "desc": "Mevcut planınızla giriş yapın, anahtar gerekmez. Çok yakında."
+        "desc": "Zaten ödediğiniz Claude aboneliğiyle giriş yapın, ayrı API anahtarı gerekmez."
       },
       "ollama": {
         "name": "Yerel Ollama",
         "desc": "Ücretsiz ve çevrimdışı. 8 GB ve üzeri RAM gerektirir. Çok yakında."
+      },
+      "tokenshub": {
+        "name": "TokensHubs (tek anahtar)",
+        "desc": "Tüm popüler modeller için tek anahtar, krediyle ödeme. OpenAI uyumlu; sunucu adresi girilebilen her uygulamada çalışır.",
+        "models": "Modeller otomatik seçilir: günlük sohbette ucuz, zor işlerde daha güçlü."
       }
     }
   },

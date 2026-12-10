@@ -76,7 +76,10 @@
     "keyHubTitle": "一個 key，通用多個應用程式",
     "keyHubHint": "同一組 API key 可以用在下面許多應用程式 —— 設定一次，到處都能用。",
     "keyHubCount_other": "可用於 {{count}} 個應用程式",
-    "recommendSharedKey": "和你已安裝的應用程式共用 {{provider}} 的 key"
+    "recommendSharedKey": "和你已安裝的應用程式共用 {{provider}} 的 key",
+    "keyHubCompatHint": "在 {{direct}} 個已明確支援「{{provider}}」的應用之外，另有 {{compat}} 個應用支援自訂 OpenAI 相容位址（多填一行服務位址即可用）。",
+    "keyHubDirect_other": "{{count}} 個應用可直接填",
+    "keyHubCompat_other": "另有 {{count}} 個支援自訂服務位址"
   },
   "s2": {
     "title": "檢查報告",
@@ -196,7 +199,14 @@
     },
     "manualGuide": "開啟設定指南",
     "loadingCapability": "正在檢查此應用程式是否支援輔助設定…",
-    "manualOnlyHint": "AiBOX 無法確認此應用程式、服務商與裝置支援自動設定。請照指南在應用程式裡手動設定。"
+    "manualOnlyHint": "AiBOX 無法確認此應用程式、服務商與裝置支援自動設定。請照指南在應用程式裡手動設定。",
+    "snippetTitle": "最後一步：把這兩行填進應用",
+    "snippetHint": "TokensHubs 走的是 OpenAI 相容協定——除了 key，還要一起填上服務位址。少填位址會 401（未授權）。",
+    "copySnippet": "複製這兩行",
+    "copied": "已複製",
+    "snippetWhere": "填在 {{app}} 的「自訂 / OpenAI 相容服務商」裡即可。",
+    "snippetWhich": "哪些應用能用這個 key？",
+    "snippetWhichBody": "22 個應用已明確支援；另有 13 個只要填自訂服務位址也能用，合計 35 個需要 key 的應用。"
   },
   "s6": {
     "title": "送出一則真實訊息",
@@ -478,15 +488,20 @@
       },
       "google": {
         "name": "Google AI Studio",
-        "desc": "有免費額度，即將推出。"
+        "desc": "Google 官方的 Gemini，有免費額度，可以先用免費額度試。"
       },
       "claudeOAuth": {
         "name": "Claude 訂閱登入",
-        "desc": "用現有訂閱登入，不需要 key，即將推出。"
+        "desc": "用你既有的 Claude 訂閱登入，不用另外買 API key。"
       },
       "ollama": {
         "name": "本機 Ollama",
         "desc": "完全免費且離線，需要 8 GB 以上記憶體，即將推出。"
+      },
+      "tokenshub": {
+        "name": "TokensHubs（聚合 key）",
+        "desc": "一個 key 用遍主流模型，人民幣儲值、按量計費。它相容 OpenAI 介面，任何支援自訂服務位址的應用都能用。",
+        "models": "模型會自動路由：日常聊天用便宜的，難題換更強的。"
       }
     }
   },

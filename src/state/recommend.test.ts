@@ -64,3 +64,48 @@ describe("共用 key 的推荐权重更高", () => {
     expect(r[0].id).toBe("sameKey");
   });
 });
+
+/**
+ * 运营干预（registry `recommend.pin` / `recommend.hide`）。
+ *
+ * 边界很重要：置顶**不许**把不相关/装不了的应用塞给新手，隐藏也**不是**下架。
+ */
+describe("运营置顶与隐藏", () => {
+  const apps: CatalogApp[] = [
+    { id: "hot", name: "Hot", category: "media", difficulty: 1, popularity: 5, status: "stable", platforms: ["windows", "macos"] },
+    { id: "cold", name: "Cold", category: "media", difficulty: 3, popularity: 1, status: "stable", platforms: ["windows", "macos"] },
+    { id: "maconly", name: "MacOnly", category: "media", difficulty: 1, popularity: 1, status: "stable", platforms: ["macos"] },
+    { id: "hidden", name: "Hidden", category: "media", difficulty: 1, popularity: 5, status: "stable", platforms: ["windows", "macos"] },
+  ];
+
+  it("pin 按配置顺序排最前", () => {
+    const r = recommendApps(apps, { installedIds: [], limit: 4, pin: ["cold", "hot"] });
+    expect(r.map((a) => a.id)).toEqual(["cold", "hot", "hidden", "maconly"]);
+  });
+
+  it("pin 里有已装应用 → 跳过，不占位", () => {
+    const r = recommendApps(apps, { installedIds: ["cold"], limit: 2, pin: ["cold", "hot"] });
+    expect(r.map((a) => a.id)).toEqual(["hot", "hidden"]);
+  });
+
+  it("pin 里有平台不符的应用 → 跳过（不给装不上的应用置顶）", () => {
+    const r = recommendApps(apps, { installedIds: [], limit: 2, platform: "windows", pin: ["maconly", "cold"] });
+    expect(r.map((a) => a.id)).toEqual(["cold", "hidden"]);
+  });
+
+  it("hide 永久排除，且 hide 优先于 pin（同一 id 两边都写 → 以隐藏为准）", () => {
+    const r = recommendApps(apps, { installedIds: [], limit: 4, pin: ["hidden", "hot"], hide: ["hidden"] });
+    expect(r.map((a) => a.id)).toEqual(["hot", "maconly", "cold"]);
+  });
+
+  it("pin 里的未知 id 直接忽略（后台删过应用也不会崩）", () => {
+    const r = recommendApps(apps, { installedIds: [], limit: 2, pin: ["ghost", "cold"] });
+    expect(r.map((a) => a.id)).toEqual(["cold", "hidden"]);
+  });
+
+  it("没有任何干预时行为不变（回归）", () => {
+    // 同分同难度 → 名称稳定排序（Hidden 在 Hot 前）
+    expect(recommendApps(apps, { installedIds: [], limit: 1 }).map((a) => a.id)).toEqual(["hidden"]);
+    expect(recommendApps(apps, { installedIds: [], limit: 2, pin: [], hide: [] }).map((a) => a.id)).toEqual(["hidden", "hot"]);
+  });
+});

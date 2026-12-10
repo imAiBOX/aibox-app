@@ -1112,6 +1112,55 @@ export default function App() {
   // 退出确认：ESC = 留下（温和选项，不退出）
   useEscapeKey(quitConfirm, () => setQuitConfirm(false));
 
+  /* 语言切换节点：交给左侧导航栏渲染（栏内），见下方注释为什么不再 fixed。
+     菜单向右上展开 —— 栏只有 64px 宽，往上会顶到窗口顶，往右有整页空间。 */
+  const langSwitch = (
+    <details
+      ref={langMenuRef}
+      className="relative"
+      onToggle={(e) => setLangMenuOpen(e.currentTarget.open)}
+    >
+      <summary
+        className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-[4px] border border-aibox-line font-mono text-[10px] text-aibox-text2 hover:border-aibox-green hover:text-aibox-green [&::-webkit-details-marker]:hidden"
+        aria-label={t("app.langSwitch")}
+        aria-haspopup="menu"
+        title={`${t("app.langSwitch")} · v${version}`}
+      >
+        {(langMeta(currentLang)?.id ?? "en").toUpperCase().slice(0, 2)}
+      </summary>
+      <ul
+        role="menu"
+        aria-label={t("app.langSwitch")}
+        className="absolute bottom-0 left-full z-40 ml-2 min-w-[9.5rem] overflow-hidden rounded-[4px] border border-aibox-line bg-aibox-bg py-1 shadow-lg"
+      >
+        {READY_LANG_METAS.map((m) => (
+          <li key={m.id} role="none">
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={m.id === currentLang}
+              aria-current={m.id === currentLang ? "true" : undefined}
+              lang={m.bcp47}
+              onClick={() => {
+                setLang(m.id);
+                if (langMenuRef.current) langMenuRef.current.open = false;
+                setLangMenuOpen(false);
+              }}
+              className={`flex w-full items-center justify-between gap-3 px-2.5 py-1 text-left font-mono text-[11px] ${
+                m.id === currentLang
+                  ? "text-aibox-green"
+                  : "text-aibox-text1 hover:bg-aibox-raised hover:text-aibox-green"
+              }`}
+            >
+              <span>{m.nativeName}</span>
+              {m.id === currentLang ? <span aria-hidden="true">✓</span> : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+
   return (
     <>
       <AppShell
@@ -1121,6 +1170,7 @@ export default function App() {
         onOpenSettings={() => setOverlay("settings")}
         onOpenSmartScreen={() => setOverlay("smartscreen")}
         onOpenManage={() => setOverlay("manage")}
+        navExtra={langSwitch}
         banner={
           // 上次更新的结局（回滚 / 替换失败）优先于普通更新提示：它说明「你刚才那步没成」，
           // 只在设置页里说等于没说（用户根本没打开设置）。后端读完即删 → 只说一次，可关。
@@ -1489,61 +1539,10 @@ export default function App() {
         />
       </AppShell>
 
-      {/*
-        语言切换（右下角常驻）：下拉菜单，**只列已就绪的语种**（READY_LANGS；
-        未就绪的不摆「敬请期待」占位 —— 点了没反应的入口比没有更糟）。
-        `<details>` 原生就有键盘可达性；外层自身 `fixed` → 菜单用 `absolute bottom-full`
-        向上展开，天然不受任何父容器 `overflow-hidden` 裁剪（fixed 元素不是被裁剪的后代）。
-      */}
-      <details
-        ref={langMenuRef}
-        className="fixed bottom-14 right-3 z-30"
-        onToggle={(e) => setLangMenuOpen(e.currentTarget.open)}
-      >
-        <summary
-          className="cursor-pointer list-none rounded-[4px] border border-aibox-line bg-aibox-raised px-2.5 py-1 font-mono text-[11px] text-aibox-text2 hover:border-aibox-green hover:text-aibox-green [&::-webkit-details-marker]:hidden"
-          aria-label={t("app.langSwitch")}
-          aria-haspopup="menu"
-          title={t("app.langSwitch")}
-        >
-          {langMeta(currentLang)?.nativeName ?? "English"}
-        </summary>
-        <ul
-          role="menu"
-          aria-label={t("app.langSwitch")}
-          className="absolute bottom-full right-0 mb-1 min-w-[9.5rem] overflow-hidden rounded-[4px] border border-aibox-line bg-aibox-bg py-1 shadow-lg"
-        >
-          {READY_LANG_METAS.map((m) => (
-            <li key={m.id} role="none">
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked={m.id === currentLang}
-                aria-current={m.id === currentLang ? "true" : undefined}
-                lang={m.bcp47}
-                onClick={() => {
-                  setLang(m.id);
-                  if (langMenuRef.current) langMenuRef.current.open = false;
-                  setLangMenuOpen(false);
-                }}
-                className={`flex w-full items-center justify-between gap-3 px-2.5 py-1 text-left font-mono text-[11px] ${
-                  m.id === currentLang
-                    ? "text-aibox-green"
-                    : "text-aibox-text1 hover:bg-aibox-raised hover:text-aibox-green"
-                }`}
-              >
-                <span>{m.nativeName}</span>
-                {m.id === currentLang ? <span aria-hidden="true">✓</span> : null}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </details>
-
-      {/* 版本角标（信任细节：关于页可扩展） */}
-      <span className="fixed bottom-14 left-20 z-30 font-mono text-[10px] text-aibox-text2/60">
-        v{version}
-      </span>
+      {/* 语言切换：现在放在**左侧导航栏最底部**（栏内），不再浮在内容区右下角 ——
+          旧版 `fixed bottom-14 right-3` 会盖住页面里右下角的主按钮（「粘贴 key」/「下一步」实测重叠）。
+          放进栏内 = 结构上不可能再盖住任何主操作；菜单向右展开，不受任何容器 overflow 裁剪。
+          版本号也一起搬进来：内容区不再有任何常驻浮层。 */}
     </>
   );
 }

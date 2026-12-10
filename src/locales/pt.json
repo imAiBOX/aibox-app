@@ -82,7 +82,14 @@
     "keyHubCount_one": "funciona com {{count}} app",
     "keyHubCount_other": "funciona com {{count}} apps",
     "keyHubCount_many": "funciona com {{count}} apps",
-    "recommendSharedKey": "compartilha a chave {{provider}} com um app que você instalou"
+    "recommendSharedKey": "compartilha a chave {{provider}} com um app que você instalou",
+    "keyHubCompatHint": "Além dos {{direct}} aplicativos que listam {{provider}}, outros {{compat}} aceitam um endereço compatível com OpenAI (uma linha a mais nas configurações).",
+    "keyHubDirect_one": "{{count}} aplicativo direto",
+    "keyHubDirect_other": "{{count}} aplicativos diretos",
+    "keyHubCompat_one": "{{count}} outro com endereço próprio",
+    "keyHubCompat_other": "outros {{count}} com endereço próprio",
+    "keyHubDirect_many": "{{count}} aplicativos diretos",
+    "keyHubCompat_many": "outros {{count}} com endereço próprio"
   },
   "s2": {
     "title": "Relatório da verificação",
@@ -202,7 +209,14 @@
     },
     "manualGuide": "Abrir o guia de configuração",
     "loadingCapability": "Verificando se este app aceita configuração assistida…",
-    "manualOnlyHint": "O AiBOX não consegue confirmar a configuração automática para este app, provedor e dispositivo. Siga o guia para configurar o provedor direto no app."
+    "manualOnlyHint": "O AiBOX não consegue confirmar a configuração automática para este app, provedor e dispositivo. Siga o guia para configurar o provedor direto no app.",
+    "snippetTitle": "Último passo: cole estas duas linhas no aplicativo",
+    "snippetHint": "TokensHubs é compatível com OpenAI: além da chave, é preciso o endereço do servidor. Sem ele, o app retorna 401.",
+    "copySnippet": "Copiar as duas linhas",
+    "copied": "Copiado",
+    "snippetWhere": "Cole em {{app}}, em «provedor personalizado / compatível com OpenAI».",
+    "snippetWhich": "Quais aplicativos aceitam esta chave?",
+    "snippetWhichBody": "22 aplicativos citam essa chave; outros 13 funcionam com endereço próprio — 35 dos que pedem chave."
   },
   "s6": {
     "title": "Mensagem de teste real",
@@ -488,15 +502,20 @@
       },
       "google": {
         "name": "Google AI Studio",
-        "desc": "Tem plano gratuito. Em breve."
+        "desc": "O Gemini do Google, com cota gratuita para testar."
       },
       "claudeOAuth": {
         "name": "Assinatura do Claude",
-        "desc": "Entre com o plano que você já tem, sem precisar de chave. Em breve."
+        "desc": "Entre com a assinatura do Claude que você já tem, sem chave de API extra."
       },
       "ollama": {
         "name": "Ollama local",
         "desc": "Grátis e offline. Precisa de 8 GB ou mais de RAM. Em breve."
+      },
+      "tokenshub": {
+        "name": "TokensHubs (uma chave)",
+        "desc": "Uma chave para os principais modelos, cobrança por crédito. É compatível com OpenAI: funciona em qualquer app onde dê para informar o endereço do servidor.",
+        "models": "Os modelos são escolhidos sozinhos: baratos no dia a dia, mais fortes para tarefas difíceis."
       }
     }
   },

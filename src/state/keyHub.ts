@@ -64,3 +64,42 @@ export function sharedKeyProvider(
   }
   return null;
 }
+
+/**
+ * 聚合型 key 服务商：它们的协议就是 OpenAI 兼容协议，
+ * 所以「没在应用里明确列出来」≠ 不能用 —— 只要应用允许填自定义服务地址就能接入。
+ *
+ * 这不是营销口径，是协议事实：TokensHubs 官网原文「point your client at …/v1」，
+ * OpenRouter 同理。写进代码是为了让界面能如实区分「直接填」和「要多填一行地址」。
+ */
+export const AGGREGATOR_PROVIDERS = ["TokensHubs", "openrouter"] as const;
+
+/** 应用侧可能声明「可填自定义 OpenAI 兼容地址」的服务商标记 */
+const OPENAI_COMPATIBLE_MARKS = ["openai", "openai-compatible", "custom"] as const;
+
+export interface KeyCoverage {
+  /** 应用明确声明支持该服务商 */
+  direct: KeyHubApp[];
+  /** 未声明、但支持自定义 OpenAI 兼容地址（换个地址就能用） */
+  compatible: KeyHubApp[];
+}
+
+/**
+ * 某个 key 的覆盖明细。
+ *
+ * 只对聚合型服务商算 `compatible`：官方直连 key（OpenAI/Anthropic/Google）换个地址也不能乱用，
+ * 给它们编「兼容覆盖」就是假宣传。
+ */
+export function keyCoverage(apps: KeyHubApp[], provider: string): KeyCoverage {
+  const direct = apps.filter((a) => (a.keyProviders ?? []).includes(provider));
+  if (!(AGGREGATOR_PROVIDERS as readonly string[]).includes(provider)) {
+    return { direct, compatible: [] };
+  }
+  const directIds = new Set(direct.map((a) => a.id));
+  const compatible = apps.filter(
+    (a) =>
+      !directIds.has(a.id) &&
+      (a.keyProviders ?? []).some((p) => (OPENAI_COMPATIBLE_MARKS as readonly string[]).includes(p)),
+  );
+  return { direct, compatible };
+}

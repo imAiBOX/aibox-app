@@ -76,7 +76,10 @@
     "keyHubTitle": "키 하나로 여러 앱",
     "keyHubHint": "API 키 하나로 이 앱들 대부분을 쓸 수 있습니다. 한 번 설정하면 어디서든 그대로 씁니다.",
     "keyHubCount_other": "앱 {{count}}개에서 사용 가능",
-    "recommendSharedKey": "설치한 앱과 {{provider}} 키를 함께 사용합니다"
+    "recommendSharedKey": "설치한 앱과 {{provider}} 키를 함께 사용합니다",
+    "keyHubCompatHint": "'{{provider}}'를 직접 지원하는 {{direct}}개 외에, 서버 주소를 지정할 수 있는 앱이 {{compat}}개 더 있습니다(설정에 한 줄 추가).",
+    "keyHubDirect_other": "{{count}}개 앱에 바로 입력",
+    "keyHubCompat_other": "추가 {{count}}개는 주소 지정으로 사용"
   },
   "s2": {
     "title": "점검 보고서",
@@ -196,7 +199,14 @@
     },
     "manualGuide": "설정 가이드 열기",
     "loadingCapability": "이 앱이 도움 설정을 지원하는지 확인하는 중…",
-    "manualOnlyHint": "AiBOX가 이 앱·제공자·기기 조합의 자동 설정을 확인할 수 없습니다. 가이드를 따라 앱에서 직접 설정하세요."
+    "manualOnlyHint": "AiBOX가 이 앱·제공자·기기 조합의 자동 설정을 확인할 수 없습니다. 가이드를 따라 앱에서 직접 설정하세요.",
+    "snippetTitle": "마지막 단계: 이 두 줄을 앱에 붙여 넣으세요",
+    "snippetHint": "TokensHubs는 OpenAI 호환입니다. 키뿐 아니라 서버 주소도 함께 넣어야 하며, 없으면 401이 납니다.",
+    "copySnippet": "두 줄 복사",
+    "copied": "복사됨",
+    "snippetWhere": "{{app}}의 '사용자 지정 / OpenAI 호환 공급자'에 넣으면 됩니다.",
+    "snippetWhich": "이 키를 쓸 수 있는 앱은?",
+    "snippetWhichBody": "22개 앱이 명시적으로 지원하고, 13개는 서버 주소만 넣으면 됩니다. 키가 필요한 앱 35개 모두 사용 가능합니다."
   },
   "s6": {
     "title": "실제 테스트 메시지",
@@ -478,15 +488,20 @@
       },
       "google": {
         "name": "Google AI Studio",
-        "desc": "무료 등급 제공. 곧 제공."
+        "desc": "Google 공식 Gemini. 무료 한도가 있어 먼저 무료로 써볼 수 있습니다."
       },
       "claudeOAuth": {
         "name": "Claude 구독",
-        "desc": "기존 요금제로 로그인하세요. 키가 필요 없습니다. 곧 제공."
+        "desc": "이미 쓰는 Claude 구독으로 로그인하면 됩니다. API 키는 따로 필요 없습니다."
       },
       "ollama": {
         "name": "로컬 Ollama",
         "desc": "무료이고 오프라인에서 동작합니다. RAM 8GB 이상 필요. 곧 제공."
+      },
+      "tokenshub": {
+        "name": "TokensHubs(키 하나)",
+        "desc": "주요 모델을 키 하나로. 크레딧 결제이며 OpenAI 호환이라 서버 주소를 지정할 수 있는 앱이면 모두 사용할 수 있습니다.",
+        "models": "모델은 자동 배분: 일상 대화는 저렴한 모델, 어려운 작업은 더 강한 모델."
       }
     }
   },

@@ -82,7 +82,14 @@
     "keyHubCount_one": "compatible avec {{count}} application",
     "keyHubCount_other": "compatible avec {{count}} applications",
     "keyHubCount_many": "compatible avec {{count}} applications",
-    "recommendSharedKey": "partage la clé {{provider}} avec une application que vous avez installée"
+    "recommendSharedKey": "partage la clé {{provider}} avec une application que vous avez installée",
+    "keyHubCompatHint": "Outre les {{direct}} applications qui listent {{provider}}, {{compat}} autres acceptent une adresse compatible OpenAI (une ligne à ajouter dans leurs réglages).",
+    "keyHubDirect_one": "{{count}} application directement",
+    "keyHubDirect_other": "{{count}} applications directement",
+    "keyHubCompat_one": "{{count}} autre via adresse personnalisée",
+    "keyHubCompat_other": "{{count}} autres via adresse personnalisée",
+    "keyHubDirect_many": "{{count}} applications directement",
+    "keyHubCompat_many": "{{count}} autres via adresse personnalisée"
   },
   "s2": {
     "title": "Rapport de diagnostic",
@@ -202,7 +209,14 @@
     },
     "manualGuide": "Ouvrir le guide de configuration",
     "loadingCapability": "Vérification de la prise en charge de la configuration assistée pour cette application…",
-    "manualOnlyHint": "AiBOX ne peut pas confirmer la configuration automatique pour cette application, ce fournisseur et cet appareil. Suivez le guide pour configurer le fournisseur directement dans l’application."
+    "manualOnlyHint": "AiBOX ne peut pas confirmer la configuration automatique pour cette application, ce fournisseur et cet appareil. Suivez le guide pour configurer le fournisseur directement dans l’application.",
+    "snippetTitle": "Dernière étape : collez ces deux lignes dans l'application",
+    "snippetHint": "TokensHubs est compatible OpenAI : il faut la clé mais aussi l'adresse du serveur. Sans elle, l'app renvoie 401.",
+    "copySnippet": "Copier les deux lignes",
+    "copied": "Copié",
+    "snippetWhere": "À saisir dans {{app}}, sous « fournisseur personnalisé / compatible OpenAI ».",
+    "snippetWhich": "Quelles applications acceptent cette clé ?",
+    "snippetWhichBody": "22 applications le mentionnent, 13 autres fonctionnent avec une adresse personnalisée — soit 35 des applications qui demandent une clé."
   },
   "s6": {
     "title": "Vrai message de test",
@@ -488,15 +502,20 @@
       },
       "google": {
         "name": "Google AI Studio",
-        "desc": "Offre gratuite disponible. Bientôt disponible."
+        "desc": "Gemini de Google — avec un quota gratuit pour essayer."
       },
       "claudeOAuth": {
         "name": "Abonnement Claude",
-        "desc": "Connectez-vous avec votre offre existante, sans clé. Bientôt disponible."
+        "desc": "Connectez-vous avec votre abonnement Claude existant, sans clé API."
       },
       "ollama": {
         "name": "Ollama local",
         "desc": "Gratuit et hors ligne. Nécessite 8 Go de RAM ou plus. Bientôt disponible."
+      },
+      "tokenshub": {
+        "name": "TokensHubs (une clé)",
+        "desc": "Une clé pour tous les grands modèles, paiement au crédit. Compatible OpenAI : toute app où l'on peut saisir une adresse de serveur fonctionne.",
+        "models": "Les modèles sont choisis automatiquement : économiques au quotidien, plus puissants pour les tâches difficiles."
       }
     }
   },

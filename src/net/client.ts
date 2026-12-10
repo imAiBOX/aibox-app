@@ -150,6 +150,15 @@ export interface AppIndex {
    * 缺省 → chips 按 apps[] 中首次出现顺序（旧行为）。
    */
   categoriesOrder?: string[];
+  /**
+   * 「为你推荐」的运营干预（后台 `推荐位` 页改，写回 registry index.json）。
+   *
+   * - `pin`：置顶顺序（仍然是**过滤后**的推荐，不会把无关应用硬塞给新手）
+   * - `hide`：永不推荐（应用本身不下架，完整列表里还能装）
+   *
+   * 缺省 = 纯算法排序（旧版行为）。
+   */
+  recommend?: { pin?: string[]; hide?: string[] };
   apps: AppIndexEntry[];
 }
 

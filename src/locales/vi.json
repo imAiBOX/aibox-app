@@ -76,7 +76,10 @@
     "keyHubTitle": "Một khoá, nhiều ứng dụng",
     "keyHubHint": "Một khoá API dùng được cho nhiều ứng dụng trong số này — cấu hình một lần, dùng lại ở mọi nơi.",
     "keyHubCount_other": "dùng được với {{count}} ứng dụng",
-    "recommendSharedKey": "dùng chung khoá {{provider}} với một ứng dụng bạn đã cài"
+    "recommendSharedKey": "dùng chung khoá {{provider}} với một ứng dụng bạn đã cài",
+    "keyHubCompatHint": "Ngoài {{direct}} ứng dụng ghi rõ {{provider}}, còn {{compat}} ứng dụng nhận địa chỉ tương thích OpenAI (thêm một dòng trong cài đặt).",
+    "keyHubDirect_other": "{{count}} ứng dụng điền trực tiếp",
+    "keyHubCompat_other": "{{count}} ứng dụng khác cần địa chỉ"
   },
   "s2": {
     "title": "Báo cáo kiểm tra",
@@ -196,7 +199,14 @@
     },
     "manualGuide": "Mở hướng dẫn thiết lập",
     "loadingCapability": "Đang kiểm tra xem ứng dụng này có hỗ trợ thiết lập tự động hay không…",
-    "manualOnlyHint": "AiBOX không thể xác nhận thiết lập tự động cho ứng dụng, nhà cung cấp và thiết bị này. Hãy làm theo hướng dẫn để thiết lập nhà cung cấp trực tiếp trong ứng dụng."
+    "manualOnlyHint": "AiBOX không thể xác nhận thiết lập tự động cho ứng dụng, nhà cung cấp và thiết bị này. Hãy làm theo hướng dẫn để thiết lập nhà cung cấp trực tiếp trong ứng dụng.",
+    "snippetTitle": "Bước cuối: dán hai dòng này vào ứng dụng",
+    "snippetHint": "TokensHubs tương thích OpenAI: ngoài khóa còn cần địa chỉ máy chủ. Thiếu địa chỉ sẽ báo 401.",
+    "copySnippet": "Sao chép hai dòng",
+    "copied": "Đã sao chép",
+    "snippetWhere": "Dán vào {{app}} ở mục «nhà cung cấp tùy chỉnh / tương thích OpenAI».",
+    "snippetWhich": "Ứng dụng nào nhận khóa này?",
+    "snippetWhichBody": "22 ứng dụng ghi rõ hỗ trợ; 13 ứng dụng khác chỉ cần nhập địa chỉ — tổng 35 ứng dụng cần khóa."
   },
   "s6": {
     "title": "Tin nhắn thử thật",
@@ -478,15 +488,20 @@
       },
       "google": {
         "name": "Google AI Studio",
-        "desc": "Có gói miễn phí. Sắp ra mắt."
+        "desc": "Gemini chính thức của Google, có hạn mức miễn phí để thử."
       },
       "claudeOAuth": {
         "name": "Gói đăng ký Claude",
-        "desc": "Đăng nhập bằng gói bạn đang có, không cần khoá. Sắp ra mắt."
+        "desc": "Đăng nhập bằng gói Claude bạn đã có, không cần thêm khóa API."
       },
       "ollama": {
         "name": "Ollama cục bộ",
         "desc": "Miễn phí và ngoại tuyến. Cần từ 8 GB RAM. Sắp ra mắt."
+      },
+      "tokenshub": {
+        "name": "TokensHubs (một khóa)",
+        "desc": "Một khóa dùng cho mọi mô hình chính, trả theo tín dụng. Tương thích OpenAI nên ứng dụng nào cho nhập địa chỉ máy chủ đều dùng được.",
+        "models": "Mô hình được chọn tự động: rẻ cho việc hằng ngày, mạnh hơn cho việc khó."
       }
     }
   },

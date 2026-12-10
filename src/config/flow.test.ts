@@ -271,3 +271,62 @@ describe("C4 空远端模型列表", () => {
     expect(wizardModels(w)[0].name).not.toBe(wizardModels(w)[0].id);
   });
 });
+
+/**
+ * 引导式手动（TokensHubs）：AiBOX 写不进它的配置，但**不能**把用户甩到「请手动配置」一句了事。
+ *
+ * 用户手里是聚合 key，少填那行 base URL 打官方地址必然 401 —— 那行地址才是这一步的关键信息。
+ * 所以：capability=manual 也走完 C2→C5，只是 C5 不出「写入」按钮、改出「两行可粘配置」。
+ */
+describe("引导式手动（guidedManual）", () => {
+  it("capability=manual 但 guidedManual → 仍然进 C2（不是 MANUAL 死胡同）", () => {
+    const w = reduceWizard(createWizard(), { type: "PICK", providerId: "tokenshub", capability: "manual" });
+    expect(w.step).toBe("C2");
+    expect(w.providerId).toBe("tokenshub");
+  });
+
+  it("没有 guidedManual 的 manual 应用照旧走 MANUAL", () => {
+    // openai 在 providers.ts 里没有 guidedManual；这里模拟「应用不支持写入」的官方 key 路径
+    const w = reduceWizard(createWizard(), { type: "PICK", providerId: "openai", capability: "manual" });
+    expect(w.step).toBe("MANUAL");
+  });
+
+  it("C2→C3→C4→C5 全通（key 走通用体检，不设假格式）", () => {
+    let w = reduceWizard(createWizard(), { type: "PICK", providerId: "tokenshub", capability: "manual" });
+    w = reduceWizard(w, { type: "NEXT" });
+    expect(w.step).toBe("C3");
+    // 太短 → 拦
+    w = reduceWizard(w, { type: "SET_KEY", key: "abc" });
+    expect(wizardKeyCheck(w)?.ok).toBe(false);
+    w = reduceWizard(w, { type: "NEXT" });
+    expect(w.step).toBe("C3");
+    // 长度正常的串 → 放行。官方没公开 key 格式，所以**故意不做前缀/形态断言**：
+    // 编一个 `sk-th-` 之类的规则，只会在官方换格式时误伤真 key。
+    w = reduceWizard(w, { type: "SET_KEY", key: "a".repeat(64) });
+    expect(wizardKeyCheck(w)?.ok).toBe(true);
+    w = reduceWizard(w, { type: "NEXT" });
+    expect(w.step).toBe("C4");
+    // 不选模型不放行
+    w = reduceWizard(w, { type: "NEXT" });
+    expect(w.step).toBe("C4");
+    w = reduceWizard(w, { type: "SET_MODEL", model: wizardModels(w)[0].id });
+    w = reduceWizard(w, { type: "NEXT" });
+    expect(w.step).toBe("C5");
+    // 引导式手动没有「写入」结果，writeResult 保持 null
+    expect(w.writeResult).toBeNull();
+  });
+
+  it("C5 回退与 C1 重置都正常（key 不残留）", () => {
+    let w = reduceWizard(createWizard(), { type: "PICK", providerId: "tokenshub", capability: "manual" });
+    w = reduceWizard(w, { type: "NEXT" });
+    w = reduceWizard(w, { type: "SET_KEY", key: "b".repeat(64) });
+    w = reduceWizard(w, { type: "NEXT" });
+    w = reduceWizard(w, { type: "SET_MODEL", model: wizardModels(w)[0].id });
+    w = reduceWizard(w, { type: "NEXT" });
+    w = reduceWizard(w, { type: "BACK" });
+    expect(w.step).toBe("C4");
+    w = reduceWizard(w, { type: "PICK", providerId: "openai", capability: "assisted" });
+    expect(w.key).toBe("");
+    expect(w.model).toBeNull();
+  });
+});

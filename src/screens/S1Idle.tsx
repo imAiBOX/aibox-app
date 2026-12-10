@@ -7,7 +7,13 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AppIndex, AppIndexEntry, AppUpdateRow } from "../net/client";
 import { recommendApps } from "../state/recommend";
-import { KEY_HUB_MIN_COVERAGE, keyProviderCoverage, sharedKeyProvider } from "../state/keyHub";
+import {
+  AGGREGATOR_PROVIDERS,
+  KEY_HUB_MIN_COVERAGE,
+  keyCoverage,
+  keyProviderCoverage,
+  sharedKeyProvider,
+} from "../state/keyHub";
 import { isMacPlatform } from "../platform";
 import BoardPanel from "../components/BoardPanel";
 import { useBoard } from "../hooks/useBoard";
@@ -152,10 +158,10 @@ export default function S1Idle({
   const keyHubs = keyProviderCoverage(index?.apps ?? [])
     .filter((h) => h.count >= KEY_HUB_MIN_COVERAGE)
     .slice(0, 4);
-  /** 展开的 key 通吃服务商 → 该 key 能用的应用 */
-  const hubApps = hubOpen
-    ? (index?.apps ?? []).filter((a) => (a.keyProviders ?? []).includes(hubOpen))
-    : [];
+  /** 展开的 key 通吃服务商 → 该 key 能用的应用（直接声明 / 换个地址也能用） */
+  const hubCoverage = hubOpen ? keyCoverage(index?.apps ?? [], hubOpen) : { direct: [], compatible: [] };
+  const hubApps = hubCoverage.direct;
+  const hubCompat = hubCoverage.compatible;
   /** 候选应用与已装应用共用的 key（推荐理由用） */
   const sharedKey = (a: AppIndexEntry): string | null =>
     sharedKeyProvider(a, (index?.apps ?? []).filter((x) => (installedIds ?? []).includes(x.id)));
@@ -164,6 +170,9 @@ export default function S1Idle({
     installedIds: installedIds ?? [],
     limit: 4,
     platform: isMacPlatform() ? "macos" : "windows",
+    // 运营干预（registry 顶层 recommend，后台可改；缺省 = 纯算法排序）
+    pin: index?.recommend?.pin,
+    hide: index?.recommend?.hide,
     // 已装应用用到的 key 服务商 → 候选共用同一 key 时排更前（配一次就够）
     installedKeyProviders: [
       ...new Set(
@@ -370,22 +379,48 @@ export default function S1Idle({
             </h2>
             <p className="mb-3 text-xs leading-relaxed text-aibox-text2">{t("s1.keyHubHint")}</p>
             <div className="flex flex-wrap gap-2">
-              {keyHubs.map((h) => (
-                <button
-                  key={h.provider}
-                  type="button"
-                  onClick={() => setHubOpen(h.provider)}
-                  className="rounded-[4px] border border-aibox-line bg-aibox-bg px-3 py-2 text-left hover:border-aibox-green"
-                >
-                  <span className="block font-mono text-xs text-aibox-text1">{h.provider}</span>
-                  <span className="block text-[10px] text-aibox-text2">
-                    {t("s1.keyHubCount", { count: h.count })}
-                  </span>
-                </button>
-              ))}
+              {keyHubs.map((h) => {
+                // 聚合 key 要多说一句：直接声明之外，还有一批「填个地址就能用」的应用，
+                // 否则用户会拿 22 和 openai 的 30 比，误以为主推的这个覆盖更差。
+                const compat =
+                  (AGGREGATOR_PROVIDERS as readonly string[]).includes(h.provider)
+                    ? keyCoverage(index?.apps ?? [], h.provider).compatible.length
+                    : 0;
+                return (
+                  <button
+                    key={h.provider}
+                    type="button"
+                    onClick={() => setHubOpen(h.provider)}
+                    className="rounded-[4px] border border-aibox-line bg-aibox-bg px-3 py-2 text-left hover:border-aibox-green"
+                  >
+                    <span className="block font-mono text-xs text-aibox-text1">{h.provider}</span>
+                    <span className="block text-[10px] text-aibox-text2">
+                      {t("s1.keyHubDirect", { count: h.count })}
+                    </span>
+                    {compat > 0 && (
+                      <span className="block text-[10px] text-aibox-text2/80">
+                        {t("s1.keyHubCompat", { count: compat })}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
             {hubOpen && (
-              <ul className="mt-3 flex flex-wrap gap-2 border-t border-aibox-line pt-3">
+              <>
+                {hubCompat.length > 0 && (
+                  <p className="mt-3 border-t border-aibox-line pt-3 text-[11px] leading-relaxed text-aibox-text2">
+                    {t("s1.keyHubCompatHint", {
+                      direct: hubApps.length,
+                      compat: hubCompat.length,
+                      provider: hubOpen,
+                    })}
+                  </p>
+                )}
+              </>
+            )}
+            {hubOpen && (
+              <ul className="mt-2 flex flex-wrap gap-2">
                 {(hubApps ?? []).map((a) => (
                   <li key={a.id}>
                     <button
@@ -395,6 +430,24 @@ export default function S1Idle({
                         onSelect(a.id);
                       }}
                       className="rounded-[4px] border border-aibox-line px-2 py-1 font-mono text-[11px] text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
+                    >
+                      {a.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {hubOpen && hubCompat.length > 0 && (
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {hubCompat.map((a) => (
+                  <li key={a.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHubOpen(null);
+                        onSelect(a.id);
+                      }}
+                      className="rounded-[4px] border border-dashed border-aibox-line px-2 py-1 font-mono text-[11px] text-aibox-text2/70 hover:border-aibox-green hover:text-aibox-green"
                     >
                       {a.name}
                     </button>

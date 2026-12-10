@@ -1,6 +1,6 @@
 /**
  * S5 CONFIG 模型配置向导：
- *  C1 选择六卡片等权（推荐=右上角小标签 + 返佣明示，不整卡变色）
+ *  C1 选择路径卡片（推荐=右上角小标签 + 返佣明示，不整卡变色；顺序=推荐顺序）
  *  C2「去哪弄 key」陪跑页（官网入口 + 注册→充值→创建 key 分步占位 + key 安全三条）
  *  C3 粘贴 key（等宽输入 + 即时格式校验，registry keyFormat 真源；人话纠错）
  *  C4 选择模型（registry recommendedModels 短清单 + 一句话 + priceHint）
@@ -114,7 +114,24 @@ export default function S5Config({
 
   const keyCheck = wizardKeyCheck(w);
   const autoWritable = w.step !== "MANUAL" && configCapability(currentCatalog?.profile, appId ?? "", w.providerId ?? "", platform) === "assisted";
+  /** 引导式手动（兼容中转）：AiBOX 写不进配置，但仍然走完整向导，最后给可直接粘的两行 */
+  const guided = provider?.guidedManual === true;
+  /** 能不能走 C2→C5？两种情况都走：能写（assisted）、写不进但有可粘片段（guidedManual） */
+  const canFlow = autoWritable || guided;
   const models = wizardModels(w);
+  const [copied, setCopied] = useState(false);
+  const snippet = provider?.baseUrl
+    ? `OPENAI_API_KEY=${w.key}\nOPENAI_BASE_URL=${provider.baseUrl}`
+    : "";
+  const copySnippet = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(snippet);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }, [snippet]);
 
   // C5 写入（真 invoke / mock 由 client 单一入口决定）
   const doWrite = useCallback(async () => {
@@ -150,10 +167,10 @@ export default function S5Config({
     <div className="flex h-full flex-col gap-4">
       <h1 className="font-display text-xl font-bold text-aibox-cream">{t("s5.title")}</h1>
       <p className="text-sm text-aibox-text2">{t("s5.subtitle")}</p>
-      {w.step !== "C1" && autoWritable && <StepNav step={w.step} />}
+      {w.step !== "C1" && canFlow && <StepNav step={w.step} />}
       {appId && !currentCatalog && <p className="text-xs text-aibox-text2">{t("s5.loadingCapability")}</p>}
 
-      {/* ── C1 选择路径：六卡片等权重 ── */}
+      {/* ── C1 选择路径（顺序即推荐顺序） ── */}
       {w.step === "C1" && (
         <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]">
           {PROVIDERS.map((p) => (
@@ -192,7 +209,7 @@ export default function S5Config({
         </div>
       )}
 
-      {w.step !== "C1" && !autoWritable && provider && (
+      {w.step !== "C1" && !canFlow && provider && (
         <section className="flex flex-col gap-3 rounded-[6px] border border-dashed border-aibox-line bg-aibox-raised p-5">
           <h2 className="font-display text-base font-semibold text-aibox-cream">
             {t(provider.nameKey)} · {t("s5.manualGuide")}
@@ -214,7 +231,7 @@ export default function S5Config({
       )}
 
       {/* ── C2「去哪弄 key」陪跑页 ── */}
-      {w.step === "C2" && autoWritable && provider && (
+      {w.step === "C2" && canFlow && provider && (
         <section className="flex flex-col gap-4">
           <h2 className="font-display text-base font-semibold text-aibox-cream">
             {t("s5.guideTitle")} · {t(provider.nameKey)}
@@ -286,7 +303,7 @@ export default function S5Config({
       )}
 
       {/* ── C3 粘贴 key：等宽 + 即时格式反馈 ── */}
-      {w.step === "C3" && autoWritable && provider && (
+      {w.step === "C3" && canFlow && provider && (
         <section className="flex flex-col gap-3">
           <h2 className="font-display text-base font-semibold text-aibox-cream">
             {t("s5.pasteTitle")} · {t(provider.nameKey)}
@@ -330,7 +347,7 @@ export default function S5Config({
       )}
 
       {/* ── C4 选择模型：registry 推荐短清单 ── */}
-      {w.step === "C4" && autoWritable && provider && (
+      {w.step === "C4" && canFlow && provider && (
         <section className="flex flex-col gap-3">
           <h2 className="font-display text-base font-semibold text-aibox-cream">
             {t("s5.c4Title")}
@@ -378,6 +395,63 @@ export default function S5Config({
               className="rounded-[4px] bg-aibox-green px-5 py-2 font-display text-sm font-semibold text-aibox-bg disabled:cursor-not-allowed disabled:opacity-40"
             >
               {t("s5.write")}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* ── C5（引导式手动）：给两行可直接粘的配置 + 应用教程 ──
+          为什么不是「请手动配置」一句了事：聚合 key 配错地址 = 401，
+          用户最需要的恰恰是那行 base URL。 */}
+      {w.step === "C5" && guided && provider && (
+        <section className="flex flex-col gap-3">
+          <h2 className="font-display text-base font-semibold text-aibox-cream">
+            {t("s5.snippetTitle")}
+          </h2>
+          <p className="text-sm leading-relaxed text-aibox-text2">{t("s5.snippetHint")}</p>
+          <pre className="overflow-x-auto rounded-[6px] border border-aibox-line bg-aibox-bg p-3 font-mono text-xs text-aibox-text1">
+            {`OPENAI_API_KEY=${maskKey(w.key)}\nOPENAI_BASE_URL=${provider.baseUrl}`}
+          </pre>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void copySnippet()}
+              className="rounded-[4px] border border-aibox-green px-4 py-2 font-mono text-xs text-aibox-green hover:bg-aibox-green/10"
+            >
+              {copied ? t("s5.copied") : t("s5.copySnippet")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void openExternal(provider.siteUrl ?? "https://tokenshubs.com/")}
+              className="rounded-[4px] border border-aibox-line px-4 py-2 font-mono text-xs text-aibox-text2 hover:border-aibox-text2"
+            >
+              {t("s5.openSite")}
+            </button>
+            {appId && (
+              <button
+                type="button"
+                onClick={() => void openExternal(appGuideUrl(appId, i18n.resolvedLanguage))}
+                className="rounded-[4px] border border-aibox-line px-4 py-2 font-mono text-xs text-aibox-text2 hover:border-aibox-text2"
+              >
+                {t("s5.manualGuide")}
+              </button>
+            )}
+          </div>
+          <p className="text-xs leading-relaxed text-aibox-text2">{t("s5.snippetWhere", { app: appId ?? "" })}</p>
+          <div className="rounded-[6px] border border-aibox-info/40 bg-aibox-info/5 p-3">
+            <p className="mb-1 font-display text-sm font-semibold text-aibox-info">
+              {t("s5.snippetWhich")}
+            </p>
+            <p className="text-sm text-aibox-text1">{t("s5.snippetWhichBody")}</p>
+          </div>
+          <div className="mt-1 flex justify-between">
+            <BackBtn onClick={() => dispatch({ type: "BACK" })} />
+            <button
+              type="button"
+              onClick={finish}
+              className="rounded-[4px] bg-aibox-green px-5 py-2 font-display text-sm font-semibold text-aibox-bg"
+            >
+              {t("s5.toVerify")}
             </button>
           </div>
         </section>

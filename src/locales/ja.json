@@ -76,7 +76,10 @@
     "keyHubTitle": "1 つのキーで多くのアプリ",
     "keyHubHint": "1 つの API キーをこれらのアプリで共通に使えます。一度設定すれば、どこでも再利用できます。",
     "keyHubCount_other": "{{count}} 件のアプリで使えます",
-    "recommendSharedKey": "インストール済みのアプリと {{provider}} キーを共有します"
+    "recommendSharedKey": "インストール済みのアプリと {{provider}} キーを共有します",
+    "keyHubCompatHint": "「{{provider}}」を明示対応する {{direct}} 個以外に、接続先を指定できるアプリが {{compat}} 個あります（設定に1行追加するだけ）。",
+    "keyHubDirect_other": "{{count}} のアプリに直接入力可",
+    "keyHubCompat_other": "ほか {{count}} は接続先の指定で利用可"
   },
   "s2": {
     "title": "チェック結果",
@@ -196,7 +199,14 @@
     },
     "manualGuide": "セットアップガイドを開く",
     "loadingCapability": "このアプリが自動セットアップに対応しているか確認しています…",
-    "manualOnlyHint": "このアプリ・プロバイダー・デバイスの組み合わせでは自動セットアップを確認できません。ガイドに従って、アプリ内でプロバイダーを直接設定してください。"
+    "manualOnlyHint": "このアプリ・プロバイダー・デバイスの組み合わせでは自動セットアップを確認できません。ガイドに従って、アプリ内でプロバイダーを直接設定してください。",
+    "snippetTitle": "最後の手順：この2行をアプリに入力",
+    "snippetHint": "TokensHubs は OpenAI 互換です。キーだけでなく接続先（base URL）も必要で、無いと 401 になります。",
+    "copySnippet": "2行をコピー",
+    "copied": "コピーしました",
+    "snippetWhere": "{{app}} の「カスタム / OpenAI 互換プロバイダー」に入力してください。",
+    "snippetWhich": "このキーが使えるアプリは？",
+    "snippetWhichBody": "22 のアプリが明示対応。さらに 13 は接続先を入れるだけで使え、キーが必要なアプリ 35 のうち全部で使えます。"
   },
   "s6": {
     "title": "実際のテストメッセージ",
@@ -478,15 +488,20 @@
       },
       "google": {
         "name": "Google AI Studio",
-        "desc": "無料枠あり。近日公開。"
+        "desc": "Google 公式の Gemini。無料枠があるので、まず無料で試せます。"
       },
       "claudeOAuth": {
         "name": "Claude サブスクリプション",
-        "desc": "既存のプランでログインでき、キーは不要。近日公開。"
+        "desc": "すでに契約している Claude のサブスクでログイン。API キーは不要です。"
       },
       "ollama": {
         "name": "ローカル Ollama",
         "desc": "無料でオフライン動作。8 GB 以上のメモリが必要。近日公開。"
+      },
+      "tokenshub": {
+        "name": "TokensHubs（1つのキー）",
+        "desc": "主要モデルを1つのキーで。クレジット課金で、OpenAI 互換なので接続先を指定できるアプリならどれでも使えます。",
+        "models": "モデルは自動で振り分け：普段の会話は安いもの、難しい作業は強いもの。"
       }
     }
   },

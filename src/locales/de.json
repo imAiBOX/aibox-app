@@ -79,7 +79,12 @@
     "keyHubHint": "Ein einziger API-Schlüssel funktioniert in vielen dieser Apps – einmal hinterlegen, überall wiederverwenden.",
     "keyHubCount_one": "funktioniert mit {{count}} App",
     "keyHubCount_other": "funktioniert mit {{count}} Apps",
-    "recommendSharedKey": "teilt den {{provider}}-Schlüssel mit einer bereits installierten App"
+    "recommendSharedKey": "teilt den {{provider}}-Schlüssel mit einer bereits installierten App",
+    "keyHubCompatHint": "Neben den {{direct}} Apps mit direkter {{provider}}-Unterstützung akzeptieren {{compat}} weitere eine eigene OpenAI-kompatible Adresse (eine Zeile in den Einstellungen).",
+    "keyHubDirect_one": "{{count}} App direkt eintragbar",
+    "keyHubDirect_other": "{{count}} Apps direkt eintragbar",
+    "keyHubCompat_one": "{{count}} weitere mit eigener Adresse",
+    "keyHubCompat_other": "{{count}} weitere mit eigener Adresse"
   },
   "s2": {
     "title": "Prüfbericht",
@@ -199,7 +204,14 @@
     },
     "manualGuide": "Einrichtungsanleitung öffnen",
     "loadingCapability": "Es wird geprüft, ob diese App die geführte Einrichtung unterstützt…",
-    "manualOnlyHint": "AiBOX kann die automatische Einrichtung für diese App, diesen Anbieter und dieses Gerät nicht bestätigen. Folgen Sie der Anleitung und richten Sie den Anbieter direkt in der App ein."
+    "manualOnlyHint": "AiBOX kann die automatische Einrichtung für diese App, diesen Anbieter und dieses Gerät nicht bestätigen. Folgen Sie der Anleitung und richten Sie den Anbieter direkt in der App ein.",
+    "snippetTitle": "Letzter Schritt: diese zwei Zeilen in die App eintragen",
+    "snippetHint": "TokensHubs ist OpenAI-kompatibel – neben dem Schlüssel braucht die App die Server-Adresse. Ohne sie kommt 401.",
+    "copySnippet": "Beide Zeilen kopieren",
+    "copied": "Kopiert",
+    "snippetWhere": "Trage beides in {{app}} unter „eigener / OpenAI-kompatibler Anbieter“ ein.",
+    "snippetWhich": "Welche Apps akzeptieren diesen Schlüssel?",
+    "snippetWhichBody": "22 Apps nennen ihn ausdrücklich, 13 weitere funktionieren mit eigener Adresse – also 35 der Apps, die einen Schlüssel brauchen."
   },
   "s6": {
     "title": "Echte Testnachricht",
@@ -483,15 +495,20 @@
       },
       "google": {
         "name": "Google AI Studio",
-        "desc": "Kostenlose Stufe verfügbar. Demnächst."
+        "desc": "Googles eigenes Gemini – mit kostenlosem Kontingent zum Ausprobieren."
       },
       "claudeOAuth": {
         "name": "Claude-Abo",
-        "desc": "Melden Sie sich mit Ihrem bestehenden Tarif an, kein Schlüssel nötig. Demnächst."
+        "desc": "Mit dem vorhandenen Claude-Abo anmelden – kein zusätzlicher API-Schlüssel."
       },
       "ollama": {
         "name": "Lokales Ollama",
         "desc": "Kostenlos und offline. Braucht mindestens 8 GB Arbeitsspeicher. Demnächst."
+      },
+      "tokenshub": {
+        "name": "TokensHubs (ein Schlüssel)",
+        "desc": "Ein Schlüssel für alle gängigen Modelle, Abrechnung per Guthaben. OpenAI-kompatibel – jede App mit eigener Server-Adresse funktioniert.",
+        "models": "Modelle werden automatisch gewählt: günstig für den Alltag, stärker für schwierige Aufgaben."
       }
     }
   },
