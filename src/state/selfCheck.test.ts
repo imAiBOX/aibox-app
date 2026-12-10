@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pathRow, versionRow } from "./selfCheck";
+import { pathRow, platformDataPaths, versionRow } from "./selfCheck";
 
 describe("升级后自检 · 数据目录行", () => {
   it("未声明数据目录 → 说清楚「没有声明」，不装作检查过", () => {
@@ -34,5 +34,27 @@ describe("升级后自检 · 版本行", () => {
 
   it("probe 没确认（present/unconfirmed）→ 警告 + 让用户打开一次", () => {
     expect(versionRow(false)).toEqual({ tone: "warn", key: "s8.selfCheckVersionUnverified" });
+  });
+});
+
+describe("platformDataPaths", () => {
+  const all = ["~/SillyTavern", "~/Library/Application Support/SillyTavern", "~/AppData/Roaming/SillyTavern"];
+
+  it("macOS 上不列 Windows 路径（否则必然「找不到」，用户以为数据丢了）", () => {
+    expect(platformDataPaths(all, "macOS")).toEqual(["~/SillyTavern", "~/Library/Application Support/SillyTavern"]);
+  });
+
+  it("Windows 上不列 macOS 路径", () => {
+    expect(platformDataPaths(all, "windows")).toEqual(["~/SillyTavern", "~/AppData/Roaming/SillyTavern"]);
+  });
+
+  it("平台未知 → 原样返回（不猜、不替用户删路径）", () => {
+    expect(platformDataPaths(all, undefined)).toEqual(all);
+    expect(platformDataPaths(all, "")).toEqual(all);
+  });
+
+  it("认盘符、%USERPROFILE%、Program Files 三种 Windows 写法", () => {
+    const w = ["C:\\Users\\me\\AppData\\X", "D:/data/X", "%USERPROFILE%\\X", "C:/Program Files/X"];
+    expect(platformDataPaths(w, "macos")).toEqual([]);
   });
 });

@@ -10,6 +10,7 @@ import { api, type SignatureInfo } from "../net/client";
 import UpgradeSelfCheck from "../components/UpgradeSelfCheck";
 import BoardPanel from "../components/BoardPanel";
 import { useBoard } from "../hooks/useBoard";
+import { platformDataPaths } from "../state/selfCheck";
 
 export default function S7Done({
   state,
@@ -30,8 +31,12 @@ export default function S7Done({
   const boardItem = useBoard(lang, "done-footer");
   /** 「打开文件夹」失败（后端只允许打开家目录内的路径）→ 可见提示，别让按钮像坏了 */
   const [revealErr, setRevealErr] = useState(false);
-  /** 数据目录（可能为空：registry 未声明 maintenance.dataPaths） */
-  const paths = dataPaths ?? [];
+  /**
+   * 数据目录（可能为空：registry 未声明 maintenance.dataPaths）。
+   * 按当前系统过滤：app 级 dataPaths 常把两个平台的路径一起写上，另一个系统的目录
+   * 在本机必然「不存在」，列进「找不到」只会让用户以为数据丢了。
+   */
+  const paths = platformDataPaths(dataPaths ?? [], state.scan?.os.platform);
   /** 签名状态（macOS 才会有值；查不出/非 mac = null → 不提示） */
   const [sig, setSig] = useState<SignatureInfo | null>(null);
   const [sigOpen, setSigOpen] = useState(false);
