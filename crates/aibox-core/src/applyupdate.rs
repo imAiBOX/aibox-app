@@ -1363,31 +1363,42 @@ pub fn run_helper_with(plan: &ApplyPlan, root: &Path, host: &mut dyn HelperHost)
         );
     }
 
-    // ⑦ 确认：pending 打勾、删备份与暂存、留日志
-    let confirmed = json!({
-        "version": plan.version,
-        "target": plan.target,
-        "old": plan.old,
-        "appliedAtMs": launched_at,
-        "confirmedAtMs": host.now_ms(),
-    });
-    let _ = fsops::write_json_atomic(&pending_path(root), &confirmed);
-    let _ = std::fs::remove_file(apply_path(root));
-    // ⑦' 留住上一版（D1 版本回退的数据来源）：把本来要删的 `.old` 搬进 `versions/`。
+    // ⑦' 留住上一版（D1 版本回退的唯一数据来源）：把本来要删的 `.old` 搬进 `versions/`。
+    // **必须在写 pending 之前做** —— 新版本 8s 后自己调 `confirm_boot_at`，那边拿不到快照就会
+    // 直接 `remove_any(.old)`；先写 pending 等于把 `.old` 交给一个可能先跑到的进程去删
+    //（真机实测：帮忙进程走到这里时 `.old` 已经没了，回退入口永远显示「还没有保留可退回的版本」）。
     // 退版流程（downgrade）本身不产生新快照 —— 快照是一次性的，用过即弃。
     if !plan.downgrade && !plan.previous_version.trim().is_empty() {
-        if let Some(snap) = snapshot_previous_at(
+        match snapshot_previous_at(
             root,
             &plan.previous_version,
             Path::new(&plan.old),
             &plan.version,
         ) {
-            host.log(&format!(
+            Some(snap) => host.log(&format!(
                 "kept previous build {} at {} ({} bytes)",
                 snap.version, snap.path, snap.size
-            ));
+            )),
+            None => host.log(&format!(
+                "could not keep previous build {} ({}); rollback will be unavailable",
+                plan.previous_version, plan.old
+            )),
         }
     }
+
+    // ⑦ 确认：pending 打勾、删备份与暂存、留日志
+    // `previousVersion` 要给 `confirm_boot_at`：它负责清 `.old`，只有留了版本号才可能在
+    // 帮忙进程没能存下快照时补一份（双保险）。
+    let confirmed = json!({
+        "version": plan.version,
+        "target": plan.target,
+        "old": plan.old,
+        "previousVersion": plan.previous_version,
+        "appliedAtMs": launched_at,
+        "confirmedAtMs": host.now_ms(),
+    });
+    let _ = fsops::write_json_atomic(&pending_path(root), &confirmed);
+    let _ = std::fs::remove_file(apply_path(root));
     if plan.downgrade {
         // 挡住「自动更新又把刚退掉的那版装回来」——否则这次回退等于白点（详见该函数注释）
         let quieted = if plan.settings_path.trim().is_empty() {
@@ -2432,6 +2443,12 @@ mod tests {
         assert!(!Path::new(&plan.staged).exists(), "已安装的暂存产物应清掉");
         let pending: Value = read_json(&pending_path(&root)).unwrap();
         assert!(!pending["confirmedAtMs"].is_null(), "pending 应打勾");
+        // `previousVersion` 必须落盘：新版本确认启动时靠它补一份快照（双保险）
+        assert_eq!(pending["previousVersion"], "9.9.8");
+        // 快照要在 `.old` 被删之前存下来 —— 否则「退回上一版」永远没东西可退
+        let snap = latest_snapshot_at(&root).expect("升级成功应留住上一版");
+        assert_eq!(snap.version, "9.9.8");
+        assert_eq!(std::fs::read(&snap.path).unwrap(), b"old-build");
         let _ = std::fs::remove_dir_all(&root);
     }
 
