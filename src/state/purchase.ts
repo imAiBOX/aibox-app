@@ -129,6 +129,8 @@ export function purchaseErrorKey(code?: string | null): string {
     case "LICENSE_RATE_LIMITED":
       return "license.errRateLimited";
     case "LICENSE_UNAVAILABLE":
+      // 服务端说「不开放」≠ 网络不通：两句不能共用一条（共用会让人以为自己断网了）
+      return "license.purchaseUnavailable";
     case "LICENSE_HTTP_ERROR":
       return "license.errUnavailable";
     case "LICENSE_BAD_TOKEN":

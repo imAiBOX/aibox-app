@@ -225,7 +225,9 @@ describe("购买流程：展示判定", () => {
 
   it("错误码 → 人话，未知码落通用失败（不把码当说明）", () => {
     expect(purchaseErrorKey("LICENSE_RATE_LIMITED")).toBe("license.errRateLimited");
-    expect(purchaseErrorKey("LICENSE_UNAVAILABLE")).toBe("license.errUnavailable");
+    // 「不开放」与「连不上」必须分开说（共用一句话会误导）
+    expect(purchaseErrorKey("LICENSE_UNAVAILABLE")).toBe("license.purchaseUnavailable");
+    expect(purchaseErrorKey("LICENSE_HTTP_ERROR")).toBe("license.errUnavailable");
     expect(purchaseErrorKey("LICENSE_BAD_REQUEST")).toBe("license.errBadRequest");
     expect(purchaseErrorKey("WHATEVER")).toBe("license.errFailed");
     expect(purchaseErrorKey(undefined)).toBe("license.errFailed");
