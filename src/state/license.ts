@@ -24,8 +24,13 @@ export const LICENSE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /** 闸门拒绝的机器码（Rust `CoreError.code`）。 */
 export const LICENSE_REQUIRED = "LICENSE_REQUIRED";
 
-/** 「如何取得邀請碼」（支付还没上线前的唯一诚实路径：申请表 + Telegram）。 */
-export const GET_CODE_URL = "https://aibox.im/get-code";
+/**
+ * 「如何取得邀請碼」——指向站点的反馈/联系页（真的有人看的地方）。
+ *
+ * 为什么不是专门的 `/get-code` 申请表页：申请表要后端收单 + 反滥用，属于支付那一批（P2）。
+ * 现在链到一个不存在的页面 = 点了没反应，比没有链接更糟；反馈页是当前唯一真实的联系通道。
+ */
+export const GET_CODE_URL = "https://aibox.im/feedback";
 
 /** 静默校验间隔（只在界面上做「多久没校验过」的说明，判定在 Rust）。 */
 export const VERIFY_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;

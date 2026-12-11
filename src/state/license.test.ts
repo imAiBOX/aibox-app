@@ -61,7 +61,7 @@ describe("邀请码：输入归一化与格式判定", () => {
     expect(LICENSE_ALPHABET).toHaveLength(32);
     for (const c of ["O", "I", "0", "1"]) expect(LICENSE_ALPHABET).not.toContain(c);
     expect(LICENSE_CODE_LEN).toBe(8);
-    expect(GET_CODE_URL).toBe("https://aibox.im/get-code");
+    expect(GET_CODE_URL).toBe("https://aibox.im/feedback");
   });
 });
 
