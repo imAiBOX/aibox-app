@@ -99,6 +99,8 @@ export function progress(s: MachineState): { done: number; total: number; pct: n
 const NON_RETRYABLE_CODES: ReadonlySet<string> = new Set([
   "TASK_TARGET_MISSING",
   "PROBE_VERSION_UNCONFIRMED",
+  // 未啟用：重跑一遍还是同一个拒绝 —— 该做的是去输邀请码，不是重试
+  "LICENSE_REQUIRED",
 ]);
 
 /** 该错误码「再试一次」是否有意义（纯函数，名单见上） */

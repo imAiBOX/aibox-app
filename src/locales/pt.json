@@ -869,5 +869,37 @@
     "sponsored": "Patrocinado",
     "openLink": "Abrir link"
   },
-  "batch.summaryWhy": "Motivo: {{why}}"
+  "batch.summaryWhy": "Motivo: {{why}}",
+  "license": {
+    "title": "Ativação",
+    "tab": "Ativação",
+    "inactive": "Não ativado",
+    "active": "Ativado",
+    "intro": "O AiBOX precisa de um código de convite para instalar, atualizar ou iniciar aplicativos. A navegação continua disponível.",
+    "codeLabel": "Código de convite",
+    "codePlaceholder": "Código de 8 caracteres",
+    "activate": "Ativar",
+    "activating": "Ativando…",
+    "restore": "Esta máquina já foi ativada",
+    "restoring": "Restaurando…",
+    "howToGet": "Como obter um código de convite",
+    "activeTail": "Ativado · termina em {{tail}}",
+    "activeDesc": "Ao mudar de máquina ou reinstalar o sistema, é preciso desvincular o dispositivo antigo no painel primeiro.",
+    "weakHint": "Não foi possível obter a impressão digital de hardware nesta máquina, então um ID de instalação é usado no lugar. Trocar a placa-mãe ou reinstalar o sistema pode exigir nova ativação.",
+    "bannerText": "Agora só é possível visualizar: instalar, atualizar e alterar exigem ativação.",
+    "bannerAction": "Inserir código de convite",
+    "errBadCode": "Códigos de convite têm 8 caracteres e nunca contêm O, I, 0 ou 1.",
+    "errInvalidCode": "Esse código de convite não existe. Verifique novamente.",
+    "errCodeUsed": "Este código de convite já foi usado.",
+    "errRevoked": "Este código de convite foi revogado.",
+    "errDeviceActive": "Esta máquina já está ativada — não precisa de código.",
+    "errRateLimited": "Tentativas demais. Aguarde um pouco e tente novamente.",
+    "errBadRequest": "A solicitação de ativação foi rejeitada.",
+    "errNotBound": "Esta máquina não tem registro de ativação.",
+    "errNotFound": "Registro de ativação não encontrado.",
+    "errMismatch": "Este código está vinculado a outro dispositivo.",
+    "errUnavailable": "Não foi possível alcançar o serviço de ativação. Verifique a conexão e tente novamente.",
+    "errRequired": "Esta ação exige ativação primeiro.",
+    "errFailed": "Falha na ativação. Tente novamente mais tarde."
+  }
 }

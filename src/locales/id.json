@@ -811,5 +811,37 @@
     "sponsored": "Bersponsor",
     "openLink": "Buka tautan"
   },
-  "batch.summaryWhy": "Alasan: {{why}}"
+  "batch.summaryWhy": "Alasan: {{why}}",
+  "license": {
+    "title": "Aktivasi",
+    "tab": "Aktivasi",
+    "inactive": "Belum diaktifkan",
+    "active": "Sudah diaktifkan",
+    "intro": "AiBOX memerlukan kode undangan sebelum dapat memasang, meningkatkan, atau menjalankan aplikasi. Menjelajah tetap bisa.",
+    "codeLabel": "Kode undangan",
+    "codePlaceholder": "Kode 8 karakter",
+    "activate": "Aktifkan",
+    "activating": "Mengaktifkan…",
+    "restore": "Mesin ini pernah diaktifkan",
+    "restoring": "Memulihkan…",
+    "howToGet": "Cara mendapatkan kode undangan",
+    "activeTail": "Aktif · akhiran {{tail}}",
+    "activeDesc": "Saat pindah mesin atau memasang ulang sistem, perangkat lama harus dilepas dulu di dasbor.",
+    "weakHint": "Sidik jari perangkat keras tidak tersedia di mesin ini, jadi ID pemasangan dipakai sebagai gantinya. Mengganti motherboard atau memasang ulang sistem mungkin memerlukan aktivasi lagi.",
+    "bannerText": "Saat ini hanya bisa melihat: pemasangan, peningkatan, dan perubahan perlu aktivasi.",
+    "bannerAction": "Masukkan kode undangan",
+    "errBadCode": "Kode undangan terdiri dari 8 karakter dan tidak pernah memuat O, I, 0, atau 1.",
+    "errInvalidCode": "Kode undangan itu tidak ada. Periksa kembali.",
+    "errCodeUsed": "Kode undangan ini sudah dipakai.",
+    "errRevoked": "Kode undangan ini sudah dicabut.",
+    "errDeviceActive": "Mesin ini sudah diaktifkan — tidak perlu kode.",
+    "errRateLimited": "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.",
+    "errBadRequest": "Permintaan aktivasi ditolak.",
+    "errNotBound": "Mesin ini belum punya catatan aktivasi.",
+    "errNotFound": "Catatan aktivasi tidak ditemukan.",
+    "errMismatch": "Kode ini terikat ke perangkat lain.",
+    "errUnavailable": "Tidak dapat menghubungi layanan aktivasi. Periksa koneksi lalu coba lagi.",
+    "errRequired": "Tindakan ini perlu aktivasi lebih dulu.",
+    "errFailed": "Aktivasi gagal. Coba lagi nanti."
+  }
 }

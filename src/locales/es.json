@@ -869,5 +869,37 @@
     "sponsored": "Patrocinado",
     "openLink": "Abrir enlace"
   },
-  "batch.summaryWhy": "Motivo: {{why}}"
+  "batch.summaryWhy": "Motivo: {{why}}",
+  "license": {
+    "title": "Activación",
+    "tab": "Activación",
+    "inactive": "Sin activar",
+    "active": "Activado",
+    "intro": "AiBOX necesita un código de invitación para instalar, actualizar o iniciar aplicaciones. Explorar sigue disponible.",
+    "codeLabel": "Código de invitación",
+    "codePlaceholder": "Código de 8 caracteres",
+    "activate": "Activar",
+    "activating": "Activando…",
+    "restore": "Esta máquina ya se activó antes",
+    "restoring": "Restaurando…",
+    "howToGet": "Cómo obtener un código de invitación",
+    "activeTail": "Activado · termina en {{tail}}",
+    "activeDesc": "Al cambiar de máquina o reinstalar el sistema, primero hay que desvincular el dispositivo antiguo en el panel.",
+    "weakHint": "En esta máquina no hay huella de hardware disponible, así que se usa un identificador de instalación. Cambiar la placa base o reinstalar el sistema puede requerir activar de nuevo.",
+    "bannerText": "Por ahora solo se puede ver: instalar, actualizar y modificar requieren activación.",
+    "bannerAction": "Introducir código de invitación",
+    "errBadCode": "Los códigos de invitación tienen 8 caracteres y nunca contienen O, I, 0 ni 1.",
+    "errInvalidCode": "Ese código de invitación no existe. Compruébalo otra vez.",
+    "errCodeUsed": "Este código de invitación ya se usó.",
+    "errRevoked": "Este código de invitación fue revocado.",
+    "errDeviceActive": "Esta máquina ya está activada — no hace falta código.",
+    "errRateLimited": "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
+    "errBadRequest": "La solicitud de activación fue rechazada.",
+    "errNotBound": "Esta máquina no tiene registro de activación.",
+    "errNotFound": "No se encontró el registro de activación.",
+    "errMismatch": "Este código está vinculado a otro dispositivo.",
+    "errUnavailable": "No se pudo contactar con el servicio de activación. Revisa la conexión y vuelve a intentarlo.",
+    "errRequired": "Esta acción requiere activación primero.",
+    "errFailed": "La activación falló. Inténtalo más tarde."
+  }
 }

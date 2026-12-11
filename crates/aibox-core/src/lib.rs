@@ -30,6 +30,7 @@
 //! | [`uiprefs`] | UI 偏好（`settings.json` → `ui.lang`；13 语种 id 校验 + 归一化） |
 //! | [`board`] | 公告 / 广告的本地缓存（`~/.aibox/board.json`，64 KiB 上限 + 形状校验） |
 //! | [`appsig`] | macOS 应用签名 / 公证状态（未签名应用的「第一次怎么打开」提示） |
+//! | [`license`] | 邀请码 / 激活码：设备指纹（只上行 SHA-256）、本地状态、激活/恢复/7 天静默校验、命令层闸门 |
 
 pub mod appsig;
 pub mod applyupdate;
@@ -42,6 +43,7 @@ pub mod diagzip;
 pub mod download;
 pub mod exec;
 pub mod fsops;
+pub mod license;
 pub mod manage;
 mod manage_paths;
 pub mod manage_policy;

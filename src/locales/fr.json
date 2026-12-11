@@ -869,5 +869,37 @@
     "sponsored": "Sponsorisé",
     "openLink": "Ouvrir le lien"
   },
-  "batch.summaryWhy": "Raison : {{why}}"
+  "batch.summaryWhy": "Raison : {{why}}",
+  "license": {
+    "title": "Activation",
+    "tab": "Activation",
+    "inactive": "Non activé",
+    "active": "Activé",
+    "intro": "AiBOX a besoin d'un code d'invitation pour installer, mettre à jour ou lancer des applications. La navigation reste disponible.",
+    "codeLabel": "Code d'invitation",
+    "codePlaceholder": "Code de 8 caractères",
+    "activate": "Activer",
+    "activating": "Activation…",
+    "restore": "Cette machine a déjà été activée",
+    "restoring": "Restauration…",
+    "howToGet": "Comment obtenir un code d'invitation",
+    "activeTail": "Activé · se termine par {{tail}}",
+    "activeDesc": "En cas de changement de machine ou de réinstallation du système, l'ancien appareil doit d'abord être détaché dans le tableau de bord.",
+    "weakHint": "Aucune empreinte matérielle n'est disponible sur cette machine : un identifiant d'installation est utilisé à la place. Changer la carte mère ou réinstaller le système peut nécessiter une nouvelle activation.",
+    "bannerText": "Pour l'instant, consultation seule : installer, mettre à jour et modifier nécessitent une activation.",
+    "bannerAction": "Saisir le code d'invitation",
+    "errBadCode": "Les codes d'invitation font 8 caractères et ne contiennent jamais O, I, 0 ou 1.",
+    "errInvalidCode": "Ce code d'invitation n'existe pas. Vérifiez-le à nouveau.",
+    "errCodeUsed": "Ce code d'invitation a déjà été utilisé.",
+    "errRevoked": "Ce code d'invitation a été révoqué.",
+    "errDeviceActive": "Cette machine est déjà activée — aucun code nécessaire.",
+    "errRateLimited": "Trop de tentatives. Patientez un instant puis réessayez.",
+    "errBadRequest": "La demande d'activation a été refusée.",
+    "errNotBound": "Cette machine n'a aucun enregistrement d'activation.",
+    "errNotFound": "Enregistrement d'activation introuvable.",
+    "errMismatch": "Ce code est lié à un autre appareil.",
+    "errUnavailable": "Impossible de joindre le service d'activation. Vérifiez votre connexion puis réessayez.",
+    "errRequired": "Cette action nécessite d'abord une activation.",
+    "errFailed": "L'activation a échoué. Réessayez plus tard."
+  }
 }

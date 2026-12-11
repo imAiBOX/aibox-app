@@ -811,5 +811,37 @@
     "sponsored": "스폰서",
     "openLink": "링크 열기"
   },
-  "batch.summaryWhy": "이유: {{why}}"
+  "batch.summaryWhy": "이유: {{why}}",
+  "license": {
+    "title": "인증",
+    "tab": "인증",
+    "inactive": "미인증",
+    "active": "인증됨",
+    "intro": "AiBOX에서 앱을 설치·업그레이드·실행하려면 초대 코드가 필요합니다. 둘러보기는 그대로 사용할 수 있습니다.",
+    "codeLabel": "초대 코드",
+    "codePlaceholder": "8자리 초대 코드",
+    "activate": "인증하기",
+    "activating": "인증 중…",
+    "restore": "이 컴퓨터는 이전에 인증했습니다",
+    "restoring": "복원 중…",
+    "howToGet": "초대 코드 받는 방법",
+    "activeTail": "인증됨 · 끝자리 {{tail}}",
+    "activeDesc": "다른 컴퓨터로 옮기거나 운영체제를 다시 설치한 경우에는 먼저 관리 화면에서 이전 기기를 해제해야 합니다.",
+    "weakHint": "이 컴퓨터에서는 하드웨어 지문을 가져올 수 없어 설치 ID로 대신합니다. 메인보드를 교체하거나 운영체제를 다시 설치하면 다시 인증해야 할 수 있습니다.",
+    "bannerText": "지금은 보기만 가능합니다. 설치·업그레이드·설정 변경에는 인증이 필요합니다.",
+    "bannerAction": "초대 코드 입력",
+    "errBadCode": "초대 코드는 8자리이며 O, I, 0, 1은 포함되지 않습니다.",
+    "errInvalidCode": "해당 초대 코드가 없습니다. 다시 확인해 주세요.",
+    "errCodeUsed": "이미 사용된 초대 코드입니다.",
+    "errRevoked": "사용 중지된 초대 코드입니다.",
+    "errDeviceActive": "이 컴퓨터는 이미 인증되었습니다. 코드가 필요하지 않습니다.",
+    "errRateLimited": "시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+    "errBadRequest": "인증 요청이 거부되었습니다.",
+    "errNotBound": "이 컴퓨터에는 인증 기록이 없습니다.",
+    "errNotFound": "인증 기록을 찾을 수 없습니다.",
+    "errMismatch": "이 코드는 다른 기기에 연결되어 있습니다.",
+    "errUnavailable": "인증 서버에 연결할 수 없습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.",
+    "errRequired": "이 작업에는 먼저 인증이 필요합니다.",
+    "errFailed": "인증에 실패했습니다. 잠시 후 다시 시도해 주세요."
+  }
 }

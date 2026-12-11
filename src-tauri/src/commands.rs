@@ -17,14 +17,16 @@ use aibox_core::config::{self, ConfigWriteInput, ConfigWriteResult};
 use aibox_core::diagzip;
 use aibox_core::download::{self, DownloadSpec};
 use aibox_core::exec::{self, ExecKind, ExecSpec};
+use aibox_core::license;
 use aibox_core::manage::{self, BackupOutcome, ManifestEntry, RemoveOutcome};
 use aibox_core::manage_policy::MaintenancePolicy;
 use aibox_core::matrix::{self, ProbeTarget};
-use aibox_core::probe::{self, ProbeSpec};
 use aibox_core::prefetch::{self, PrefetchStatus};
+use aibox_core::probe::{self, ProbeSpec};
 use aibox_core::restore::{self, BackupRecord, RestoreOutcome, RestorePlan};
 use aibox_core::scan::{self, ScanReport};
 use aibox_core::selfupdate;
+use aibox_core::telemetry;
 use aibox_core::update::{self, UpdateInfo};
 use aibox_core::verify_send::{self, VerifyInput, VerifyResult};
 use aibox_core::{paths, registry};
@@ -339,6 +341,7 @@ pub async fn download_start(
     size_bytes: Option<u64>,
     skip_channels: Option<Vec<String>>,
 ) -> Cmd<String> {
+    require_license().map_err(CommandError::from)?;
     if id.trim().is_empty() {
         return Err(CommandError::new(
             "DOWNLOAD_BAD_ID",
@@ -618,6 +621,7 @@ pub async fn exec_install(
     requires_python: Option<String>,
     requires_node: Option<String>,
 ) -> Cmd<Value> {
+    require_license().map_err(CommandError::from)?;
     let _ = probe; // probe 阶段由 TS 调 probe_run（四阶段之一，不在 install 内联执行）
     let kind = ExecKind::parse(&kind).map_err(CommandError::from)?;
     let spec = ExecSpec {
@@ -741,6 +745,7 @@ pub async fn config_write(
     #[allow(non_snake_case)]
     targetPath: Option<String>,
 ) -> Cmd<ConfigWriteResult> {
+    require_license().map_err(CommandError::from)?;
     config::reject_legacy_target(targetPath.as_deref()).map_err(CommandError::from)?;
     let input = ConfigWriteInput {
         app_id,
@@ -951,6 +956,7 @@ pub async fn check_app_updates() -> Cmd<Vec<update::AppUpdateRow>> {
 /// 与登记**同一时机**发一条匿名 `install` 事件（后台线程，失败静默、不阻塞安装流程）。
 #[tauri::command]
 pub async fn install_record(app_id: String, version: Option<String>) -> Cmd<String> {
+    require_license().map_err(CommandError::from)?;
     let out = blocking(move || aibox_core::scan::record_install(&app_id, version.as_deref())).await?;
     aibox_core::telemetry::spawn_send(aibox_core::telemetry::TelemetryEvent::Install);
     Ok(out)
@@ -963,6 +969,7 @@ pub async fn install_record(app_id: String, version: Option<String>) -> Cmd<Stri
 /// 只碰声明路径，绝不越界。
 #[tauri::command]
 pub async fn manage_backup(app_id: String, data_paths: Vec<String>) -> Cmd<BackupOutcome> {
+    require_license().map_err(CommandError::from)?;
     blocking(move || {
         let policy = MaintenancePolicy::fetch(&app_id)?;
         policy.confirm_backup(&data_paths)?;
@@ -1261,6 +1268,7 @@ pub async fn prefetch_set(enabled: bool) -> Cmd<PrefetchState> {
 /// - 全程 best-effort：失败/取消 → 静默状态码，下轮 4h 再试；不 emit 任何事件
 #[tauri::command]
 pub async fn prefetch_start(app_id: String) -> Cmd<PrefetchOutcome> {
+    require_license().map_err(CommandError::from)?;
     blocking(move || {
         let id = app_id.trim().to_string();
         if id.is_empty() {
@@ -1520,6 +1528,7 @@ pub async fn selfupdate_check(force: Option<bool>) -> Cmd<SelfUpdateCheck> {
 /// 进度经 `selfupdate_progress{downloaded,total}` 事件上抛（窗口关着也无害）。
 #[tauri::command]
 pub async fn selfupdate_stage(app: AppHandle) -> Cmd<StageOutcome> {
+    require_license().map_err(CommandError::from)?;
     // ① 档位（关 = 明确拒绝，连检查都不做）
     let mode = selfupdate::auto();
     if mode == selfupdate::AutoMode::Off {
@@ -1626,6 +1635,7 @@ pub struct ApplyOutcome {
 /// 但会先清掉封禁记录，失败的话帮助进程会重新封禁。
 #[tauri::command]
 pub async fn selfupdate_apply(app: AppHandle) -> Cmd<ApplyOutcome> {
+    require_license().map_err(CommandError::from)?;
     let root = selfupdate::staging_root();
     let Some(staged) = selfupdate::latest_staged_at(&root) else {
         return Ok(ApplyOutcome {
@@ -1700,6 +1710,7 @@ pub async fn selfupdate_apply(app: AppHandle) -> Cmd<ApplyOutcome> {
 /// 拒绝条件：没有快照 / 快照不比当前旧 / 有任务在跑 / 上次交接还没走完。
 #[tauri::command]
 pub async fn selfupdate_rollback(app: AppHandle) -> Cmd<ApplyOutcome> {
+    require_license().map_err(CommandError::from)?;
     let root = aibox_core::applyupdate::root_dir();
     let current = env!("CARGO_PKG_VERSION").to_string();
     let probe = current.clone();
@@ -1750,6 +1761,7 @@ pub async fn selfupdate_rollback(app: AppHandle) -> Cmd<ApplyOutcome> {
 /// 有任务在跑直接拒绝——换版本会把正在下载/安装的东西全作废。
 #[tauri::command]
 pub async fn selfupdate_idle_apply(app: AppHandle) -> Cmd<ApplyOutcome> {
+    require_license().map_err(CommandError::from)?;
     let root = selfupdate::staging_root();
     let current = env!("CARGO_PKG_VERSION").to_string();
     let outcome = blocking(move || {
@@ -1841,4 +1853,129 @@ pub async fn telemetry_install_id_reset() -> Cmd<TelemetryState> {
         telemetry_state()
     })
     .await
+}
+
+// ── 激活闸门（邀请码 / 激活码；规格 docs/internal/LICENSE-INVITE-CODES-20261211.md §5）──
+
+/// 写操作闸门：本机没有有效激活状态 → `LICENSE_REQUIRED`。
+///
+/// **诚实定位**（与 `aibox_core::license` 顶部注释同一口径）：这是「引导付费」不是 DRM。
+/// 闸门放在**命令层**而不是前端：光改 UI 绕不过去；但改本地 JSON 能绕过——这是刻意接受的。
+///
+/// ## 拦了哪些（会写本机 或 拉起外部进程）
+/// - `download_start` —— 下载安装包（写 `~/.aibox/cache`，安装链第一步）
+/// - `exec_install` —— 执行安装器（**拉起外部进程**）
+/// - `config_write` —— 写第三方应用配置文件（写本机 + 可能写用户 key）
+/// - `install_record` —— 写 `~/.aibox/install-manifest.json`
+/// - `prefetch_start` —— 空闲预下载主安装包（为安装做准备）
+/// - `manage_backup` —— 备份 dataPaths（写 `~/.aibox/backup`）
+/// - `selfupdate_stage` —— 下载新版本（写 `~/.aibox/updates`）
+/// - `selfupdate_apply` —— 换文件升级自身
+/// - `selfupdate_rollback` —— 换文件退回旧版
+/// - `selfupdate_idle_apply` —— 空闲静默升级（同上）
+///
+/// ## 放了哪些（只读 / 无副作用 / 必须永远可用）
+/// - 列表与详情：`registry_index` / `registry_app` / `scan_system` / `path_exists` / `app_signature`
+/// - 诊断与自检：`net_probe` / `netdoctor_run` / `diag_export` / `task_log_read` / `probe_run`
+///   （`probe_run` 只跑版本探测命令，属「自检」，不装不写）
+/// - 看更新状态：`update_check` / `check_app_updates` / `selfupdate_status` / `selfupdate_check` /
+///   `selfupdate_notice`
+/// - 看邀请码状态与激活本身：`license_state` / `license_activate` / `license_restore` / `license_refresh`
+/// - 用户偏好（**不是产品价值**，锁了只会让人连退路都没有）：
+///   `ui_lang_*` / `net_region_set` / `net_use_system_proxy_set` / `autostart_*` /
+///   `selfupdate_auto_set` / `selfupdate_source_set` / `prefetch_get` / `prefetch_set` /
+///   `telemetry_*` / `tray_sync` / `reveal_dir`
+/// - 取消与退出：`download_cancel` / `exec_cancel` / `app_quit`（**永远不许把人卡住**）
+/// - 恒暂停的写操作：`manage_remove` / `manage_restore` / `manage_restore_preview`
+///   另由 `MANAGE_REMOVE_PAUSED` / `RESTORE_AUTOMATIC_PAUSED` 拒绝，天然不写任何东西。
+///
+/// 注释里的这份清单就是**唯一真源**：加新命令时按「会写本机 or 拉起外部进程」这一条判断。
+fn require_license() -> CoreResult<()> {
+    if license::active() {
+        return Ok(());
+    }
+    Err(CoreError::new(
+        license::LICENSE_REQUIRED,
+        "This action needs an activated invite code",
+    ))
+}
+
+/// 激活状态视图（**只回末 4 位码 + 指紋前 8 位**，不回完整码与完整指紋）。
+///
+/// 完整 deviceHash 对用户没有意义（他也核对不了），回全文只是给了旁人一个可抄的标识；
+/// 码是用户自己的，但屏幕上显示全文没有必要 —— 末 4 位够他自己确认「是这一张」。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LicenseView {
+    /// 本地有有效状态（= 命令层闸门放行）
+    pub active: bool,
+    /// 码末 4 位（未激活 → 缺省）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code_tail: Option<String>,
+    /// 设备指紋前 8 位（用于「同一台机器」的自证；未激活也给，界面可展示）
+    pub device_hash_prefix: String,
+    /// 激活时间（epoch ms）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activated_at: Option<u64>,
+    /// 指紋是回落值（取不到硬件 UUID）→ 界面提示「换主板/重装可能要重新启用」
+    pub weak_fingerprint: bool,
+    /// 最近一次静默校验成功时间（epoch ms）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_verified_at_ms: Option<u64>,
+}
+
+/// 读激活状态（**只读**；启动首屏与设置页都用它）。
+fn license_view() -> CoreResult<LicenseView> {
+    let state = license::state();
+    // 已激活时直接用落盘的那份指紋：`device_id()` 在 macOS 要 spawn 一次 `ioreg`，
+    // 而界面会周期性回读（吊销后一分钟内要能自己变诚实的「未启用」），没必要每分钟起子进程。
+    let (hash, weak) = match state.as_ref() {
+        Some(s) => (s.device_hash.clone(), s.weak()),
+        None => {
+            let d = license::device_id()?;
+            (d.hash, d.weak)
+        }
+    };
+    Ok(LicenseView {
+        active: state.is_some(),
+        code_tail: state.as_ref().map(|s| license::code_tail(&s.code)),
+        device_hash_prefix: hash.chars().take(8).collect(),
+        activated_at: state.as_ref().map(|s| s.activated_at),
+        weak_fingerprint: weak,
+        last_verified_at_ms: state.as_ref().and_then(|s| s.last_verified_at_ms),
+    })
+}
+
+/// 激活状态（只读命令；**闸门本身也依赖它**，所以绝不能拦它）。
+#[tauri::command]
+pub async fn license_state() -> Cmd<LicenseView> {
+    blocking(license_view).await
+}
+
+/// 用邀请码激活（必须联网成功一次；失败 → `LICENSE_*` 机器码，TS 翻人话）。
+#[tauri::command]
+pub async fn license_activate(code: String, os: String, app_version: String) -> Cmd<LicenseView> {
+    let os = telemetry::sanitize_text(&os, 32);
+    let app_version = telemetry::sanitize_text(&app_version, 32);
+    blocking(move || {
+        license::activate(&code, &os, &app_version)?;
+        license_view()
+    })
+    .await
+}
+
+/// 「這台機器以前啟用過」：按设备指紋找回已绑定的码（重装免码）。
+#[tauri::command]
+pub async fn license_restore() -> Cmd<LicenseView> {
+    blocking(|| {
+        license::restore()?;
+        license_view()
+    })
+    .await
+}
+
+/// 回读状态 / 手动刷新（**只读**：不发校验请求，避免用户连点把限速打满）。
+#[tauri::command]
+pub async fn license_refresh() -> Cmd<LicenseView> {
+    blocking(license_view).await
 }

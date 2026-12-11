@@ -811,5 +811,37 @@
     "sponsored": "Được tài trợ",
     "openLink": "Mở liên kết"
   },
-  "batch.summaryWhy": "Lý do: {{why}}"
+  "batch.summaryWhy": "Lý do: {{why}}",
+  "license": {
+    "title": "Kích hoạt",
+    "tab": "Kích hoạt",
+    "inactive": "Chưa kích hoạt",
+    "active": "Đã kích hoạt",
+    "intro": "AiBOX cần mã mời trước khi cài đặt, nâng cấp hoặc khởi chạy ứng dụng. Việc xem vẫn dùng được.",
+    "codeLabel": "Mã mời",
+    "codePlaceholder": "Mã 8 ký tự",
+    "activate": "Kích hoạt",
+    "activating": "Đang kích hoạt…",
+    "restore": "Máy này từng được kích hoạt",
+    "restoring": "Đang khôi phục…",
+    "howToGet": "Cách nhận mã mời",
+    "activeTail": "Đã kích hoạt · đuôi {{tail}}",
+    "activeDesc": "Khi chuyển sang máy khác hoặc cài lại hệ điều hành, bạn cần gỡ liên kết thiết bị cũ trong bảng điều khiển trước.",
+    "weakHint": "Máy này không lấy được dấu vân tay phần cứng nên đang dùng mã cài đặt thay thế. Thay bo mạch chủ hoặc cài lại hệ điều hành có thể phải kích hoạt lại.",
+    "bannerText": "Hiện chỉ xem được: cài đặt, nâng cấp và thay đổi cần kích hoạt.",
+    "bannerAction": "Nhập mã mời",
+    "errBadCode": "Mã mời gồm 8 ký tự và không chứa O, I, 0 hay 1.",
+    "errInvalidCode": "Mã mời này không tồn tại. Vui lòng kiểm tra lại.",
+    "errCodeUsed": "Mã mời này đã được sử dụng.",
+    "errRevoked": "Mã mời này đã bị vô hiệu.",
+    "errDeviceActive": "Máy này đã được kích hoạt — không cần nhập mã.",
+    "errRateLimited": "Thử quá nhiều lần. Vui lòng đợi một lúc rồi thử lại.",
+    "errBadRequest": "Yêu cầu kích hoạt bị từ chối.",
+    "errNotBound": "Máy này chưa có bản ghi kích hoạt.",
+    "errNotFound": "Không tìm thấy bản ghi kích hoạt.",
+    "errMismatch": "Mã này đã liên kết với thiết bị khác.",
+    "errUnavailable": "Không kết nối được máy chủ kích hoạt. Vui lòng kiểm tra mạng rồi thử lại.",
+    "errRequired": "Thao tác này cần kích hoạt trước.",
+    "errFailed": "Kích hoạt thất bại. Vui lòng thử lại sau."
+  }
 }

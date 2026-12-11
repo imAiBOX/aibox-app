@@ -811,5 +811,37 @@
     "sponsored": "贊助",
     "openLink": "開啟連結"
   },
-  "batch.summaryWhy": "原因：{{why}}"
+  "batch.summaryWhy": "原因：{{why}}",
+  "license": {
+    "title": "啟用",
+    "tab": "啟用",
+    "inactive": "未啟用",
+    "active": "已啟用",
+    "intro": "AiBOX 需要邀請碼才能安裝、升級或啟動應用程式。瀏覽不受影響。",
+    "codeLabel": "邀請碼",
+    "codePlaceholder": "8 位邀請碼",
+    "activate": "啟用",
+    "activating": "啟用中…",
+    "restore": "這台機器以前啟用過",
+    "restoring": "正在復原…",
+    "howToGet": "如何取得邀請碼",
+    "activeTail": "已啟用 · 尾碼 {{tail}}",
+    "activeDesc": "換機器或重裝系統後，需要先在後台解綁舊設備才能重新啟用。",
+    "weakHint": "這台機器取不到硬體指紋，目前用安裝識別碼代替。換主機板或重裝系統後可能需要重新啟用。",
+    "bannerText": "目前只能檢視：安裝、升級與修改需要啟用。",
+    "bannerAction": "輸入邀請碼",
+    "errBadCode": "邀請碼是 8 位，且不含 O、I、0、1。",
+    "errInvalidCode": "這組邀請碼不存在，請再核對一次。",
+    "errCodeUsed": "這組邀請碼已被使用。",
+    "errRevoked": "這組邀請碼已被停用。",
+    "errDeviceActive": "這台機器已啟用過，不需要再輸入。",
+    "errRateLimited": "嘗試太頻繁，請稍後再試。",
+    "errBadRequest": "啟用請求被拒絕。",
+    "errNotBound": "這台機器還沒有啟用記錄。",
+    "errNotFound": "找不到啟用記錄。",
+    "errMismatch": "這組邀請碼綁定的是另一台裝置。",
+    "errUnavailable": "連不上啟用伺服器，請檢查網路後重試。",
+    "errRequired": "這個操作需要先啟用。",
+    "errFailed": "啟用失敗，請稍後重試。"
+  }
 }

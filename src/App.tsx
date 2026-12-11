@@ -61,6 +61,8 @@ import { useSelfUpdate } from "./hooks/useSelfUpdate";
 import { isBusyStatus, noticeTextKey, progressPercent } from "./state/selfUpdate";
 import { useUpdateChecks } from "./hooks/useUpdateChecks";
 import { usePrefetch } from "./hooks/usePrefetch";
+import { useLicense } from "./hooks/useLicense";
+import { bannerVisible as licenseBannerVisible } from "./state/license";
 import { buildTrayLabels } from "./state/tray";
 import { logDrawer } from "./state/logDrawer";
 import { siteUrl } from "./lib/links";
@@ -91,6 +93,11 @@ export default function App() {
   const [state, rawDispatch] = useReducer(reduce, undefined, createInitialState);
   const dispatch = rawDispatch;
   const [overlay, setOverlay] = useState<Overlay>("none");
+  /**
+   * 「未啟用」细条点进来时落在设置页哪一栏（`undefined` = 默认网络页）。
+   * 细条上的按钮必须**直达啟用区**：让用户自己找页签 = 变相的「点了没反应」。
+   */
+  const [settingsTab, setSettingsTab] = useState<"license" | undefined>(undefined);
   /** 打开设置时是否自动跑一次体检（首屏侧栏「打开体检」触发） */
   const [doctorAutoRun, setDoctorAutoRun] = useState(false);
   /** 管理页聚焦模式（托盘待办「N 个应用可升级」点进来 → 把可升级的排到最前） */
@@ -149,6 +156,8 @@ export default function App() {
   const [e1, rawE1] = useReducer(e1Reduce, createE1State());
   // 本体自动更新（阶段 1：60s 后首查 + 每 6h；装上应用时自动让路）
   const selfUpdate = useSelfUpdate(isBusyStatus(state.status));
+  // 邀请码 / 激活码（本地闸门在 Rust 命令层；这里只负责「能啟用 + 知道为什么」）
+  const license = useLicense();
   // 常驻托盘的用户可能几个月不点「退出」：闲下来时悄悄换成新版并静默重启（不出窗口）。
   // 判定住在 Rust（`src-tauri/src/idle.rs`）：WebView 的定时器在窗口藏进托盘后会被
   // 系统节流/冻结，真机实测（v0.1.52）前端这套计时器从来没跑到过。
@@ -1164,14 +1173,36 @@ export default function App() {
         status={state.status}
         errorFrom={state.error?.from}
         bar={isOverlay ? [] : bar}
-        onOpenSettings={() => setOverlay("settings")}
+        onOpenSettings={() => {
+          setSettingsTab(undefined);
+          setOverlay("settings");
+        }}
         onOpenSmartScreen={() => setOverlay("smartscreen")}
         onOpenManage={() => setOverlay("manage")}
         navExtra={langSwitch}
         banner={
-          // 上次更新的结局（回滚 / 替换失败）优先于普通更新提示：它说明「你刚才那步没成」，
-          // 只在设置页里说等于没说（用户根本没打开设置）。后端读完即删 → 只说一次，可关。
-          selfUpdate.notice ? (
+          // **未啟用细条最高优先**：它解释了下一次点击为什么会被拦（「目前只能查看」）。
+          // 细条只说结论 + 一个直达按钮，不遮挡主操作（一层，不弹窗、不遮罩）。
+          licenseBannerVisible(license.state) ? (
+            <div
+              className="flex items-center justify-between gap-3 border-b border-aibox-info/40 bg-aibox-info/10 px-5 py-1.5 text-xs text-aibox-text1"
+              role="status"
+              data-testid="license-banner"
+            >
+              <span>{t("license.bannerText")}</span>
+              <button
+                type="button"
+                data-testid="license-banner-action"
+                className="shrink-0 rounded-[4px] border border-aibox-info px-2.5 py-1 font-mono text-[11px] text-aibox-info hover:bg-aibox-info/10"
+                onClick={() => {
+                  setSettingsTab("license");
+                  setOverlay("settings");
+                }}
+              >
+                {t("license.bannerAction")}
+              </button>
+            </div>
+          ) : selfUpdate.notice ? (
             <div
               className="flex items-center justify-between gap-3 bg-aibox-danger/20 px-5 py-2 text-xs text-aibox-text1"
               role="status"
@@ -1247,6 +1278,8 @@ export default function App() {
             }}
             trayHint={t(trayWhereKey())}
             selfUpdate={selfUpdate}
+            license={license}
+            initialTab={settingsTab}
           />
           ) : overlay === "manage" ? (
             <S8Manage

@@ -840,5 +840,37 @@
     "sponsored": "Sponsorlu",
     "openLink": "Bağlantıyı aç"
   },
-  "batch.summaryWhy": "Neden: {{why}}"
+  "batch.summaryWhy": "Neden: {{why}}",
+  "license": {
+    "title": "Etkinleştirme",
+    "tab": "Etkinleştirme",
+    "inactive": "Etkinleştirilmedi",
+    "active": "Etkinleştirildi",
+    "intro": "AiBOX'ın uygulama kurması, yükseltmesi veya başlatması için bir davet kodu gerekir. Göz atmaya devam edebilirsiniz.",
+    "codeLabel": "Davet kodu",
+    "codePlaceholder": "8 karakterlik kod",
+    "activate": "Etkinleştir",
+    "activating": "Etkinleştiriliyor…",
+    "restore": "Bu makine daha önce etkinleştirildi",
+    "restoring": "Geri yükleniyor…",
+    "howToGet": "Davet kodu nasıl alınır",
+    "activeTail": "Etkinleştirildi · son {{tail}}",
+    "activeDesc": "Başka bir makineye geçerken veya sistemi yeniden kurarken önce eski cihazın panodan çözülmesi gerekir.",
+    "weakHint": "Bu makinede donanım parmak izi alınamıyor, bunun yerine kurulum kimliği kullanılıyor. Anakart değişimi veya sistem yeniden kurulumu sonrası yeniden etkinleştirme gerekebilir.",
+    "bannerText": "Şimdilik yalnızca görüntüleme: kurma, yükseltme ve değişiklik için etkinleştirme gerekir.",
+    "bannerAction": "Davet kodunu gir",
+    "errBadCode": "Davet kodları 8 karakterdir ve O, I, 0, 1 içermez.",
+    "errInvalidCode": "Bu davet kodu yok. Lütfen tekrar kontrol edin.",
+    "errCodeUsed": "Bu davet kodu zaten kullanılmış.",
+    "errRevoked": "Bu davet kodu iptal edilmiş.",
+    "errDeviceActive": "Bu makine zaten etkinleştirilmiş — kod gerekmez.",
+    "errRateLimited": "Çok fazla deneme. Lütfen biraz bekleyip tekrar deneyin.",
+    "errBadRequest": "Etkinleştirme isteği reddedildi.",
+    "errNotBound": "Bu makinede etkinleştirme kaydı yok.",
+    "errNotFound": "Etkinleştirme kaydı bulunamadı.",
+    "errMismatch": "Bu kod başka bir cihaza bağlı.",
+    "errUnavailable": "Etkinleştirme sunucusuna ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+    "errRequired": "Bu işlem için önce etkinleştirme gerekir.",
+    "errFailed": "Etkinleştirme başarısız. Lütfen sonra tekrar deneyin."
+  }
 }

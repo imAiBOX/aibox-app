@@ -811,5 +811,37 @@
     "sponsored": "赞助",
     "openLink": "打开链接"
   },
-  "batch.summaryWhy": "原因：{{why}}"
+  "batch.summaryWhy": "原因：{{why}}",
+  "license": {
+    "title": "启用",
+    "tab": "启用",
+    "inactive": "未启用",
+    "active": "已启用",
+    "intro": "AiBOX 需要邀请码才能安装、升级或启动应用。浏览不受影响。",
+    "codeLabel": "邀请码",
+    "codePlaceholder": "8 位邀请码",
+    "activate": "启用",
+    "activating": "启用中…",
+    "restore": "这台机器以前启用过",
+    "restoring": "正在恢复…",
+    "howToGet": "如何取得邀请码",
+    "activeTail": "已启用 · 尾码 {{tail}}",
+    "activeDesc": "换机器或重装系统后，需要先在后台解绑旧设备才能重新启用。",
+    "weakHint": "这台机器取不到硬件指纹，目前用安装标识码代替。换主板或重装系统后可能需要重新启用。",
+    "bannerText": "目前只能查看：安装、升级与修改需要启用。",
+    "bannerAction": "输入邀请码",
+    "errBadCode": "邀请码是 8 位，且不含 O、I、0、1。",
+    "errInvalidCode": "这组邀请码不存在，请再核对一次。",
+    "errCodeUsed": "这组邀请码已被使用。",
+    "errRevoked": "这组邀请码已被停用。",
+    "errDeviceActive": "这台机器已启用过，不需要再输入。",
+    "errRateLimited": "尝试太频繁，请稍后再试。",
+    "errBadRequest": "启用请求被拒绝。",
+    "errNotBound": "这台机器还没有启用记录。",
+    "errNotFound": "找不到启用记录。",
+    "errMismatch": "这组邀请码绑定的是另一台设备。",
+    "errUnavailable": "连不上启用服务器，请检查网络后重试。",
+    "errRequired": "这个操作需要先启用。",
+    "errFailed": "启用失败，请稍后重试。"
+  }
 }

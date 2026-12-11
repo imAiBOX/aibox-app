@@ -840,5 +840,37 @@
     "sponsored": "Gesponsert",
     "openLink": "Link öffnen"
   },
-  "batch.summaryWhy": "Grund: {{why}}"
+  "batch.summaryWhy": "Grund: {{why}}",
+  "license": {
+    "title": "Aktivierung",
+    "tab": "Aktivierung",
+    "inactive": "Nicht aktiviert",
+    "active": "Aktiviert",
+    "intro": "AiBOX benötigt einen Einladungscode, um Apps zu installieren, zu aktualisieren oder zu starten. Das Stöbern bleibt möglich.",
+    "codeLabel": "Einladungscode",
+    "codePlaceholder": "8-stelliger Code",
+    "activate": "Aktivieren",
+    "activating": "Wird aktiviert…",
+    "restore": "Dieser Rechner wurde schon einmal aktiviert",
+    "restoring": "Wird wiederhergestellt…",
+    "howToGet": "So bekommst du einen Einladungscode",
+    "activeTail": "Aktiviert · endet auf {{tail}}",
+    "activeDesc": "Beim Wechsel auf einen anderen Rechner oder nach einer Neuinstallation muss das alte Gerät zuerst im Dashboard entkoppelt werden.",
+    "weakHint": "Auf diesem Rechner ist kein Hardware-Fingerabdruck verfügbar, daher wird eine Installations-ID verwendet. Mainboard-Tausch oder Neuinstallation des Systems kann eine erneute Aktivierung erfordern.",
+    "bannerText": "Vorerst nur ansehen: Installieren, Aktualisieren und Ändern erfordern eine Aktivierung.",
+    "bannerAction": "Einladungscode eingeben",
+    "errBadCode": "Einladungscodes sind 8 Zeichen lang und enthalten nie O, I, 0 oder 1.",
+    "errInvalidCode": "Diesen Einladungscode gibt es nicht. Bitte prüfe ihn erneut.",
+    "errCodeUsed": "Dieser Einladungscode wurde bereits verwendet.",
+    "errRevoked": "Dieser Einladungscode wurde gesperrt.",
+    "errDeviceActive": "Dieser Rechner ist bereits aktiviert — kein Code nötig.",
+    "errRateLimited": "Zu viele Versuche. Bitte kurz warten und erneut versuchen.",
+    "errBadRequest": "Die Aktivierungsanfrage wurde abgelehnt.",
+    "errNotBound": "Für diesen Rechner gibt es keinen Aktivierungseintrag.",
+    "errNotFound": "Aktivierungseintrag nicht gefunden.",
+    "errMismatch": "Dieser Code ist an ein anderes Gerät gebunden.",
+    "errUnavailable": "Der Aktivierungsdienst ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
+    "errRequired": "Diese Aktion erfordert zuerst eine Aktivierung.",
+    "errFailed": "Aktivierung fehlgeschlagen. Bitte später erneut versuchen."
+  }
 }

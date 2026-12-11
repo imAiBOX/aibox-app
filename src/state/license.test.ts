@@ -1,0 +1,147 @@
+import { describe, expect, it } from "vitest";
+import {
+  GET_CODE_URL,
+  LICENSE_ALPHABET,
+  LICENSE_CODE_LEN,
+  LICENSE_ERROR_KEYS,
+  LICENSE_REQUIRED,
+  activatedText,
+  bannerVisible,
+  codeIssue,
+  codeTailText,
+  isLicenseRequired,
+  licenseErrorKey,
+  sanitizeCodeInput,
+  showWeakFingerprintHint,
+  type LicenseView,
+} from "./license";
+import { messageKeyForCode } from "./orchestrate";
+import { isRetryable } from "./selectors";
+
+const INACTIVE: LicenseView = {
+  active: false,
+  deviceHashPrefix: "9f3b2c1a",
+  weakFingerprint: false,
+};
+
+const ACTIVE: LicenseView = {
+  active: true,
+  codeTail: "EFGH",
+  deviceHashPrefix: "9f3b2c1a",
+  activatedAt: 1_800_000_000_000,
+  weakFingerprint: false,
+  lastVerifiedAtMs: 1_800_000_000_000,
+};
+
+describe("邀请码：输入归一化与格式判定", () => {
+  it("只做大写与去分隔符，不删非法字符（用户得看见自己打的 O）", () => {
+    expect(sanitizeCodeInput(" abcd-efgh ")).toBe("ABCDEFGH");
+    // O 必须原样留着，否则用户永远不知道自己错在哪
+    expect(sanitizeCodeInput("o2345678")).toBe("O2345678");
+    expect(sanitizeCodeInput("ab_cd efgh")).toBe("ABCDEFGH");
+  });
+
+  it("合法码 → 没有问题", () => {
+    expect(codeIssue("ABCDEFGH")).toBeNull();
+    expect(codeIssue("2345-6789")).toBeNull();
+    expect(codeIssue("zyxwvtsr")).toBeNull();
+  });
+
+  it("空 / 非法字符 / 长度不对 → 各自明确的问题（不猜、不静默修正）", () => {
+    expect(codeIssue("")).toBe("empty");
+    expect(codeIssue("   ")).toBe("empty");
+    for (const bad of ["O2345678", "I2345678", "02345678", "12345678", "ABC!EFGH"]) {
+      expect(codeIssue(bad)).toBe("chars");
+    }
+    expect(codeIssue("ABCDEFG")).toBe("length");
+    expect(codeIssue("ABCDEFGHJ")).toBe("length");
+  });
+
+  it("字母表 = 32 符号，且不含 O/I/0/1（与服务端同一张表）", () => {
+    expect(LICENSE_ALPHABET).toHaveLength(32);
+    for (const c of ["O", "I", "0", "1"]) expect(LICENSE_ALPHABET).not.toContain(c);
+    expect(LICENSE_CODE_LEN).toBe(8);
+    expect(GET_CODE_URL).toBe("https://aibox.im/get-code");
+  });
+});
+
+describe("错误码 → 人话（绝不显示原始码）", () => {
+  it("LICENSE_REQUIRED 翻成「需要先啟用」", () => {
+    expect(LICENSE_REQUIRED).toBe("LICENSE_REQUIRED");
+    expect(licenseErrorKey(LICENSE_REQUIRED)).toBe("license.errRequired");
+    expect(LICENSE_ERROR_KEYS[LICENSE_REQUIRED]).toBe("license.errRequired");
+    // 安装链（ErrorOverlay）走的是另一张表，必须指到同一句话
+    expect(messageKeyForCode(LICENSE_REQUIRED)).toBe("license.errRequired");
+  });
+
+  it("服务端 reason 全部有对应人话", () => {
+    const expectKeys: Record<string, string> = {
+      LICENSE_INVALID_CODE: "license.errInvalidCode",
+      LICENSE_CODE_USED: "license.errCodeUsed",
+      LICENSE_REVOKED: "license.errRevoked",
+      LICENSE_DEVICE_ALREADY_ACTIVE: "license.errDeviceActive",
+      LICENSE_RATE_LIMITED: "license.errRateLimited",
+      LICENSE_NOT_BOUND: "license.errNotBound",
+      LICENSE_BAD_CODE: "license.errBadCode",
+      LICENSE_UNAVAILABLE: "license.errUnavailable",
+    };
+    for (const [code, key] of Object.entries(expectKeys)) {
+      expect(licenseErrorKey(code)).toBe(key);
+    }
+  });
+
+  it("认不出的码 → 通用失败（不是把码本身当说明）", () => {
+    expect(licenseErrorKey("SOMETHING_ELSE")).toBe("license.errFailed");
+    expect(licenseErrorKey(undefined)).toBe("license.errFailed");
+    expect(licenseErrorKey(null)).toBe("license.errFailed");
+    // 所有映射值都必须是 license.* 前缀（check-i18n 才有得查）
+    for (const key of Object.values(LICENSE_ERROR_KEYS)) {
+      expect(key.startsWith("license.")).toBe(true);
+    }
+  });
+
+  it("未啟用不是「可重试」错误（重跑一遍还是同一个拒绝）", () => {
+    expect(isRetryable(LICENSE_REQUIRED)).toBe(false);
+    // 别的错误不受影响
+    expect(isRetryable("NET_ALL_CHANNELS_DEAD")).toBe(true);
+  });
+
+  it("isLicenseRequired 只认结构化 code", () => {
+    expect(isLicenseRequired({ code: LICENSE_REQUIRED })).toBe(true);
+    expect(isLicenseRequired({ code: "LICENSE_INVALID_CODE" })).toBe(false);
+    expect(isLicenseRequired(new Error(LICENSE_REQUIRED))).toBe(false);
+    expect(isLicenseRequired(null)).toBe(false);
+    expect(isLicenseRequired("LICENSE_REQUIRED")).toBe(false);
+  });
+});
+
+describe("未啟用细条的渲染判定", () => {
+  it("状态还没读出来 → 不闪（null 不等于未啟用）", () => {
+    expect(bannerVisible(null)).toBe(false);
+    expect(bannerVisible(undefined)).toBe(false);
+  });
+
+  it("已啟用 → 不出现；未啟用 → 出现", () => {
+    expect(bannerVisible(ACTIVE)).toBe(false);
+    expect(bannerVisible(INACTIVE)).toBe(true);
+  });
+
+  it("尾码只取 Rust 回的末 4 位；没有就空串（调用方负责不显示括号）", () => {
+    expect(codeTailText(ACTIVE)).toBe("EFGH");
+    expect(codeTailText(INACTIVE)).toBe("");
+    expect(codeTailText(null)).toBe("");
+  });
+
+  it("弱指紋提示只在已啟用时出现（未啟用的人本来就要啟用）", () => {
+    expect(showWeakFingerprintHint(ACTIVE)).toBe(false);
+    expect(showWeakFingerprintHint({ ...ACTIVE, weakFingerprint: true })).toBe(true);
+    expect(showWeakFingerprintHint({ ...INACTIVE, weakFingerprint: true })).toBe(false);
+    expect(showWeakFingerprintHint(null)).toBe(false);
+  });
+
+  it("激活时间：坏值/缺失 → 空串，不抛异常", () => {
+    expect(activatedText(undefined, "en")).toBe("");
+    expect(activatedText(0, "en")).toBe("");
+    expect(activatedText(1_800_000_000_000, "en")).not.toBe("");
+  });
+});

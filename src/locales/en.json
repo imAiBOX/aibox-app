@@ -840,5 +840,37 @@
     "sponsored": "Sponsored",
     "openLink": "Open link"
   },
-  "batch.summaryWhy": "Why: {{why}}"
+  "batch.summaryWhy": "Why: {{why}}",
+  "license": {
+    "title": "Activation",
+    "tab": "Activation",
+    "inactive": "Not activated",
+    "active": "Activated",
+    "intro": "AiBOX needs an invite code before it can install, upgrade or launch apps. Browsing keeps working.",
+    "codeLabel": "Invite code",
+    "codePlaceholder": "8 characters",
+    "activate": "Activate",
+    "activating": "Activating…",
+    "restore": "This machine was activated before",
+    "restoring": "Restoring…",
+    "howToGet": "How to get an invite code",
+    "activeTail": "Activated · ends with {{tail}}",
+    "activeDesc": "Moving to another machine — or reinstalling the system — needs the old device unbound in the dashboard first.",
+    "weakHint": "No hardware fingerprint is available on this machine, so an install ID is used instead. Replacing the mainboard or reinstalling the system may require activating again.",
+    "bannerText": "View only for now: installing, upgrading and changing settings need activation.",
+    "bannerAction": "Enter invite code",
+    "errBadCode": "Invite codes are 8 characters and never contain O, I, 0 or 1.",
+    "errInvalidCode": "That invite code does not exist. Please check it again.",
+    "errCodeUsed": "This invite code has already been used.",
+    "errRevoked": "This invite code has been revoked.",
+    "errDeviceActive": "This machine is already activated — no code needed.",
+    "errRateLimited": "Too many attempts. Please wait a moment and try again.",
+    "errBadRequest": "The activation request was rejected.",
+    "errNotBound": "This machine has no activation on record.",
+    "errNotFound": "Activation record not found.",
+    "errMismatch": "This code is bound to a different device.",
+    "errUnavailable": "Could not reach the activation service. Check your connection and try again.",
+    "errRequired": "This action needs activation first.",
+    "errFailed": "Activation failed. Please try again later."
+  }
 }

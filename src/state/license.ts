@@ -1,0 +1,138 @@
+/**
+ * 邀请码 / 激活码：前端**纯逻辑层**（可单测，不碰 Tauri）。
+ *
+ * 规格：`docs/internal/LICENSE-INVITE-CODES-20261211.md`。
+ *
+ * 分工（重要）：
+ * - **闸门在 Rust 命令层**（`commands::require_license`）—— 光改 UI 绕不过去；
+ * - 这里只做三件事：输入归一化、错误码 → 人话 key、界面判定（细条/区段该显示什么）。
+ *
+ * 诚实定位：这是「引导付费」不是 DRM。本地 JSON 可被改、二进制可被换；
+ * 真正的裁决在服务端。所以我们**不**在这里做任何「防绕过」的花活 ——
+ * 该做的是把「为什么不能装」和「怎么激活」说清楚。
+ */
+
+/** 码长（与服务端/ Rust 侧一致）。 */
+export const LICENSE_CODE_LEN = 8;
+/**
+ * 字母表：24 个字母（去掉 `O`、`I`）+ 8 个数字（`2`–`9`）= 32 符号。
+ *
+ * 去 `O/I/0/1` 是为了「抄写/口述不出错」。用户输错时**不猜**，直接告诉他码里没有这些字符。
+ */
+export const LICENSE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/** 闸门拒绝的机器码（Rust `CoreError.code`）。 */
+export const LICENSE_REQUIRED = "LICENSE_REQUIRED";
+
+/** 「如何取得邀請碼」（支付还没上线前的唯一诚实路径：申请表 + Telegram）。 */
+export const GET_CODE_URL = "https://aibox.im/get-code";
+
+/** 静默校验间隔（只在界面上做「多久没校验过」的说明，判定在 Rust）。 */
+export const VERIFY_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** `license_state` / `license_activate` / `license_restore` 的返回体（Rust `LicenseView`）。 */
+export interface LicenseView {
+  /** 本地有有效状态（= 命令层闸门放行） */
+  active: boolean;
+  /** 码末 4 位（**Rust 只回末 4 位**：屏幕上没必要展示全文） */
+  codeTail?: string;
+  /** 设备指紋前 8 位（「是这一台」的自证） */
+  deviceHashPrefix: string;
+  /** 激活时间（epoch ms） */
+  activatedAt?: number;
+  /** 指紋是回落值（取不到硬件 UUID）→ 提示换主板/重装可能要重新启用 */
+  weakFingerprint: boolean;
+  /** 最近一次静默校验成功时间（epoch ms） */
+  lastVerifiedAtMs?: number;
+}
+
+/**
+ * 错误码 → 人话 i18n key（**唯一真源**）。
+ *
+ * 服务端 `reason` 的映射在 Rust（`license::reason_code`），这里只翻机器码
+ * —— 界面上永远不会出现 `invalid-code` 这种原始串。
+ */
+export const LICENSE_ERROR_KEYS: Record<string, string> = {
+  // 本地输入
+  LICENSE_BAD_CODE: "license.errBadCode",
+  // 服务端 reason
+  LICENSE_INVALID_CODE: "license.errInvalidCode",
+  LICENSE_CODE_USED: "license.errCodeUsed",
+  LICENSE_REVOKED: "license.errRevoked",
+  LICENSE_DEVICE_ALREADY_ACTIVE: "license.errDeviceActive",
+  LICENSE_RATE_LIMITED: "license.errRateLimited",
+  LICENSE_BAD_REQUEST: "license.errBadRequest",
+  LICENSE_NOT_BOUND: "license.errNotBound",
+  LICENSE_NOT_FOUND: "license.errNotFound",
+  LICENSE_MISMATCH: "license.errMismatch",
+  LICENSE_UNAVAILABLE: "license.errUnavailable",
+  LICENSE_HTTP_ERROR: "license.errUnavailable",
+  LICENSE_BAD_RESPONSE: "license.errFailed",
+  LICENSE_FAILED: "license.errFailed",
+  // 闸门本身（写操作被拦下时）
+  [LICENSE_REQUIRED]: "license.errRequired",
+};
+
+/** 机器码 → 人话 key；认不出 → 通用失败（绝不把原始码当说明给用户）。 */
+export function licenseErrorKey(code?: string | null): string {
+  if (!code) return "license.errFailed";
+  return LICENSE_ERROR_KEYS[code] ?? "license.errFailed";
+}
+
+/** 这个错误是不是「需要先啟用」。 */
+export function isLicenseRequired(e: unknown): boolean {
+  return (
+    typeof e === "object" &&
+    e !== null &&
+    "code" in e &&
+    (e as { code: unknown }).code === LICENSE_REQUIRED
+  );
+}
+
+/** 输入去噪：只做大写与去分隔符（**不删非法字符** —— 用户得看见自己打的 O 才知道哪错了）。 */
+export function sanitizeCodeInput(raw: string): string {
+  return raw.toUpperCase().replace(/[\s\-_]/g, "");
+}
+
+/** 输入问题（界面据此给「还差几位 / 码里没有 O」这类具体提示）。 */
+export type CodeIssue = "empty" | "chars" | "length" | null;
+
+/** 归一化后的字符串有什么问题（`null` = 看起来合法）。 */
+export function codeIssue(raw: string): CodeIssue {
+  const code = sanitizeCodeInput(raw);
+  if (code.length === 0) return "empty";
+  // 逐字符判定：O/I/0/1 与其它符号一律算「字符不合法」
+  if ([...code].some((c) => !LICENSE_ALPHABET.includes(c))) return "chars";
+  if (code.length !== LICENSE_CODE_LEN) return "length";
+  return null;
+}
+
+/** 全局细条该不该出现（**未激活**才出现；状态还没读出来时不闪一下）。 */
+export function bannerVisible(view: LicenseView | null | undefined): boolean {
+  return view != null && !view.active;
+}
+
+/** 「已啟用 · 尾碼 XXXX」的尾码（缺失 → 空串，调用方负责不显示括号）。 */
+export function codeTailText(view: LicenseView | null | undefined): string {
+  return view?.codeTail?.trim() ?? "";
+}
+
+/** 激活时间 → 本地化时间串（坏值 → 空串，不抛异常）。 */
+export function activatedText(ms: number | undefined, lang: string): string {
+  if (!ms) return "";
+  try {
+    return new Date(ms).toLocaleString(lang);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * 界面上要不要提示「指紋偏弱」。
+ *
+ * 只在**已激活**时说：未激活时那句话（「換主機板／重裝系統後可能要重新啟用」）
+ * 对一个还没激活的人是纯噪音——他本来就要激活。
+ */
+export function showWeakFingerprintHint(view: LicenseView | null | undefined): boolean {
+  return view != null && view.active && view.weakFingerprint;
+}

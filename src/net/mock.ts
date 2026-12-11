@@ -37,6 +37,7 @@ import type {
   ApplyOutcome,
   SelfUpdateNotice,
 } from "./client";
+import type { LicenseView } from "../state/license";
 import { diffAppUpdates } from "../state/appUpdates";
 
 export type MockScenario =
@@ -804,6 +805,41 @@ export function mockSelfUpdateRollback(): ApplyOutcome {
 /** 上次更新提示 mock：开发态恒 null（不伪造回滚，避免假告警） */
 export function mockSelfUpdateNotice(): SelfUpdateNotice | null {
   return null;
+}
+
+/* ── 邀请码 / 激活码（mock：内存态；重开即未激活）── */
+
+/** 开发态默认**未激活**：细条与「只能查看」的界面才看得见。 */
+let mockLicenseCode: string | null = null;
+
+export function mockLicenseState(): LicenseView {
+  return {
+    active: mockLicenseCode !== null,
+    ...(mockLicenseCode ? { codeTail: mockLicenseCode.slice(-4) } : {}),
+    deviceHashPrefix: "9f3b2c1a",
+    ...(mockLicenseCode ? { activatedAt: 1_800_000_000_000 } : {}),
+    weakFingerprint: false,
+    ...(mockLicenseCode ? { lastVerifiedAtMs: 1_800_000_000_000 } : {}),
+  };
+}
+
+/** mock 激活：只认 `ABCD2345`（演示用），其它按服务端 reason 的机器码失败。 */
+export function mockLicenseActivate(code: string): LicenseView {
+  const normalized = code.toUpperCase().replace(/[\s\-_]/g, "");
+  if (normalized === "ABCD2345") {
+    mockLicenseCode = normalized;
+    return mockLicenseState();
+  }
+  if (normalized.length !== 8) {
+    throw { code: "LICENSE_BAD_CODE", human: "Invite code must be 8 characters" };
+  }
+  throw { code: "LICENSE_INVALID_CODE", human: "This invite code does not exist" };
+}
+
+/** mock 恢复：同一台机器只认「曾经激活过」。 */
+export function mockLicenseRestore(): LicenseView {
+  if (mockLicenseCode) return mockLicenseState();
+  throw { code: "LICENSE_NOT_BOUND", human: "This device has no activation on record" };
 }
 
 const localesCache: Record<string, Record<string, string>> = {

@@ -40,6 +40,9 @@ import {
   mockSelfUpdateApply,
   mockSelfUpdateRollback,
   mockSelfUpdateNotice,
+  mockLicenseState,
+  mockLicenseActivate,
+  mockLicenseRestore,
   mockDiagExport,
   mockConfigWrite,
   mockDownloadStart,
@@ -54,8 +57,11 @@ import {
 } from "./mock";
 import type { ProviderId, ProviderMeta } from "../config/types";
 import type { MaintenanceInfo } from "../state/manage";
+import type { LicenseView } from "../state/license";
 
 export type { ProviderId, ProviderMeta };
+/** 邀请码 / 激活码状态（`license_state` 等命令的返回体；契约在 `state/license.ts`） */
+export type { LicenseView };
 /** mock 场景开关读取（App 的 EXECUTE 失败注入用；真分支不读） */
 export { getMockScenario };
 
@@ -812,6 +818,13 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
       return mockSelfUpdateNotice() as T;
     case "selfupdate_source_set":
       return mockSelfUpdateSourceSet(String(args.source ?? "auto") as SelfUpdateSource) as T;
+    case "license_state":
+    case "license_refresh":
+      return mockLicenseState() as T;
+    case "license_activate":
+      return mockLicenseActivate(String(args.code ?? "")) as T;
+    case "license_restore":
+      return mockLicenseRestore() as T;
     case "locales_load":
       return mockLocalesLoad(String(args?.lang ?? "en")) as T;
     case "task_log_read":
@@ -963,6 +976,18 @@ export const api = {
   selfUpdateIdleApply: () => invoke<ApplyOutcome>("selfupdate_idle_apply"),
   /** 取走「上次更新留下的提示」（回滚/替换失败）；读完即删 → 只能取一次 */
   selfUpdateNotice: () => invoke<SelfUpdateNotice | null>("selfupdate_notice"),
+  /**
+   * 邀请码激活状态（只读）。**Rust 只回码末 4 位 + 指紋前 8 位**，
+   * 不回完整码、也不回完整设备指紋 —— 屏幕上没必要展示，也就不该传过来。
+   */
+  licenseState: () => invoke<LicenseView>("license_state"),
+  /** 用邀请码激活（必须联网成功一次；失败 → `LICENSE_*` 机器码） */
+  licenseActivate: (code: string, os: string, appVersion: string) =>
+    invoke<LicenseView>("license_activate", { code, os, appVersion }),
+  /** 「這台機器以前啟用過」：按设备指紋找回已绑定的码（重装免码） */
+  licenseRestore: () => invoke<LicenseView>("license_restore"),
+  /** 只读回读状态（**不发校验请求**：连点不该把服务端限速打满） */
+  licenseRefresh: () => invoke<LicenseView>("license_refresh"),
   localesLoad: (lang: string) => invoke<Record<string, string>>("locales_load", { lang }),
   /**
    * 读任务日志尾部（「查看日志」面板的数据源 = 磁盘 `~/.aibox/logs/<app>/…log`）。
