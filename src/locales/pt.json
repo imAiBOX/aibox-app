@@ -48,9 +48,9 @@
   },
   "s1": {
     "title": "Escolha um app",
-    "subtitle_one": "{{count}} app · grátis, sem precisar de conta",
-    "subtitle_other": "{{count}} apps · grátis, sem precisar de conta",
-    "subtitle_many": "{{count}} apps · grátis, sem precisar de conta",
+    "subtitle_one": "{{count}} apps · um código de convite libera tudo",
+    "subtitle_other": "{{count}} apps · um código de convite libera tudo",
+    "subtitle_many": "{{count}} apps · um código de convite libera tudo",
     "loading": "Carregando a lista de apps…",
     "empty": "Nenhum app encontrado. Verifique sua conexão.",
     "loadFail": "Não foi possível carregar a lista de apps.",

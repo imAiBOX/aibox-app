@@ -48,8 +48,8 @@
   },
   "s1": {
     "title": "Pick an app",
-    "subtitle_one": "{{count}} app · free, no account needed",
-    "subtitle_other": "{{count}} apps · free, no account needed",
+    "subtitle_one": "{{count}} apps · unlocked with one invite code",
+    "subtitle_other": "{{count}} apps · unlocked with one invite code",
     "loading": "Loading app list…",
     "empty": "No apps found. Check your network.",
     "loadFail": "The app list didn't load.",

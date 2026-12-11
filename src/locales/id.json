@@ -48,7 +48,7 @@
   },
   "s1": {
     "title": "Pilih aplikasi",
-    "subtitle_other": "{{count}} aplikasi · gratis, tanpa akun",
+    "subtitle_other": "{{count}} aplikasi · satu kode undangan membuka semua",
     "loading": "Memuat daftar aplikasi…",
     "empty": "Tidak ada aplikasi. Periksa koneksi jaringan Anda.",
     "loadFail": "Daftar aplikasi gagal dimuat.",

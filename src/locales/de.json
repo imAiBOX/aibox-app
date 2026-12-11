@@ -48,8 +48,8 @@
   },
   "s1": {
     "title": "App auswählen",
-    "subtitle_one": "{{count}} App · kostenlos, kein Konto nötig",
-    "subtitle_other": "{{count}} Apps · kostenlos, kein Konto nötig",
+    "subtitle_one": "{{count}} Apps · ein Einladungscode schaltet alles frei",
+    "subtitle_other": "{{count}} Apps · ein Einladungscode schaltet alles frei",
     "loading": "App-Liste wird geladen…",
     "empty": "Keine Apps gefunden. Prüfen Sie Ihre Netzwerkverbindung.",
     "loadFail": "Die App-Liste ließ sich nicht laden.",

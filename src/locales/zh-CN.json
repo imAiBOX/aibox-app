@@ -48,7 +48,7 @@
   },
   "s1": {
     "title": "选择应用",
-    "subtitle_other": "共 {{count}} 个应用 · 免费，不需要注册账号",
+    "subtitle_other": "共 {{count}} 个应用 · 一组邀请码全部解锁",
     "loading": "正在加载应用列表…",
     "empty": "没找到应用，检查下网络",
     "loadFail": "应用列表没加载出来。",

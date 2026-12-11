@@ -48,8 +48,8 @@
   },
   "s1": {
     "title": "Bir uygulama seçin",
-    "subtitle_one": "{{count}} uygulama · ücretsiz, hesap gerekmez",
-    "subtitle_other": "{{count}} uygulama · ücretsiz, hesap gerekmez",
+    "subtitle_one": "{{count}} uygulama · tek davet koduyla tümü açılır",
+    "subtitle_other": "{{count}} uygulama · tek davet koduyla tümü açılır",
     "loading": "Uygulama listesi yükleniyor…",
     "empty": "Uygulama bulunamadı. Ağ bağlantınızı kontrol edin.",
     "loadFail": "Uygulama listesi yüklenemedi.",

@@ -48,9 +48,9 @@
   },
   "s1": {
     "title": "Choisissez une application",
-    "subtitle_one": "{{count}} application · gratuite, aucun compte requis",
-    "subtitle_other": "{{count}} applications · gratuites, aucun compte requis",
-    "subtitle_many": "{{count}} applications · gratuites, aucun compte requis",
+    "subtitle_one": "{{count}} applis · un code d'invitation débloque tout",
+    "subtitle_other": "{{count}} applis · un code d'invitation débloque tout",
+    "subtitle_many": "{{count}} applis · un code d'invitation débloque tout",
     "loading": "Chargement du catalogue…",
     "empty": "Aucune application trouvée. Vérifiez votre connexion.",
     "loadFail": "Le catalogue n’a pas pu être chargé.",

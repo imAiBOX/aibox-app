@@ -48,9 +48,9 @@
   },
   "s1": {
     "title": "Elige una aplicación",
-    "subtitle_one": "{{count}} aplicación · gratis, sin cuenta",
-    "subtitle_other": "{{count}} aplicaciones · gratis, sin cuenta",
-    "subtitle_many": "{{count}} aplicaciones · gratis, sin cuenta",
+    "subtitle_one": "{{count}} aplicaciones · un código de invitación lo desbloquea todo",
+    "subtitle_other": "{{count}} aplicaciones · un código de invitación lo desbloquea todo",
+    "subtitle_many": "{{count}} aplicaciones · un código de invitación lo desbloquea todo",
     "loading": "Cargando la lista de aplicaciones…",
     "empty": "No se ha encontrado ninguna aplicación. Comprueba tu conexión.",
     "loadFail": "No se pudo cargar la lista de aplicaciones.",

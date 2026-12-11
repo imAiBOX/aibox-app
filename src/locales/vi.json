@@ -48,7 +48,7 @@
   },
   "s1": {
     "title": "Chọn ứng dụng",
-    "subtitle_other": "{{count}} ứng dụng · miễn phí, không cần tài khoản",
+    "subtitle_other": "{{count}} ứng dụng · một mã mời mở khoá tất cả",
     "loading": "Đang tải danh sách ứng dụng…",
     "empty": "Không tìm thấy ứng dụng nào. Hãy kiểm tra kết nối mạng.",
     "loadFail": "Không tải được danh sách ứng dụng.",
