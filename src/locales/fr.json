@@ -900,6 +900,24 @@
     "errMismatch": "Ce code est lié à un autre appareil.",
     "errUnavailable": "Impossible de joindre le service d'activation. Vérifiez votre connexion puis réessayez.",
     "errRequired": "Cette action nécessite d'abord une activation.",
-    "errFailed": "L'activation a échoué. Réessayez plus tard."
+    "errFailed": "L'activation a échoué. Réessayez plus tard.",
+    "purchase": "Acheter un code d'invitation en ligne",
+    "purchaseUnavailable": "L'achat en ligne n'est pas encore ouvert. Utilisez la page de retour ci-dessous pour obtenir un code d'invitation.",
+    "purchasePrice": "Prix : {{amount}} {{asset}}",
+    "purchaseBusy": "Création de votre commande…",
+    "purchaseQrAlt": "QR code de la page de paiement",
+    "purchaseQrHint": "Ce QR code ouvre la page de paiement — ce n'est pas une adresse de portefeuille. Après paiement, votre code d'invitation s'affiche ici et peut être enregistré.",
+    "copy": "Copier",
+    "copied": "Copié",
+    "openBrowser": "Ouvrir dans le navigateur",
+    "waiting": "En attente du paiement… ({{n}} vérifications)",
+    "cancel": "Annuler",
+    "paidHint": "Paiement reçu. Cet appareil est activé — conservez le code ci-dessous au cas où.",
+    "saveToFile": "Enregistrer dans un fichier",
+    "expired": "La fenêtre de paiement a expiré. Créez une nouvelle commande pour réessayer.",
+    "cancelled": "Achat annulé. Le lien de commande reste valable.",
+    "timeout": "Aucun paiement en 30 minutes. Créez une nouvelle commande quand vous voulez.",
+    "expiresSoon": "Votre licence expire bientôt. Connectez-vous pour la prolonger, sinon l'application repassera en lecture seule.",
+    "errToken": "Ce jeton d'activation ne correspond pas à cet appareil. Réactivez avec votre code d'invitation."
   }
 }

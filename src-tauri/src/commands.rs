@@ -1907,14 +1907,14 @@ fn require_license() -> CoreResult<()> {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LicenseView {
-    /// 本地有有效状态（= 命令层闸门放行）
+    /// 本地票据**验签通过**（= 命令层闸门放行）
     pub active: bool,
     /// 码末 4 位（未激活 → 缺省）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code_tail: Option<String>,
     /// 设备指紋前 8 位（用于「同一台机器」的自证；未激活也给，界面可展示）
     pub device_hash_prefix: String,
-    /// 激活时间（epoch ms）
+    /// 拿到这张令牌的本地时间（epoch ms；v2 里叫 `obtainedAt`）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub activated_at: Option<u64>,
     /// 指紋是回落值（取不到硬件 UUID）→ 界面提示「换主板/重装可能要重新启用」
@@ -1922,11 +1922,20 @@ pub struct LicenseView {
     /// 最近一次静默校验成功时间（epoch ms）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_verified_at_ms: Option<u64>,
+    /// 令牌快到期（`exp - now < 5 天`）→ 界面提示「請聯網以延長授權」
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_soon: Option<bool>,
+    /// 令牌过期时间（epoch ms；只在已激活时给）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<u64>,
 }
 
 /// 读激活状态（**只读**；启动首屏与设置页都用它）。
 fn license_view() -> CoreResult<LicenseView> {
     let state = license::state();
+    // 票据存在≠激活：只有当令牌**验签通过**时才算（改一位就立即降未激活）。
+    let payload = state.as_ref().and_then(|s| s.payload());
+    let active = payload.is_some();
     // 已激活时直接用落盘的那份指紋：`device_id()` 在 macOS 要 spawn 一次 `ioreg`，
     // 而界面会周期性回读（吊销后一分钟内要能自己变诚实的「未启用」），没必要每分钟起子进程。
     let (hash, weak) = match state.as_ref() {
@@ -1936,14 +1945,36 @@ fn license_view() -> CoreResult<LicenseView> {
             (d.hash, d.weak)
         }
     };
+    let code_tail = if active {
+        state.as_ref().map(|s| license::code_tail(&s.code))
+    } else {
+        None
+    };
+    let activated_at = if active {
+        state.as_ref().map(|s| s.obtained_at)
+    } else {
+        None
+    };
     Ok(LicenseView {
-        active: state.is_some(),
-        code_tail: state.as_ref().map(|s| license::code_tail(&s.code)),
+        active,
+        code_tail,
         device_hash_prefix: hash.chars().take(8).collect(),
-        activated_at: state.as_ref().map(|s| s.activated_at),
+        activated_at,
         weak_fingerprint: weak,
-        last_verified_at_ms: state.as_ref().and_then(|s| s.last_verified_at_ms),
+        last_verified_at_ms: state
+            .as_ref()
+            .and_then(|s| s.last_verified_at_ms)
+            .filter(|_| active),
+        expires_soon: payload.as_ref().map(|p| p.expires_soon(now_secs_u64())),
+        expires_at: payload.as_ref().map(|p| p.expires_at_ms()),
     })
+}
+
+fn now_secs_u64() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// 激活状态（只读命令；**闸门本身也依赖它**，所以绝不能拦它）。
@@ -1978,4 +2009,39 @@ pub async fn license_restore() -> Cmd<LicenseView> {
 #[tauri::command]
 pub async fn license_refresh() -> Cmd<LicenseView> {
     blocking(license_view).await
+}
+
+// ── 线上购买（aipay.im；未激活页的第三条路）──────────────────────────
+//
+// 三个接口都是**只读/建单**，不进 `require_license` 名单（没激活的人才要用它们）。
+// 建单只拿收银台链接；真正的「启用」发生在付完款拿到令牌之后（`license_adopt_token`）。
+
+/// 「线上购买开不开卖」（公开只读；界面据此决定按钮能不能点）。
+#[tauri::command]
+pub async fn license_purchase_config() -> Cmd<license::PurchaseConfig> {
+    blocking(license::purchase_config).await
+}
+
+/// 建一张支付单（返回收银台链接给界面渲染二维码）。
+#[tauri::command]
+pub async fn license_purchase_start(os: String, app_version: String) -> Cmd<license::PurchaseOrder> {
+    let os = telemetry::sanitize_text(&os, 32);
+    let app_version = telemetry::sanitize_text(&app_version, 32);
+    blocking(move || license::purchase_start(&os, &app_version)).await
+}
+
+/// 查单（界面每 3 秒轮一次；`paid` 时带回邀请码）。
+#[tauri::command]
+pub async fn license_order_status(reference: String) -> Cmd<license::OrderStatus> {
+    blocking(move || license::order_status(&reference)).await
+}
+
+/// 用服务端发的令牌完成本机启用（付完款后的最后一步；验签不过就报错）。
+#[tauri::command]
+pub async fn license_adopt_token(code: String, token: String) -> Cmd<LicenseView> {
+    blocking(move || {
+        license::adopt_token(&code, &token)?;
+        license_view()
+    })
+    .await
 }

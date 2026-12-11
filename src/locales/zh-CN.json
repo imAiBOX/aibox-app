@@ -842,6 +842,24 @@
     "errMismatch": "这组邀请码绑定的是另一台设备。",
     "errUnavailable": "连不上启用服务器，请检查网络后重试。",
     "errRequired": "这个操作需要先启用。",
-    "errFailed": "启用失败，请稍后重试。"
+    "errFailed": "启用失败，请稍后重试。",
+    "purchase": "在线购买邀请码",
+    "purchaseUnavailable": "在线购买暂未开放，可用下方反馈页取得邀请码。",
+    "purchasePrice": "价格：{{amount}} {{asset}}",
+    "purchaseBusy": "正在创建订单…",
+    "purchaseQrAlt": "付款页面二维码",
+    "purchaseQrHint": "这个二维码打开的是付款页面，不是收款地址。支付完成后邀请码会显示在这里，可以保存下来。",
+    "copy": "复制",
+    "copied": "已复制",
+    "openBrowser": "在浏览器打开",
+    "waiting": "等待付款…（已检查 {{n}} 次）",
+    "cancel": "取消",
+    "paidHint": "已收到付款，这台设备已激活——请把下面的邀请码保存下来，以备再次激活。",
+    "saveToFile": "保存到文件",
+    "expired": "付款窗口已过期，请重新创建订单。",
+    "cancelled": "已取消购买。订单链接仍然有效，想付款时可以继续。",
+    "timeout": "30 分钟内没有收到付款。准备好后请重新创建订单。",
+    "expiresSoon": "授权即将到期，请联网以延长授权，否则会降为只读。",
+    "errToken": "这张授权令牌不属于这台设备，请用邀请码重新激活。"
   }
 }

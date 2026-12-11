@@ -194,6 +194,11 @@ fn main() {
             commands::license_activate,
             commands::license_restore,
             commands::license_refresh,
+            // 线上购买（aipay.im；未激活页的第三条路）
+            commands::license_purchase_config,
+            commands::license_purchase_start,
+            commands::license_order_status,
+            commands::license_adopt_token,
             // 匿名使用遥测（默认开，可一键关；只发设备画像 + 事件类型）
             commands::telemetry_status,
             commands::telemetry_enabled_set,

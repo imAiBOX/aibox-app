@@ -900,6 +900,24 @@
     "errMismatch": "Este código está vinculado a outro dispositivo.",
     "errUnavailable": "Não foi possível alcançar o serviço de ativação. Verifique a conexão e tente novamente.",
     "errRequired": "Esta ação exige ativação primeiro.",
-    "errFailed": "Falha na ativação. Tente novamente mais tarde."
+    "errFailed": "Falha na ativação. Tente novamente mais tarde.",
+    "purchase": "Comprar código de convite online",
+    "purchaseUnavailable": "A compra online ainda não está aberta. Use a página de feedback abaixo para obter um código de convite.",
+    "purchasePrice": "Preço: {{amount}} {{asset}}",
+    "purchaseBusy": "Criando seu pedido…",
+    "purchaseQrAlt": "QR code da página de pagamento",
+    "purchaseQrHint": "Este QR code abre a página de pagamento — não é um endereço de carteira. Após o pagamento, o código de convite aparece aqui e pode ser salvo.",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "openBrowser": "Abrir no navegador",
+    "waiting": "Aguardando pagamento… ({{n}} verificações)",
+    "cancel": "Cancelar",
+    "paidHint": "Pagamento recebido. Este dispositivo está ativado — salve o código abaixo caso precise novamente.",
+    "saveToFile": "Salvar em arquivo",
+    "expired": "A janela de pagamento expirou. Crie um novo pedido para tentar de novo.",
+    "cancelled": "Compra cancelada. O link do pedido continua válido.",
+    "timeout": "Nenhum pagamento em 30 minutos. Crie um novo pedido quando estiver pronto.",
+    "expiresSoon": "Sua licença expira em breve. Fique online para renová-la, senão o app volta ao modo somente leitura.",
+    "errToken": "Este token de ativação não pertence a este dispositivo. Ative novamente com seu código de convite."
   }
 }

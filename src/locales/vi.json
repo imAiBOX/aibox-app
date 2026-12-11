@@ -842,6 +842,24 @@
     "errMismatch": "Mã này đã liên kết với thiết bị khác.",
     "errUnavailable": "Không kết nối được máy chủ kích hoạt. Vui lòng kiểm tra mạng rồi thử lại.",
     "errRequired": "Thao tác này cần kích hoạt trước.",
-    "errFailed": "Kích hoạt thất bại. Vui lòng thử lại sau."
+    "errFailed": "Kích hoạt thất bại. Vui lòng thử lại sau.",
+    "purchase": "Mua mã mời trực tuyến",
+    "purchaseUnavailable": "Tính năng mua trực tuyến chưa mở. Hãy dùng trang phản hồi bên dưới để nhận mã mời.",
+    "purchasePrice": "Giá: {{amount}} {{asset}}",
+    "purchaseBusy": "Đang tạo đơn hàng…",
+    "purchaseQrAlt": "Mã QR trang thanh toán",
+    "purchaseQrHint": "Mã QR này mở trang thanh toán — không phải địa chỉ ví. Sau khi thanh toán, mã mời sẽ hiện ở đây và có thể lưu lại.",
+    "copy": "Sao chép",
+    "copied": "Đã sao chép",
+    "openBrowser": "Mở trong trình duyệt",
+    "waiting": "Đang chờ thanh toán… (đã kiểm tra {{n}} lần)",
+    "cancel": "Huỷ",
+    "paidHint": "Đã nhận thanh toán. Thiết bị này đã được kích hoạt — hãy lưu mã bên dưới để dùng lại sau.",
+    "saveToFile": "Lưu ra tệp",
+    "expired": "Cửa sổ thanh toán đã hết hạn. Hãy tạo đơn mới để thử lại.",
+    "cancelled": "Đã huỷ giao dịch. Liên kết đơn vẫn còn hiệu lực.",
+    "timeout": "Không thấy thanh toán trong 30 phút. Hãy tạo đơn mới khi bạn sẵn sàng.",
+    "expiresSoon": "Giấy phép sắp hết hạn. Hãy kết nối mạng để gia hạn, nếu không sẽ chuyển sang chế độ chỉ đọc.",
+    "errToken": "Mã kích hoạt này không thuộc thiết bị này. Vui lòng kích hoạt lại bằng mã mời."
   }
 }

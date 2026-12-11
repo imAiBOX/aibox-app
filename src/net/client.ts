@@ -43,6 +43,10 @@ import {
   mockLicenseState,
   mockLicenseActivate,
   mockLicenseRestore,
+  mockLicensePurchaseConfig,
+  mockLicensePurchaseStart,
+  mockLicenseOrderStatus,
+  mockLicenseAdoptToken,
   mockDiagExport,
   mockConfigWrite,
   mockDownloadStart,
@@ -58,6 +62,7 @@ import {
 import type { ProviderId, ProviderMeta } from "../config/types";
 import type { MaintenanceInfo } from "../state/manage";
 import type { LicenseView } from "../state/license";
+import type { OrderStatusView, PurchaseConfigView, PurchaseOrderView } from "../state/purchase";
 
 export type { ProviderId, ProviderMeta };
 /** 邀请码 / 激活码状态（`license_state` 等命令的返回体；契约在 `state/license.ts`） */
@@ -825,6 +830,14 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
       return mockLicenseActivate(String(args.code ?? "")) as T;
     case "license_restore":
       return mockLicenseRestore() as T;
+    case "license_purchase_config":
+      return mockLicensePurchaseConfig() as T;
+    case "license_purchase_start":
+      return mockLicensePurchaseStart(String(args.os ?? ""), String(args.appVersion ?? "")) as T;
+    case "license_order_status":
+      return mockLicenseOrderStatus(String(args.reference ?? "")) as T;
+    case "license_adopt_token":
+      return mockLicenseAdoptToken(String(args.code ?? ""), String(args.token ?? "")) as T;
     case "locales_load":
       return mockLocalesLoad(String(args?.lang ?? "en")) as T;
     case "task_log_read":
@@ -988,6 +1001,17 @@ export const api = {
   licenseRestore: () => invoke<LicenseView>("license_restore"),
   /** 只读回读状态（**不发校验请求**：连点不该把服务端限速打满） */
   licenseRefresh: () => invoke<LicenseView>("license_refresh"),
+  /** 「线上购买开不开卖」（公开只读；未激活页据此决定按钮能不能点） */
+  licensePurchaseConfig: () => invoke<PurchaseConfigView>("license_purchase_config"),
+  /** 建一张支付单（返回**付款页面**链接，客户端渲染成二维码） */
+  licensePurchaseStart: (os: string, appVersion: string) =>
+    invoke<PurchaseOrderView>("license_purchase_start", { os, appVersion }),
+  /** 查单（界面每 3 秒轮一次；`paid` 时带回邀请码） */
+  licenseOrderStatus: (reference: string) =>
+    invoke<OrderStatusView>("license_order_status", { reference }),
+  /** 用服务端发的令牌完成本机启用（付完款后的最后一步；验签不过就报错） */
+  licenseAdoptToken: (code: string, token: string) =>
+    invoke<LicenseView>("license_adopt_token", { code, token }),
   localesLoad: (lang: string) => invoke<Record<string, string>>("locales_load", { lang }),
   /**
    * 读任务日志尾部（「查看日志」面板的数据源 = 磁盘 `~/.aibox/logs/<app>/…log`）。

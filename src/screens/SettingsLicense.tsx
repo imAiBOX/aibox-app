@@ -1,17 +1,23 @@
 /**
  * 设置-啟用：邀请码 / 激活码的**用户界面**。
  *
- * 三条路（规格 §1「没领到码的人怎么办」）：
+ * 四条路（规格 §1「没领到码的人怎么办」+ §5「线上购买」）：
  * 1. 我有邀请码 → 输入框 + 啟用；
  * 2. 這台機器以前啟用過 → 一键恢复（按设备指紋找回，重装免码）；
- * 3. 如何取得邀請碼 → 站点反馈页（申请表与支付属 P2；链到不存在的页比没链接更糟）。
+ * 3. 線上購買邀請碼 → 服务端开关开着才可点：建单 → 二维码（**付款页面**，不是收款地址）
+ *    → 每 3 秒查单 → 付完显示大字码 + 保存到文件，并自动启用本机；
+ * 4. 如何取得邀請碼 → 站点反馈页（线上购买未开放时的唯一真实通道）。
  *
  * 纪律：
- * - 失败只显示**人话**（`licenseErrorKey`），原始机器码放在小字里便于反馈，绝不糊在说明里；
+ * - 失败只显示**人话**（`licenseErrorKey` / `purchaseErrorKey`），原始机器码放在小字里
+ *   便于反馈，绝不糊在说明里；
  * - 界面上只展示码的**末 4 位**（Rust 只回这么多）—— 完整码对用户没有额外价值；
- * - 这里是提示层，真正的闸门在 Rust 命令层：光改 UI 绕不过去。
+ *   唯一的例外是「刚付款拿到的新码」：用户得把它抄下来/存下来；
+ * - 轮询失败**不清空单号、不假装成功**：链接还能复制，单还能付；
+ * - 这里是提示层，真正的闸门在 Rust 命令层（令牌验签）：光改 UI 绕不过去。
  */
-import { useCallback, useState } from "react";
+import QRCode from "qrcode";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openExternal } from "../lib/openExternal";
 import {
@@ -21,17 +27,26 @@ import {
   codeIssue,
   codeTailText,
   sanitizeCodeInput,
+  showExpiresSoonHint,
   showWeakFingerprintHint,
 } from "../state/license";
+import { isWaiting, qrPayload, type PurchaseState } from "../state/purchase";
+import { usePurchase } from "../hooks/usePurchase";
 import type { LicenseRuntime } from "../hooks/useLicense";
+
+const cardClass = "rounded-[6px] border border-aibox-line bg-aibox-raised p-4";
 
 export default function SettingsLicense({ rt }: { rt: LicenseRuntime }) {
   const { t, i18n } = useTranslation();
   const [code, setCode] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [qr, setQr] = useState<string | null>(null);
+  const purchase = usePurchase(rt.refresh);
   const view = rt.state;
   const active = view?.active === true;
   const issue = codeIssue(code);
   const canSubmit = !rt.busy && issue === null;
+  const shop = purchase.state;
 
   const submit = useCallback(async () => {
     if (issue !== null || rt.busy) return;
@@ -39,7 +54,58 @@ export default function SettingsLicense({ rt }: { rt: LicenseRuntime }) {
     if (ok) setCode("");
   }, [code, issue, rt]);
 
-  const cardClass = "rounded-[6px] border border-aibox-line bg-aibox-raised p-4";
+  // 二维码：**付款页面链接**（不是收款地址）——文案在下面如实说清
+  const payload = qrPayload(shop);
+  useEffect(() => {
+    let cancelled = false;
+    if (!payload) {
+      setQr(null);
+      return;
+    }
+    void (async () => {
+      try {
+        const dataUrl = await QRCode.toDataURL(payload, {
+          margin: 1,
+          width: 208,
+          errorCorrectionLevel: "M",
+          color: { dark: "#0b0f0e", light: "#ffffff" },
+        });
+        if (!cancelled) setQr(dataUrl);
+      } catch {
+        // 渲染不出来不是「付款失败」：链接照样可复制/可打开
+        if (!cancelled) setQr(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [payload]);
+
+  const copyText = useCallback(async (value: string | undefined) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard?.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // 剪贴板不可用（权限/非安全上下文）→ 链接本来就在屏幕上，可手动选中
+    }
+  }, []);
+
+  const saveCode = useCallback(
+    (value: string | null | undefined) => {
+      if (!value) return;
+      const text = `AiBOX invite code: ${value}\n`;
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `aibox-invite-${value}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+    [],
+  );
 
   return (
     <div className="flex flex-col gap-4" data-testid="settings-license">
@@ -77,6 +143,15 @@ export default function SettingsLicense({ rt }: { rt: LicenseRuntime }) {
             <p className="mt-2 text-xs leading-relaxed text-aibox-text2">
               {t("license.activeDesc")}
             </p>
+            {/* 30 天滚动令牌只剩 5 天：不通网续期就会降级（如实提前说） */}
+            {showExpiresSoonHint(view) ? (
+              <p
+                className="mt-2 rounded-[4px] border border-aibox-line px-2 py-1.5 text-xs leading-relaxed text-aibox-text2"
+                data-testid="license-expires-soon"
+              >
+                {t("license.expiresSoon")}
+              </p>
+            ) : null}
           </>
         ) : (
           <p className="mt-2 text-xs leading-relaxed text-aibox-text2">{t("license.intro")}</p>
@@ -151,6 +226,20 @@ export default function SettingsLicense({ rt }: { rt: LicenseRuntime }) {
         </section>
       ) : null}
 
+      {/* 线上购买（未激活时的第三条路；开关在服务端） */}
+      {!active ? (
+        <PurchasePanel
+          shop={shop}
+          starting={purchase.starting}
+          copied={copied}
+          qr={qr}
+          onStart={() => void purchase.start()}
+          onCancel={purchase.cancel}
+          onCopy={copyText}
+          onSave={saveCode}
+        />
+      ) : null}
+
       {/* 失败原因（人话优先；机器码只是小字） */}
       {rt.errorKey ? (
         <p
@@ -177,5 +266,180 @@ export default function SettingsLicense({ rt }: { rt: LicenseRuntime }) {
         </button>
       </section>
     </div>
+  );
+}
+
+/** 线上购买面板（拆出来只为让主组件短一点；状态仍在 `usePurchase` 里）。 */
+function PurchasePanel({
+  shop,
+  starting,
+  copied,
+  qr,
+  onStart,
+  onCancel,
+  onCopy,
+  onSave,
+}: {
+  shop: PurchaseState;
+  starting: boolean;
+  copied: boolean;
+  qr: string | null;
+  onStart: () => void;
+  onCancel: () => void;
+  onCopy: (value: string | undefined) => void;
+  onSave: (value: string | null | undefined) => void;
+}) {
+  const { t } = useTranslation();
+  const enabled = shop.config?.enabled === true;
+  const price = useMemo(() => {
+    const amount = shop.order?.amount || shop.config?.amount || "";
+    const asset = shop.order?.asset || shop.config?.asset || "";
+    return amount ? t("license.purchasePrice", { amount, asset }) : "";
+  }, [shop.config, shop.order, t]);
+
+  const order = shop.order;
+  const paid = shop.phase === "paid" && !!shop.code;
+
+  return (
+    <section className={cardClass} data-testid="license-purchase">
+      <h3 className="font-display text-sm font-semibold text-aibox-cream">
+        {t("license.purchase")}
+      </h3>
+
+      {/* 未开放：不是错误，是「还买不了」——把既有反馈链接留着 */}
+      {!enabled ? (
+        <p
+          className="mt-2 text-xs leading-relaxed text-aibox-text2"
+          data-testid="license-purchase-unavailable"
+        >
+          {t("license.purchaseUnavailable")}
+        </p>
+      ) : (
+        <>
+          {price ? (
+            <p className="mt-1 font-mono text-[11px] text-aibox-text2">{price}</p>
+          ) : null}
+
+          {!order && !paid ? (
+            <button
+              type="button"
+              data-testid="license-purchase-start"
+              disabled={starting}
+              onClick={onStart}
+              className="mt-2 rounded-[4px] border border-aibox-green px-3 py-1.5 font-mono text-xs text-aibox-green hover:bg-aibox-green hover:text-aibox-bg disabled:opacity-40"
+            >
+              {starting ? t("license.purchaseBusy") : t("license.purchase")}
+            </button>
+          ) : null}
+
+          {/* 收银台：二维码是**付款页面**，不是收款地址（如实写清） */}
+          {order && !paid ? (
+            <div className="mt-3 flex flex-col gap-2" data-testid="license-purchase-order">
+              {qr ? (
+                <img
+                  src={qr}
+                  alt={t("license.purchaseQrAlt")}
+                  width={208}
+                  height={208}
+                  className="rounded-[4px] border border-aibox-line bg-white p-1"
+                />
+              ) : null}
+              <p className="text-xs leading-relaxed text-aibox-text2">
+                {t("license.purchaseQrHint")}
+              </p>
+              <p
+                className="break-all rounded-[4px] border border-aibox-line bg-aibox-bg px-2 py-1.5 font-mono text-[10px] text-aibox-text2"
+                data-testid="license-purchase-link"
+              >
+                {order.checkoutUrl}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-testid="license-purchase-copy"
+                  onClick={() => onCopy(order.checkoutUrl)}
+                  className="rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
+                >
+                  {copied ? t("license.copied") : t("license.copy")}
+                </button>
+                <button
+                  type="button"
+                  data-testid="license-purchase-open"
+                  onClick={() => void openExternal(order.checkoutUrl)}
+                  className="rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
+                >
+                  {t("license.openBrowser")}
+                </button>
+                {isWaiting(shop) ? (
+                  <button
+                    type="button"
+                    data-testid="license-purchase-cancel"
+                    onClick={onCancel}
+                    className="rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-danger hover:text-aibox-danger"
+                  >
+                    {t("license.cancel")}
+                  </button>
+                ) : null}
+              </div>
+              <p className="font-mono text-[11px] text-aibox-text2" data-testid="license-purchase-status">
+                {shop.phase === "cancelled"
+                  ? t("license.cancelled")
+                  : shop.phase === "failed"
+                    ? t("license.timeout")
+                    : t("license.waiting", { n: shop.polls })}
+              </p>
+              {/* 轮询失败：人话 + 机器码（**不**清空链接、不假装成功） */}
+              {shop.errorKey ? (
+                <p
+                  role="alert"
+                  data-testid="license-purchase-error"
+                  className="rounded-[6px] border border-aibox-danger px-3 py-2 text-xs leading-relaxed text-aibox-danger"
+                >
+                  {t(shop.errorKey)}
+                  {shop.errorCode ? (
+                    <span className="ml-2 font-mono text-[10px] text-aibox-text2">
+                      {shop.errorCode}
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {/* 付完款：大字码 + 复制 + 保存到文件（用户得能带走它） */}
+          {paid ? (
+            <div className="mt-3 flex flex-col gap-2" data-testid="license-purchase-paid">
+              <p className="text-xs leading-relaxed text-aibox-text1">
+                {t("license.paidHint")}
+              </p>
+              <p
+                className="select-all rounded-[4px] border border-aibox-ok px-3 py-2 text-center font-mono text-2xl tracking-[0.3em] text-aibox-ok"
+                data-testid="license-purchase-code"
+              >
+                {shop.code}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-testid="license-purchase-copy-code"
+                  onClick={() => onCopy(shop.code ?? "")}
+                  className="rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
+                >
+                  {copied ? t("license.copied") : t("license.copy")}
+                </button>
+                <button
+                  type="button"
+                  data-testid="license-purchase-save"
+                  onClick={() => onSave(shop.code)}
+                  className="rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
+                >
+                  {t("license.saveToFile")}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </>
+      )}
+    </section>
   );
 }

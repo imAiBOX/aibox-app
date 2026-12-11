@@ -29,6 +29,9 @@ sha2 = "0.10"
 toml_edit = "0.20"
 # YAML 读写（纯 Rust；yaml-rust2 不带 C 依赖）
 yaml-rust2 = "0.13"
+# 授权令牌验签（Ed25519，纯 Rust；关闭默认特性以免引入 rand_core/零知识扩展——
+# 生产代码只调 `VerifyingKey::verify_strict`，`SigningKey` 只出现在 `#[cfg(test)]` 里）
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 
 # Config transactions use handle-relative operations and atomic no-replace rename.
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]

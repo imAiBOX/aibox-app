@@ -871,6 +871,24 @@
     "errMismatch": "This code is bound to a different device.",
     "errUnavailable": "Could not reach the activation service. Check your connection and try again.",
     "errRequired": "This action needs activation first.",
-    "errFailed": "Activation failed. Please try again later."
+    "errFailed": "Activation failed. Please try again later.",
+    "purchase": "Buy an invite code online",
+    "purchaseUnavailable": "Online purchase isn't open yet. Use the feedback page below to get an invite code.",
+    "purchasePrice": "Price: {{amount}} {{asset}}",
+    "purchaseBusy": "Creating your order…",
+    "purchaseQrAlt": "Payment page QR code",
+    "purchaseQrHint": "This QR code opens the payment page — it is not a wallet address. After paying, your invite code appears here and can be saved.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "openBrowser": "Open in browser",
+    "waiting": "Waiting for payment… (checked {{n}} times)",
+    "cancel": "Cancel",
+    "paidHint": "Payment received. This device is now activated — save the code below in case you need it again.",
+    "saveToFile": "Save to file",
+    "expired": "The payment window expired. Start a new order to try again.",
+    "cancelled": "Purchase cancelled. The order link stays valid if you want to pay later.",
+    "timeout": "No payment seen in 30 minutes. Start a new order when you're ready.",
+    "expiresSoon": "Your activation expires soon. Go online to extend it, or the app falls back to view-only.",
+    "errToken": "This activation token does not match this device. Please activate again with your invite code."
   }
 }

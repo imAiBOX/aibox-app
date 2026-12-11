@@ -1,10 +1,18 @@
 //! 邀请码 / 激活码 —— **客户端本地闸门**（收费引导）。
 //!
 //! ## 诚实定位：这是「引导付费」，不是 DRM
-//! 本地 `~/.aibox/license.json` 是可被编辑的：改文件、换二进制都能绕过。
-//! 真正的裁决在服务端（激活 / 恢复 / 吊销），本地状态只是「离线也能用」的凭证。
-//! 桌面单机工具做硬 DRM 的成本远大于收益，还会伤正常用户（换机、重装、断网）——
-//! 所以这里的闸门只做一件事：**让没激活的人看到产品、但做不了「会写本机或拉起外部进程」的事**。
+//! 本地 `~/.aibox/license.json` 里装的是**服务端 Ed25519 签名的令牌**（`ablt1.…`，见下）：
+//! 改文件里的码 / 拷别人的文件都会因为「签不出来」或「`deviceHash` 不匹配」而失效。
+//! 换二进制仍能绕过——**这是刻意接受的**（桌面单机工具做硬 DRM 的成本远大于收益，还会伤
+//! 正常用户：换机、重装、断网）。所以这里的闸门只做一件事：
+//! **让没激活的人看到产品、但做不了「会写本机或拉起外部进程」的事**。
+//!
+//! ## 令牌（规格 `docs/internal/LICENSE-TOKEN-AND-PAYMENTS-20261212.md` §2）
+//! `token = "ablt1." + b64url(payloadJSON) + "." + b64url(sig)`；被签名的字节 = **ASCII 串**
+//! `ablt1.` + 第二段原样（**不**解析后重新序列化：两端只需要对「字节」达成一致）。
+//! 客户端**只做验签**（公钥 `assets/license-pubkey-k1.txt`，按 `kid` 查表），私钥只在站点。
+//!
+//! **任何一项校验失败 = 未激活**（不 panic、不锁死只读能力、不让启动失败）。
 //!
 //! ## 采集边界（与 `telemetry.rs` 同一隐私口径）
 //! - 只上行设备指纹的 **SHA-256 十六进制**；原始硬件 UUID（macOS `IOPlatformUUID` /
@@ -13,12 +21,14 @@
 //! - 取不到硬件 UUID 时回落到 `~/.aibox/install-id`，并在状态里打 `weakFingerprint = true`
 //!   ——界面据此如实提示「換主機板／重裝系統後可能要重新啟用」。
 //!
-//! ## 状态机（`~/.aibox/license.json`）
-//! `{code, deviceHash, activatedAt, signature?, lastVerifiedAtMs?, weakFingerprint?}`
-//! - 读坏 → 当作**未激活**（不 panic、不崩启动、不偷偷删除用户文件）；
-//! - 激活必须服务端回 `ok:true` 才落盘；
-//! - 后台静默校验最多 7 天一次（[`verify_due`]）；**断网 / 校验失败都不拦人**，
-//!   只有服务端明确回 `revoked` 才降级为未激活。
+//! ## 状态机（`~/.aibox/license.json`，v2）
+//! `{v:2, code, deviceHash, token, obtainedAt, lastVerifiedAtMs?, weakFingerprint?}`
+//! - 读坏 / 缺字段 / 令牌验不过 → 当作**未激活**（不 panic、不崩启动、不偷偷删除用户文件）；
+//! - v1（有 code、无 token）→ 视为无效；启动时**静默**调一次 `restore` 换令牌（成功写 v2）；
+//! - 激活必须服务端回 `ok:true` **且**带回能验过的令牌才落盘；
+//! - 后台静默校验最多 6 小时一次（[`verify_due`]）；**断网 / 校验失败都不拦人**，
+//!   只有服务端明确回 `revoked` 才降级为未激活；
+//! - 令牌 `exp - now < 5 天` 时界面提示「請聯網以延長授權」（完全离线到期的降级是必然的）。
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -38,6 +48,12 @@ pub const ACTIVATE_URL: &str = "https://aibox.im/api/license/activate";
 pub const RESTORE_URL: &str = "https://aibox.im/api/license/restore";
 /// 静默校验接口（`code` + `deviceHash`）。
 pub const VERIFY_URL: &str = "https://aibox.im/api/license/verify";
+/// 线上购买：建一张 aipay.im 支付单（规格 §3.2）。
+pub const PURCHASE_URL: &str = "https://aibox.im/api/license/purchase";
+/// 线上购买：查单（`?reference=…&deviceHash=…`；付完就把码回给这台设备）。
+pub const ORDER_URL: &str = "https://aibox.im/api/license/order";
+/// 线上购买：公开只读的「开不开卖」状态（不联网猜不出来，必须问服务端）。
+pub const CONFIG_STATUS_URL: &str = "https://aibox.im/api/license/config-status";
 
 /// 闸门拒绝时的机器码（命令层返回它，前端翻成「需要啟用」并引导去启用区）。
 pub const LICENSE_REQUIRED: &str = "LICENSE_REQUIRED";
@@ -51,10 +67,24 @@ pub const ALPHABET: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 /// 网络超时（服务端正常响应 < 200ms；5s 足够，且激活流程会阻塞一次按钮）。
 const TIMEOUT_SECS: u64 = 5;
-/// 静默校验的最短间隔：**最多 7 天一次**（更密是白烧额度，更疏则吊销生效太慢）。
-pub const VERIFY_INTERVAL_MS: u64 = 7 * 24 * 60 * 60 * 1000;
+/// 静默校验的最短间隔：**最多 6 小时一次**（令牌有效期 30 天滚动续期，6h 是「到期前
+/// 一定能续上」与「不白烧额度」的折中；更疏则吊销生效太慢）。
+pub const VERIFY_INTERVAL_MS: u64 = 6 * 60 * 60 * 1000;
 /// 启动后多久做第一次静默校验（不抢首屏带宽）。
 pub const VERIFY_START_DELAY_SECS: u64 = 20;
+
+/// 令牌前缀（编码版本；与 payload 里的 `v` 是两件事）。
+pub const TOKEN_PREFIX: &str = "ablt1";
+/// payload 语义版本（只认它，其余一律当未激活）。
+pub const TOKEN_VERSION: u64 = 1;
+/// 唯一已知的签名密钥 id（换钥加新 kid，不覆盖旧值）。
+pub const TOKEN_KID_K1: &str = "k1";
+/// 内置公钥表（公开信息）：`kid=k1` 的 base64url 原始 32 字节。
+pub const TOKEN_PUBKEY_K1: &str = include_str!("../assets/license-pubkey-k1.txt");
+/// 允许的时钟偏差 / 未来票据窗口（`iat <= now + 86400`）。
+pub const MAX_IAT_SKEW_SECS: u64 = 86_400;
+/// 到期提醒窗口：`exp - now < 5 天` 时提示「請聯網以延長授權」。
+pub const EXPIRES_SOON_SECS: u64 = 5 * 24 * 60 * 60;
 
 /// `~/.aibox/license.json`（跟着数据目录走：重装不丢，换机要重新激活）。
 pub fn license_file() -> PathBuf {
@@ -114,6 +144,8 @@ pub fn reason_code(reason: &str) -> &'static str {
         "code-used" => "LICENSE_CODE_USED",
         "revoked" => "LICENSE_REVOKED",
         "device-already-active" => "LICENSE_DEVICE_ALREADY_ACTIVE",
+        // 支付下单接口用的是短名（同一含义）；两个都收，别让前端因为一个连字符就翻不出人话
+        "already-active" => "LICENSE_DEVICE_ALREADY_ACTIVE",
         "rate-limited" => "LICENSE_RATE_LIMITED",
         "bad-request" => "LICENSE_BAD_REQUEST",
         "not-bound" => "LICENSE_NOT_BOUND",
@@ -131,6 +163,7 @@ fn fail(reason: &str) -> CoreError {
         "code-used" => "This invite code has already been used",
         "revoked" => "This invite code has been revoked",
         "device-already-active" => "This device is already activated",
+        "already-active" => "This device is already activated",
         "rate-limited" => "Too many attempts, please try again later",
         "bad-request" => "The activation request was rejected",
         "not-bound" => "This device has no activation on record",
@@ -152,6 +185,236 @@ fn reason_of(v: &Value) -> String {
 
 fn ok_of(v: &Value) -> bool {
     v.get("ok").and_then(Value::as_bool) == Some(true)
+}
+
+fn now_secs() -> u64 {
+    now_ms() / 1000
+}
+
+// ── 授权令牌（`ablt1`）：只验签，不签发 ─────────────────────────────
+//
+// 客户端**永远不会**有私钥。这里只做两件事：把 base64url 解开、用内置公钥验签。
+// 所有失败都归成 [`TokenError`]，由调用方统一降级为「未激活」——绝不让一条坏令牌
+// 变成 panic / 启动失败 / 锁死只读能力。
+
+/// 令牌 payload（服务端用固定键序 `JSON.stringify` 产出；客户端**只解析、不重序列化**）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenPayload {
+    /// 语义版本（只认 [`TOKEN_VERSION`]）
+    pub v: u64,
+    /// 签名密钥 id（当前只有 `k1`）
+    pub kid: String,
+    /// 8 位码（必须与本地存的码一致）
+    pub code: String,
+    /// 该码绑定的设备指纹（hex 小写 64 位；必须等于本机算出的值）
+    pub device_hash: String,
+    /// 签发时间（unix 秒）
+    pub iat: u64,
+    /// 过期时间（unix 秒；`exp = iat + 30 天`）
+    pub exp: u64,
+}
+
+impl TokenPayload {
+    /// 过期时间（epoch ms，界面直接用）。
+    pub fn expires_at_ms(&self) -> u64 {
+        self.exp.saturating_mul(1000)
+    }
+
+    /// 是否快到期了（`exp - now < 5 天`）——界面据此提示「請聯網以延長授權」。
+    pub fn expires_soon(&self, now_secs: u64) -> bool {
+        self.exp.saturating_sub(now_secs) < EXPIRES_SOON_SECS
+    }
+}
+
+/// 令牌校验失败的原因。
+///
+/// **刻意分这么细**：日志里能直接看出「是伪造 / 拷了别人的文件 / 过期 / 时钟不对」，
+/// 而界面上永远是同一句「未激活」——细节只对排障有用，对用户是噪音。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenError {
+    /// 三段结构 / 前缀 / base64url / JSON 任一不合法
+    Malformed,
+    /// 签名对不上（改了 payload 或签名）
+    BadSignature,
+    /// `kid` 不在内置公钥表里（未来换了钥、旧客户端不认）
+    UnknownKid,
+    /// 令牌绑的不是这台机器（拷了别人的 `license.json`）
+    DeviceMismatch,
+    /// 令牌里的码与本地存的码不一致（手改了码 / 换了票据里的码）
+    CodeMismatch,
+    /// 已过期（离线太久，或伪造了一个过去的票据）
+    Expired,
+    /// 签发时间在未来（系统时钟被拨回去 / 伪造未来票据）
+    NotYetValid,
+}
+
+impl TokenError {
+    /// 稳定机器串（只进日志与测试，**绝不**当用户可见文案）。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TokenError::Malformed => "malformed",
+            TokenError::BadSignature => "bad-signature",
+            TokenError::UnknownKid => "unknown-kid",
+            TokenError::DeviceMismatch => "device-mismatch",
+            TokenError::CodeMismatch => "code-mismatch",
+            TokenError::Expired => "expired",
+            TokenError::NotYetValid => "not-yet-valid",
+        }
+    }
+}
+
+impl std::fmt::Display for TokenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::error::Error for TokenError {}
+
+/// base64url（**无 padding**，`-`/`_`）解码。
+///
+/// 容忍尾部 `=`（粘贴场景），但内容必须是字母表内的字符——签名输入错一个字节就该整条拒绝。
+/// 返回 `None` = 非法（长度模 4 余 1、或出现表外字符）。
+fn b64url_decode(input: &str) -> Option<Vec<u8>> {
+    let s = input.trim_end_matches('=');
+    if s.len() % 4 == 1 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(s.len() * 3 / 4 + 2);
+    let mut buf: u32 = 0;
+    let mut bits: u32 = 0;
+    for ch in s.bytes() {
+        let v = match ch {
+            b'A'..=b'Z' => ch - b'A',
+            b'a'..=b'z' => ch - b'a' + 26,
+            b'0'..=b'9' => ch - b'0' + 52,
+            b'-' => 62,
+            b'_' => 63,
+            _ => return None,
+        } as u32;
+        buf = (buf << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buf >> bits) as u8);
+        }
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod test_pubkey {
+    //! 只有测试能注入「另一把公钥」：生产代码**没有**改公钥表的口子，
+    //! 验签路径永远走 `include_str!` 进来那份。
+    //!
+    //! 为什么需要：真令牌只能由站点私钥签出；单测要在本机现签，就得让客户端认测试密钥。
+    //! 用 `thread_local`（而不是 `static Mutex`）是为了让并行跑的测试互不干扰。
+    use std::cell::RefCell;
+
+    thread_local! {
+        static OVERRIDE: RefCell<Option<(String, [u8; 32])>> = const { RefCell::new(None) };
+    }
+
+    pub(super) fn set(kid: &str, pubkey: [u8; 32]) {
+        OVERRIDE.with(|c| *c.borrow_mut() = Some((kid.to_string(), pubkey)));
+    }
+
+    pub(super) fn get(kid: &str) -> Option<[u8; 32]> {
+        OVERRIDE.with(|c| {
+            c.borrow()
+                .as_ref()
+                .filter(|(k, _)| k == kid)
+                .map(|(_, bytes)| *bytes)
+        })
+    }
+}
+
+/// `kid` → 公钥（**唯一真源**；换钥就加一行，旧 kid 不删）。
+fn public_key_for(kid: &str) -> Option<ed25519_dalek::VerifyingKey> {
+    #[cfg(test)]
+    if let Some(bytes) = test_pubkey::get(kid) {
+        return ed25519_dalek::VerifyingKey::from_bytes(&bytes).ok();
+    }
+    let raw = match kid {
+        TOKEN_KID_K1 => TOKEN_PUBKEY_K1.trim(),
+        _ => return None,
+    };
+    let bytes: [u8; 32] = b64url_decode(raw)?.as_slice().try_into().ok()?;
+    ed25519_dalek::VerifyingKey::from_bytes(&bytes).ok()
+}
+
+/// 验签 + 全部字段校验（**唯一真源**）。
+///
+/// `expected_code = None` 表示调用方还没有本地码（只验「这台机器 + 版本 + 时间」）。
+/// 校验顺序按规格 §2：结构 → `kid` → 签名 → `v` → `code` → `deviceHash` → `exp` → `iat`。
+pub fn verify_token_ex(
+    token: &str,
+    expected_device_hash: &str,
+    expected_code: Option<&str>,
+    now_secs: u64,
+) -> Result<TokenPayload, TokenError> {
+    let token = token.trim();
+    let mut parts = token.split('.');
+    let (Some(prefix), Some(payload_b64), Some(sig_b64), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(TokenError::Malformed);
+    };
+    if prefix != TOKEN_PREFIX || payload_b64.is_empty() || sig_b64.is_empty() {
+        return Err(TokenError::Malformed);
+    }
+
+    // 1. 先解 payload（只为拿 `kid` 与字段；验签对的是**原始字节**，不是重新序列化的结果）
+    let payload_bytes = b64url_decode(payload_b64).ok_or(TokenError::Malformed)?;
+    let payload: TokenPayload =
+        serde_json::from_slice(&payload_bytes).map_err(|_| TokenError::Malformed)?;
+
+    // 2. `kid` → 公钥
+    let pubkey = public_key_for(&payload.kid).ok_or(TokenError::UnknownKid)?;
+
+    // 3. Ed25519 验签（严格模式：拒绝非规范签名，不给可锻性留口子）
+    let sig_bytes = b64url_decode(sig_b64).ok_or(TokenError::Malformed)?;
+    let sig: [u8; 64] = sig_bytes.as_slice().try_into().map_err(|_| TokenError::Malformed)?;
+    let signed = format!("{TOKEN_PREFIX}.{payload_b64}");
+    pubkey
+        .verify_strict(signed.as_bytes(), &ed25519_dalek::Signature::from_bytes(&sig))
+        .map_err(|_| TokenError::BadSignature)?;
+
+    // 4. 语义校验（签名对≠内容对：服务端的 bug / 我们的 bug 都要能挡住）
+    if payload.v != TOKEN_VERSION {
+        return Err(TokenError::Malformed);
+    }
+    if let Some(code) = expected_code {
+        if !payload.code.eq_ignore_ascii_case(code.trim()) {
+            return Err(TokenError::CodeMismatch);
+        }
+    }
+    if !payload.device_hash.eq_ignore_ascii_case(expected_device_hash.trim()) {
+        return Err(TokenError::DeviceMismatch);
+    }
+    if payload.exp <= now_secs {
+        return Err(TokenError::Expired);
+    }
+    if payload.iat > now_secs.saturating_add(MAX_IAT_SKEW_SECS) {
+        return Err(TokenError::NotYetValid);
+    }
+    Ok(payload)
+}
+
+/// 验签（系统时钟）：只校验「这台机器 + 版本 + 时间」——本地码的比对由调用方做
+/// （[`verify_token_for_code`] 是带码的完整版）。
+pub fn verify_token(token: &str, expected_device_hash: &str) -> Result<TokenPayload, TokenError> {
+    verify_token_ex(token, expected_device_hash, None, now_secs())
+}
+
+/// 带码的完整校验（激活 / 本地票据判定都走它）。
+pub fn verify_token_for_code(
+    token: &str,
+    expected_device_hash: &str,
+    expected_code: &str,
+) -> Result<TokenPayload, TokenError> {
+    verify_token_ex(token, expected_device_hash, Some(expected_code), now_secs())
 }
 
 // ── 设备指纹 ────────────────────────────────────────────────────
@@ -272,20 +535,27 @@ pub fn device_id() -> CoreResult<DeviceId> {
 
 // ── 本地状态（`~/.aibox/license.json`）────────────────────────────
 
-/// 激活状态（落盘形状 = TS 侧 `LicenseState` 契约）。
+/// 本地票据文件格式版本（v1 = 无令牌，一律视为无效）。
+pub const STATE_VERSION: u64 = 2;
+
+/// 激活状态（落盘形状 = TS 侧 `LicenseView` 的上游：**只存服务端签名的令牌**）。
+///
+/// v1（`{code, deviceHash, activatedAt, signature?}`）不再被接受：没有令牌就等于
+/// 「改个文本就能白嫖」，正是本轮要堵的口子。启动时会静默调一次 `restore` 换 v2。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct LicenseState {
+    /// 格式版本（必须 = [`STATE_VERSION`]）
+    pub v: u64,
     /// 8 位邀请码（大写）
     pub code: String,
     /// 设备指纹（SHA-256 十六进制；用于「一码一设备」的服务端校验）
     pub device_hash: String,
-    /// 激活时间（epoch ms）
-    pub activated_at: u64,
-    /// 服务端签名（本阶段仅存档：真正的裁决在服务端，本地不做验签）
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signature: Option<String>,
-    /// 最近一次静默校验成功的时间（epoch ms；7 天窗口的锚点）
+    /// 服务端签名的授权令牌（`ablt1.<payload>.<sig>`）——**唯一的激活凭证**
+    pub token: String,
+    /// 拿到这张令牌的本地时间（epoch ms）
+    pub obtained_at: u64,
+    /// 最近一次静默校验成功的时间（epoch ms；6 小时窗口的锚点）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_verified_at_ms: Option<u64>,
     /// 指纹是回落值（取不到硬件 UUID）
@@ -294,13 +564,26 @@ pub struct LicenseState {
 }
 
 impl LicenseState {
-    /// 形状是否「像一个真激活」——坏文件一律当未激活（不 panic、不崩启动）。
+    /// 形状是否「像一个真票据」——坏文件一律当未激活（不 panic、不崩启动）。
+    ///
+    /// 注意：这里**不**验签（`valid` 是纯形状判定，给序列化/读文件用）；
+    /// 「算不算激活」必须走 [`Self::payload`] / [`active_at`]。
     pub fn valid(&self) -> bool {
-        self.code.chars().count() == CODE_LEN
+        self.v == STATE_VERSION
+            && self.code.chars().count() == CODE_LEN
             && self.code.chars().all(|c| ALPHABET.contains(c))
             && self.device_hash.len() == 64
             && self.device_hash.chars().all(|c| c.is_ascii_hexdigit())
-            && self.activated_at > 0
+            && !self.token.trim().is_empty()
+            && self.obtained_at > 0
+    }
+
+    /// 验签后的 payload（`None` = 票据不被信任：伪造 / 拷来的 / 过期 / 时钟不对）。
+    pub fn payload(&self) -> Option<TokenPayload> {
+        if !self.valid() {
+            return None;
+        }
+        verify_token_for_code(&self.token, &self.device_hash, &self.code).ok()
     }
 
     /// 指纹是不是弱的（取不到硬件 UUID）。
@@ -338,11 +621,12 @@ pub fn state() -> Option<LicenseState> {
     state_at(&license_file())
 }
 
-/// **闸门**：本地有有效状态即可（纯本地判定，**不联网**）。
+/// **闸门**：本地票据**重复验签通过**才算激活（纯本地判定，**不联网**）。
 ///
 /// 命令层用它拦「会写本机或拉起外部进程」的动作；只读命令一律放行。
+/// 放松逻辑一律不允许：**没有「验签失败但 code 存在就算激活」这种分支**。
 pub fn active_at(path: &Path) -> bool {
-    state_at(path).is_some()
+    state_at(path).is_some_and(|s| s.payload().is_some())
 }
 
 /// [`active_at`] 的真实路径版。
@@ -360,20 +644,13 @@ fn agent() -> ureq::Agent {
         .build()
 }
 
-/// POST 一次 JSON 并解析出参（服务端失败也回 200，所以非 2xx 才是真异常）。
-pub fn post_json(url: &str, payload: &Value) -> CoreResult<Value> {
-    let body = serde_json::to_string(payload)
-        .map_err(|e| CoreError::new("LICENSE_BODY", format!("serialize payload: {e}")))?;
-    match agent()
-        .post(url)
-        .set("Content-Type", "application/json")
-        .set("Accept", "application/json")
-        .send_string(&body)
-    {
+/// 把 ureq 的结果统一成「JSON 或结构化错误」（服务端失败也回 200，所以非 2xx 才是真异常）。
+fn read_json(result: Result<ureq::Response, ureq::Error>) -> CoreResult<Value> {
+    match result {
         Ok(r) => {
-            let text = r
-                .into_string()
-                .map_err(|e| CoreError::new("LICENSE_BAD_RESPONSE", format!("read license response: {e}")))?;
+            let text = r.into_string().map_err(|e| {
+                CoreError::new("LICENSE_BAD_RESPONSE", format!("read license response: {e}"))
+            })?;
             serde_json::from_str::<Value>(&text).map_err(|e| {
                 CoreError::new("LICENSE_BAD_RESPONSE", format!("parse license response: {e}"))
             })
@@ -389,15 +666,64 @@ pub fn post_json(url: &str, payload: &Value) -> CoreResult<Value> {
     }
 }
 
+/// POST 一次 JSON 并解析出参。
+pub fn post_json(url: &str, payload: &Value) -> CoreResult<Value> {
+    let body = serde_json::to_string(payload)
+        .map_err(|e| CoreError::new("LICENSE_BODY", format!("serialize payload: {e}")))?;
+    read_json(
+        agent()
+            .post(url)
+            .set("Content-Type", "application/json")
+            .set("Accept", "application/json")
+            .send_string(&body),
+    )
+}
+
+/// GET 一次 JSON（查单 / 公开配置）。
+pub fn get_json(url: &str) -> CoreResult<Value> {
+    read_json(agent().get(url).set("Accept", "application/json").call())
+}
+
 fn now_ms() -> u64 {
     crate::registry::now_ms() as u64
 }
 
-// ── 激活 / 恢复 / 校验 ────────────────────────────────────────────
+// ── 激活 / 恢复 / 购买 / 校验 ────────────────────────────────────
+
+/// 从服务端响应里取出「可验过」的令牌（**落盘前的唯一入口**）。
+///
+/// 两个理由：①没令牌 = 旧服务端 / 被中间人捧了 = 不能算激活；
+/// ②令牌里的 `code` / `deviceHash` 必须与本次请求一致 —— 否则就是拿了一张别的设备的票。
+fn take_token(
+    resp: &Value,
+    code: &str,
+    device_hash: &str,
+) -> CoreResult<(String, TokenPayload)> {
+    let token = resp
+        .get("token")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            CoreError::new(
+                "LICENSE_BAD_RESPONSE",
+                "license response has no signed token",
+            )
+        })?
+        .to_string();
+    let payload = verify_token_ex(&token, device_hash, Some(code), now_secs()).map_err(|e| {
+        CoreError::new(
+            "LICENSE_BAD_RESPONSE",
+            format!("license token rejected: {e}"),
+        )
+    })?;
+    Ok((token, payload))
+}
 
 /// 激活（可注入设备标识、状态路径、HTTP 出口；单测离线）。
 ///
-/// **必须服务端回 `ok:true` 才写状态** —— 本地先写后报错等于给用户一个假「已启用」。
+/// **必须服务端回 `ok:true` 且带回能验过的令牌才写状态** —— 本地先写后报错
+/// 等于给用户一个假「已启用」。
 pub fn activate_with(
     code: &str,
     os: &str,
@@ -418,29 +744,30 @@ pub fn activate_with(
         return Err(fail(&reason_of(&resp)));
     }
     let at = now_ms();
+    let code = resp
+        .get("code")
+        .and_then(Value::as_str)
+        .map(|s| s.trim().to_ascii_uppercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(normalized);
+    let device_hash = resp
+        .get("deviceHash")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| device.hash.clone());
+    let (token, _payload) = take_token(&resp, &code, &device_hash)?;
     let state = LicenseState {
-        code: resp
-            .get("code")
-            .and_then(Value::as_str)
-            .map(|s| s.trim().to_ascii_uppercase())
-            .filter(|s| !s.is_empty())
-            .unwrap_or(normalized),
-        device_hash: resp
-            .get("deviceHash")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(|| device.hash.clone()),
-        activated_at: resp
+        v: STATE_VERSION,
+        code,
+        device_hash,
+        token,
+        obtained_at: resp
             .get("activatedAt")
             .and_then(Value::as_u64)
             .filter(|n| *n > 0)
             .unwrap_or(at),
-        signature: resp
-            .get("signature")
-            .and_then(Value::as_str)
-            .map(str::to_string),
         last_verified_at_ms: Some(at),
         weak_fingerprint: Some(device.weak),
     };
@@ -454,6 +781,38 @@ pub fn activate(code: &str, os: &str, app_version: &str) -> CoreResult<LicenseSt
     activate_with(code, os, app_version, &device, &license_file(), post_json)
 }
 
+/// 用**已有的令牌**落盘（线上购买付完款后：服务端已经把码发给这台设备了）。
+///
+/// 为什么不让前端再走一次 `activate`：那会白白再打一次服务端（还消耗激活限速），
+/// 而令牌本身已经是「这个码 + 这台设备」的完整凭证。验签不过就不落盘。
+pub fn adopt_token_with(
+    code: &str,
+    token: &str,
+    device: &DeviceId,
+    path: &Path,
+) -> CoreResult<LicenseState> {
+    let normalized = normalize_code(code)?;
+    verify_token_ex(token, &device.hash, Some(&normalized), now_secs())
+        .map_err(|e| CoreError::new("LICENSE_BAD_TOKEN", format!("license token rejected: {e}")))?;
+    let state = LicenseState {
+        v: STATE_VERSION,
+        code: normalized,
+        device_hash: device.hash.clone(),
+        token: token.trim().to_string(),
+        obtained_at: now_ms(),
+        last_verified_at_ms: Some(now_ms()),
+        weak_fingerprint: Some(device.weak),
+    };
+    save_at(path, &state)?;
+    Ok(state)
+}
+
+/// 真实「拿令牌落盘」（购买完成路径）。
+pub fn adopt_token(code: &str, token: &str) -> CoreResult<LicenseState> {
+    let device = device_id()?;
+    adopt_token_with(code, token, &device, &license_file())
+}
+
 /// 恢复到本机已绑定过的码（可注入；重装免码的路径）。
 pub fn restore_with(
     device: &DeviceId,
@@ -464,6 +823,7 @@ pub fn restore_with(
     if !ok_of(&resp) {
         return Err(fail(&reason_of(&resp)));
     }
+    let at = now_ms();
     let code = resp
         .get("code")
         .and_then(Value::as_str)
@@ -475,19 +835,17 @@ pub fn restore_with(
                 "restore response has no invite code",
             )
         })?;
-    let at = now_ms();
+    let (token, _payload) = take_token(&resp, &code, &device.hash)?;
     let state = LicenseState {
+        v: STATE_VERSION,
         code,
         device_hash: device.hash.clone(),
-        activated_at: resp
+        token,
+        obtained_at: resp
             .get("activatedAt")
             .and_then(Value::as_u64)
             .filter(|n| *n > 0)
             .unwrap_or(at),
-        signature: resp
-            .get("signature")
-            .and_then(Value::as_str)
-            .map(str::to_string),
         last_verified_at_ms: Some(at),
         weak_fingerprint: Some(device.weak),
     };
@@ -501,7 +859,65 @@ pub fn restore() -> CoreResult<LicenseState> {
     restore_with(&device, &license_file(), post_json)
 }
 
-/// 该不该去服务端校验了（7 天一次；时钟回拨当作「刚校验过」，不被系统时间刷请求）。
+/// v1 票据 → v2 静默迁移（**不打扰用户**：成功就换票，失败什么都不说）。
+///
+/// v1 = `{code, deviceHash, activatedAt, signature?}`（无令牌）。它已经不算激活了，
+/// 但老用户不该因为升级一下就被锁在外面 —— 启动后台跑一次 `restore`，
+/// 服务端认这个设备就把 30 天令牌发回来。
+///
+/// 返回 `Some(state)` = 迁移成功（已写 v2）；`None` = 不需要 / 迁移不了（文件不动）。
+pub fn migrate_v1_at(
+    path: &Path,
+    post: impl Fn(&str, &Value) -> CoreResult<Value>,
+) -> CoreResult<Option<LicenseState>> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Ok(None);
+    };
+    let Ok(raw) = serde_json::from_str::<Value>(&text) else {
+        return Ok(None);
+    };
+    // v2 已经不需要迁移（不管验不验得过，都不是「迁移」的事）
+    if raw.get("v").and_then(Value::as_u64) == Some(STATE_VERSION) {
+        return Ok(None);
+    }
+    let Some(code) = raw
+        .get("code")
+        .and_then(Value::as_str)
+        .map(|s| s.trim().to_ascii_uppercase())
+        .filter(|s| normalize_code(s).is_ok())
+    else {
+        return Ok(None);
+    };
+    let device_hash = raw
+        .get("deviceHash")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| s.len() == 64)
+        .map(str::to_string);
+    // 用**文件里的**指纹去换票：它才是服务端绑定的那个（本机算出来的可能因为换了主板而不同）
+    let device = DeviceId {
+        hash: device_hash.unwrap_or_else(|| String::new()),
+        weak: raw
+            .get("weakFingerprint")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+    };
+    if device.hash.is_empty() {
+        return Ok(None);
+    }
+    match restore_with(&device, path, post) {
+        Ok(state) if state.code.eq_ignore_ascii_case(&code) => Ok(Some(state)),
+        // 迁移是「顺手做好事」：任何失败都不该报错、也不该删用户的文件
+        _ => Ok(None),
+    }
+}
+
+/// 真实 v1 → v2 迁移（启动后台线程调；失败静默）。
+pub fn migrate_v1() -> CoreResult<Option<LicenseState>> {
+    migrate_v1_at(&license_file(), post_json)
+}
+
+/// 该不该去服务端校验了（6 小时一次；时钟回拨当作「刚校验过」，不被系统时间刷请求）。
 pub fn verify_due(state: &LicenseState, now_ms: u64) -> bool {
     match state.last_verified_at_ms {
         Some(last) => now_ms.saturating_sub(last) >= VERIFY_INTERVAL_MS,
@@ -512,15 +928,18 @@ pub fn verify_due(state: &LicenseState, now_ms: u64) -> bool {
 /// 静默校验的结果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VerifyOutcome {
-    /// 未激活 / 还在 7 天窗口内 → 什么都没做
+    /// 未激活 / 还在 6 小时窗口内 → 什么都没做
     Skipped,
-    /// 服务端确认有效（已回写 `lastVerifiedAtMs`）
+    /// 服务端确认有效（已回写 `lastVerifiedAtMs`，拿到了新令牌就一起换）
     Ok(LicenseState),
     /// 服务端明确回 `revoked` → 本地状态已清除（降级为未激活）
     Revoked,
 }
 
 /// 静默校验（可注入；**失败静默由调用方负责**，这里只把契约说清楚）。
+///
+/// 成功后：服务端发新令牌就**验签后**换掉本地的（滚动 30 天续期）；
+/// 没发令牌就只刷新时间戳（旧令牌还有效，不因服务端少给一个字段就踢人）。
 pub fn verify_with(
     state: &LicenseState,
     path: &Path,
@@ -536,6 +955,19 @@ pub fn verify_with(
     )?;
     if ok_of(&resp) {
         let mut next = state.clone();
+        if let Some(token) = resp
+            .get("token")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            // 新令牌也得验过才存：服务端 bug / 中间人都不能把一张无效票据写进本地
+            verify_token_ex(token, &state.device_hash, Some(&state.code), now_ms / 1000)
+                .map_err(|e| {
+                    CoreError::new("LICENSE_BAD_RESPONSE", format!("refresh token rejected: {e}"))
+                })?;
+            next.token = token.to_string();
+        }
         next.last_verified_at_ms = Some(now_ms);
         save_at(path, &next)?;
         return Ok(VerifyOutcome::Ok(next));
@@ -560,30 +992,311 @@ pub fn verify_now() -> CoreResult<VerifyOutcome> {
 }
 
 /// 启动后异步跑一次静默校验（**绝不阻塞首屏**；结果只写任务日志）。
+///
+/// 顺序：先尝试 v1 → v2 静默迁移（老用户的票据本来就不算激活，能换就顺手换），
+/// 再按 6 小时窗口做静默校验。**全程不弹窗、不抦截。**
 pub fn spawn_verify() {
     let _ = std::thread::Builder::new()
         .name("aibox-license-verify".into())
         .spawn(|| {
             std::thread::sleep(Duration::from_secs(VERIFY_START_DELAY_SECS));
+            let migrated = match migrate_v1() {
+                Ok(Some(s)) => Some(format!(
+                    "license migrated v1→v2: tail={}",
+                    code_tail(&s.code)
+                )),
+                Ok(None) => None,
+                Err(e) => Some(format!("license migration skipped [{}]: {}", e.code, e.human)),
+            };
             let line = match verify_now() {
-                Ok(VerifyOutcome::Skipped) => return,
-                Ok(VerifyOutcome::Ok(s)) => format!(
+                Ok(VerifyOutcome::Skipped) => migrated,
+                Ok(VerifyOutcome::Ok(s)) => Some(format!(
                     "license verify ok: tail={} weak={}",
                     code_tail(&s.code),
                     s.weak()
-                ),
+                )),
                 Ok(VerifyOutcome::Revoked) => {
-                    "license verify: revoked → activation cleared".to_string()
+                    Some("license verify: revoked → activation cleared".to_string())
                 }
-                Err(e) => format!("license verify skipped [{}]: {}", e.code, e.human),
+                Err(e) => Some(format!("license verify skipped [{}]: {}", e.code, e.human)),
             };
-            let _ = crate::tasklog::append("aibox", "license", &line);
+            if let Some(line) = line {
+                let _ = crate::tasklog::append("aibox", "license", &line);
+            }
         });
+}
+
+// ── 线上购买（aipay.im；规格 §3.2 / §5）──────────────────────────────
+//
+// 三个接口都是同步的（与激活同款 ureq），调用方放 `spawn_blocking`。
+// 全链路 fail-quiet：服务端任何失败都是 200 + `{ok:false, reason}`，
+// 所以这里把 reason 翻成稳定机器码，由 TS 翻人话。
+
+/// 公开只读的「开不开卖」（未激活页据此决定按钮能不能点）。
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PurchaseConfig {
+    /// 服务端开关 + key 齐 + 价目齐才算开放
+    pub enabled: bool,
+    /// 金额（字符串：保留服务端给的十进制形态，不做浮点运算）
+    pub amount: String,
+    /// 币种（如 `USDT`）
+    pub asset: String,
+    /// 链（如 `bsc`）
+    pub chain_key: String,
+}
+
+/// 建单成功后的收银台信息（**付款页面链接**，不是收款地址）。
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PurchaseOrder {
+    /// aipay 单号（轮询 `GET /order` 用）
+    pub reference: String,
+    /// 收银台链接（客户端渲染成二维码）
+    pub checkout_url: String,
+    /// 金额
+    pub amount: String,
+    /// 币种
+    pub asset: String,
+    /// 链
+    pub chain_key: String,
+    /// 单据过期时间（epoch ms；服务端没给就不猜）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<u64>,
+}
+
+/// 查单结果（`pending|paid|expired|cancelled`）。
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OrderStatus {
+    /// 稳定状态串（认不得的一律当 `pending`，不抦测）
+    pub status: String,
+    /// 已付款时的邀请码（8 位大写；未付不可得）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// 已付款时可选的授权令牌（服务端目前只回码，留给以后）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+}
+
+impl OrderStatus {
+    /// 已付款（并且拿到了码）
+    pub fn is_paid(&self) -> bool {
+        self.status == "paid"
+    }
+
+    /// 终态（不用再轮询）
+    pub fn is_terminal(&self) -> bool {
+        matches!(self.status.as_str(), "paid" | "expired" | "cancelled")
+    }
+}
+
+/// 单号只允许 URL 安全字符（阻止把参数拼进 path/query 的注入）。
+fn valid_reference(reference: &str) -> bool {
+    let r = reference.trim();
+    !r.is_empty() && r.len() <= 128 && r.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn parse_purchase_config(resp: &Value) -> CoreResult<PurchaseConfig> {
+    if !ok_of(resp) {
+        return Err(fail(&reason_of(resp)));
+    }
+    Ok(PurchaseConfig {
+        enabled: resp.get("enabled").and_then(Value::as_bool) == Some(true),
+        amount: resp
+            .get("amount")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
+        asset: resp
+            .get("asset")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
+        chain_key: resp
+            .get("chainKey")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
+    })
+}
+
+/// 读「开不开卖」（可注入 HTTP）。
+pub fn purchase_config_with(get: impl Fn(&str) -> CoreResult<Value>) -> CoreResult<PurchaseConfig> {
+    parse_purchase_config(&get(CONFIG_STATUS_URL)?)
+}
+
+/// 真实读取。
+pub fn purchase_config() -> CoreResult<PurchaseConfig> {
+    purchase_config_with(get_json)
+}
+
+fn parse_purchase_order(resp: &Value) -> CoreResult<PurchaseOrder> {
+    if !ok_of(resp) {
+        return Err(fail(&reason_of(resp)));
+    }
+    let text = |key: &str| -> String {
+        resp.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    };
+    let reference = text("reference");
+    let checkout_url = text("checkoutUrl");
+    if !valid_reference(&reference) || !checkout_url.starts_with("https://") {
+        return Err(CoreError::new(
+            "LICENSE_BAD_RESPONSE",
+            "purchase response is missing a usable reference/checkoutUrl",
+        ));
+    }
+    Ok(PurchaseOrder {
+        reference,
+        checkout_url,
+        amount: text("amount"),
+        asset: text("asset"),
+        chain_key: text("chainKey"),
+        expires_at: resp.get("expiresAt").and_then(Value::as_u64).filter(|n| *n > 0),
+    })
+}
+
+/// 建支付单（可注入设备标识与 HTTP 出口；单测离线）。
+pub fn purchase_start_with(
+    os: &str,
+    app_version: &str,
+    device: &DeviceId,
+    post: impl Fn(&str, &Value) -> CoreResult<Value>,
+) -> CoreResult<PurchaseOrder> {
+    let body = json!({
+        "deviceHash": device.hash,
+        "os": os,
+        "appVersion": app_version,
+    });
+    parse_purchase_order(&post(PURCHASE_URL, &body)?)
+}
+
+/// 真实建单。
+pub fn purchase_start(os: &str, app_version: &str) -> CoreResult<PurchaseOrder> {
+    let device = device_id()?;
+    purchase_start_with(os, app_version, &device, post_json)
+}
+
+fn parse_order_status(resp: &Value) -> CoreResult<OrderStatus> {
+    if !ok_of(resp) {
+        return Err(fail(&reason_of(resp)));
+    }
+    let status = resp
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    // 认不得的状态 = 服务端契约变了：如实报错，不猜「付了」也不猜「过期了」
+    if !matches!(status.as_str(), "pending" | "paid" | "expired" | "cancelled") {
+        return Err(CoreError::new(
+            "LICENSE_BAD_RESPONSE",
+            format!("unknown order status: {status}"),
+        ));
+    }
+    Ok(OrderStatus {
+        status,
+        code: resp
+            .get("code")
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_ascii_uppercase())
+            .filter(|s| !s.is_empty()),
+        token: resp
+            .get("token")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+    })
+}
+
+/// 查单（可注入设备标识与 HTTP 出口；单测离线）。
+pub fn order_status_with(
+    reference: &str,
+    device: &DeviceId,
+    get: impl Fn(&str) -> CoreResult<Value>,
+) -> CoreResult<OrderStatus> {
+    if !valid_reference(reference) {
+        return Err(CoreError::new(
+            "LICENSE_BAD_REQUEST",
+            "order reference is not a valid order id",
+        ));
+    }
+    let url = format!(
+        "{ORDER_URL}?reference={}&deviceHash={}",
+        reference.trim(),
+        device.hash
+    );
+    parse_order_status(&get(&url)?)
+}
+
+/// 真实查单。
+pub fn order_status(reference: &str) -> CoreResult<OrderStatus> {
+    let device = device_id()?;
+    order_status_with(reference, &device, get_json)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    // 只有测试能签名：生产代码里没有 `SigningKey`（签不出来 = 改文件白嫆失效）。
+    use ed25519_dalek::{Signer, SigningKey};
+
+    /// 测试密钥 seed（固定值：同样的测试每跑一次都得到同一张令牌，方便对比）。
+    const TEST_SEED: [u8; 32] = [7u8; 32];
+
+    fn signing_key() -> SigningKey {
+        SigningKey::from_bytes(&TEST_SEED)
+    }
+
+    /// 测试公钥装上（`thread_local`；同一测试线程内生效）。
+    fn install_test_key() {
+        test_pubkey::set(TOKEN_KID_K1, signing_key().verifying_key().to_bytes());
+    }
+
+    /// base64url 无 padding（与服务端 `b64url` 同一张表）。
+    fn b64url(input: &[u8]) -> String {
+        const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+        for chunk in input.chunks(3) {
+            let n = ((chunk[0] as u32) << 16)
+                | ((*chunk.get(1).unwrap_or(&0) as u32) << 8)
+                | *chunk.get(2).unwrap_or(&0) as u32;
+            // 1 字节→2 字符，2 字节→3 字符，3 字节→4 字符
+            let take = match chunk.len() {
+                1 => 2,
+                2 => 3,
+                _ => 4,
+            };
+            for i in 0..take {
+                out.push(TABLE[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            }
+        }
+        out
+    }
+
+    /// 现签一张令牌（**固定键序**：与站点 `JSON.stringify` 产出逐字节一致）。
+    fn mint_with(code: &str, device_hash: &str, iat: u64, exp: u64, kid: &str) -> String {
+        let payload = format!(
+            r#"{{"code":"{code}","deviceHash":"{device_hash}","exp":{exp},"iat":{iat},"kid":"{kid}","v":1}}"#
+        );
+        let p = b64url(payload.as_bytes());
+        let sig = signing_key().sign(format!("{TOKEN_PREFIX}.{p}").as_bytes());
+        format!("{TOKEN_PREFIX}.{p}.{}", b64url(&sig.to_bytes()))
+    }
+
+    /// 当前时间签一张 30 天令牌。
+    fn mint(code: &str, device_hash: &str) -> String {
+        let now = now_secs();
+        mint_with(code, device_hash, now, now + 2_592_000, TOKEN_KID_K1)
+    }
 
     fn tmp_path(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -597,11 +1310,14 @@ mod tests {
     }
 
     fn sample(code: &str) -> LicenseState {
+        install_test_key();
+        let device_hash = "a".repeat(64);
         LicenseState {
+            v: STATE_VERSION,
             code: code.to_string(),
-            device_hash: "a".repeat(64),
-            activated_at: 1_700_000_000_000,
-            signature: None,
+            device_hash: device_hash.clone(),
+            token: mint(code, &device_hash),
+            obtained_at: 1_700_000_000_000,
             last_verified_at_ms: None,
             weak_fingerprint: Some(false),
         }
@@ -758,20 +1474,25 @@ mod tests {
         clear_at(&path).unwrap();
     }
 
-    /// 坏文件（截断 / 类型不对 / 形状不合法）→ 未激活，**不 panic**。
+    /// 坏文件（截断 / 类型不对 / 形状不合法 / v1 旧格式 / 令牌为空）→ 未激活，**不 panic**。
     #[test]
     fn broken_state_file_degrades_to_inactive() {
         let path = tmp_path("broken");
+        let hash = "a".repeat(64);
         for bad in [
-            "{",
-            "null",
-            "[]",
-            r#"{"code":"ABC"}"#,
-            r#"{"code":"ABCDEFGH","deviceHash":"short","activatedAt":1}"#,
-            r#"{"code":"ABCDEFGH","deviceHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","activatedAt":0}"#,
-            r#"{"code":"ABCDEFG1","deviceHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","activatedAt":1}"#,
+            "{".to_string(),
+            "null".to_string(),
+            "[]".to_string(),
+            r#"{"code":"ABC"}"#.to_string(),
+            // v2 形状但字段缺失/不合法
+            format!(r#"{{"v":2,"code":"ABCDEFGH","deviceHash":"short","token":"t","obtainedAt":1}}"#),
+            format!(r#"{{"v":2,"code":"ABCDEFGH","deviceHash":"{hash}","token":"","obtainedAt":1}}"#),
+            format!(r#"{{"v":2,"code":"ABCDEFGH","deviceHash":"{hash}","token":"t","obtainedAt":0}}"#),
+            format!(r#"{{"v":2,"code":"ABCDEFG1","deviceHash":"{hash}","token":"t","obtainedAt":1}}"#),
+            // v1（无 token）→ 一律无效（静默迁移是另一条路）
+            format!(r#"{{"code":"ABCDEFGH","deviceHash":"{hash}","activatedAt":1}}"#),
         ] {
-            std::fs::write(&path, bad).unwrap();
+            std::fs::write(&path, &bad).unwrap();
             assert!(state_at(&path).is_none(), "坏文件必须当未激活：{bad}");
             assert!(!active_at(&path));
         }
@@ -783,9 +1504,11 @@ mod tests {
         save_at(&path, &sample("ABCDEFGH")).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["v"], 2, "落盘格式 = v2");
         assert_eq!(v["code"], "ABCDEFGH");
         assert_eq!(v["deviceHash"].as_str().unwrap().len(), 64);
-        assert_eq!(v["activatedAt"], 1_700_000_000_000u64);
+        assert!(v["token"].as_str().unwrap().starts_with("ablt1."));
+        assert_eq!(v["obtainedAt"], 1_700_000_000_000u64);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -798,9 +1521,11 @@ mod tests {
 
     #[test]
     fn activate_writes_state_only_after_server_accepts() {
+        install_test_key();
         let path = tmp_path("activate");
         let device = DeviceId::hardware("9F3B2C1A-1234-5678-9ABC-DEF012345678");
-        let post = |url: &str, body: &Value| {
+        let hash = device.hash.clone();
+        let post = move |url: &str, body: &Value| {
             assert_eq!(url, ACTIVATE_URL);
             assert_eq!(body["code"], "ABCDEFGH");
             assert_eq!(body["os"], "macos");
@@ -811,16 +1536,56 @@ mod tests {
                 "code": "ABCDEFGH",
                 "deviceHash": body["deviceHash"].clone(),
                 "activatedAt": 1_800_000_000_000u64,
-                "signature": "sig",
+                "token": mint("ABCDEFGH", &hash),
             }))
         };
         let s = activate_with("abcd-efgh", "macos", "0.1.60", &device, &path, post).unwrap();
         assert_eq!(s.code, "ABCDEFGH");
-        assert_eq!(s.activated_at, 1_800_000_000_000);
-        assert_eq!(s.signature.as_deref(), Some("sig"));
+        assert_eq!(s.v, STATE_VERSION);
+        assert!(s.token.starts_with("ablt1."));
+        assert_eq!(s.obtained_at, 1_800_000_000_000);
         assert_eq!(s.device_hash, device.hash);
         assert!(s.last_verified_at_ms.is_some());
+        assert!(active_at(&path), "验得过的令牌 = 已激活");
         assert_eq!(state_at(&path).as_ref(), Some(&s));
+    }
+
+    /// 服务端回 `ok:true` 但**没有令牌**（旧服务端 / 被篡改）→ 不能算激活，也不能落盘。
+    #[test]
+    fn activate_without_token_is_rejected() {
+        let path = tmp_path("activate-notoken");
+        let device = DeviceId::hardware("uuid");
+        let post = |_u: &str, _b: &Value| {
+            Ok(json!({
+                "ok": true,
+                "code": "ABCDEFGH",
+                "activatedAt": 1_800_000_000_000u64,
+            }))
+        };
+        let err = activate_with("ABCDEFGH", "macos", "0.1.60", &device, &path, post).unwrap_err();
+        assert_eq!(err.code, "LICENSE_BAD_RESPONSE");
+        assert!(!active_at(&path), "没令牌不能落盘");
+    }
+
+    /// 令牌里的 `deviceHash` 不是本机 → 拒（拄了别人的票据）。
+    #[test]
+    fn activate_rejects_token_for_another_device() {
+        install_test_key();
+        let path = tmp_path("activate-wrongdevice");
+        let device = DeviceId::hardware("uuid-a");
+        let other = DeviceId::hardware("uuid-b");
+        let token = mint("ABCDEFGH", &other.hash);
+        let post = move |_u: &str, _b: &Value| {
+            Ok(json!({
+                "ok": true,
+                "code": "ABCDEFGH",
+                "activatedAt": 1_800_000_000_000u64,
+                "token": token,
+            }))
+        };
+        let err = activate_with("ABCDEFGH", "macos", "0.1.60", &device, &path, post).unwrap_err();
+        assert_eq!(err.code, "LICENSE_BAD_RESPONSE");
+        assert!(!active_at(&path));
     }
 
     #[test]
@@ -856,12 +1621,22 @@ mod tests {
 
     #[test]
     fn restore_binds_device_and_requires_code() {
+        install_test_key();
         let path = tmp_path("restore");
         let device = DeviceId::hardware("uuid");
-        let post = |url: &str, body: &Value| {
-            assert_eq!(url, RESTORE_URL);
-            assert_eq!(body["deviceHash"], device.hash);
-            Ok(json!({ "ok": true, "code": "abcdefgh", "activatedAt": 1_700_000_000_001u64 }))
+        let token = mint("ABCDEFGH", &device.hash);
+        let post = {
+            let expected = device.hash.clone();
+            move |url: &str, body: &Value| {
+                assert_eq!(url, RESTORE_URL);
+                assert_eq!(body["deviceHash"], expected);
+                Ok(json!({
+                    "ok": true,
+                    "code": "abcdefgh",
+                    "activatedAt": 1_700_000_000_001u64,
+                    "token": token,
+                }))
+            }
         };
         let s = restore_with(&device, &path, post).unwrap();
         assert_eq!(s.code, "ABCDEFGH", "恢复的码要归一大写");
@@ -874,6 +1649,13 @@ mod tests {
         let err = restore_with(&device, &path2, post).unwrap_err();
         assert_eq!(err.code, "LICENSE_BAD_RESPONSE");
         assert!(!active_at(&path2));
+
+        // 服务端 ok、给了 code，但没给令牌 → 也不能算激活
+        let path3 = tmp_path("restore-notoken");
+        let post = |_u: &str, _b: &Value| Ok(json!({ "ok": true, "code": "ABCDEFGH" }));
+        let err = restore_with(&device, &path3, post).unwrap_err();
+        assert_eq!(err.code, "LICENSE_BAD_RESPONSE");
+        assert!(!active_at(&path3));
     }
 
     #[test]
@@ -888,7 +1670,8 @@ mod tests {
     // ── 静默校验 ──
 
     #[test]
-    fn verify_due_only_after_seven_days() {
+    fn verify_due_only_after_six_hours() {
+        assert_eq!(VERIFY_INTERVAL_MS, 6 * 60 * 60 * 1000, "规格 §2：6 小时");
         let mut s = sample("ABCDEFGH");
         s.last_verified_at_ms = None;
         assert!(verify_due(&s, 1));
@@ -906,7 +1689,7 @@ mod tests {
         s.last_verified_at_ms = Some(1_000_000);
         save_at(&path, &s).unwrap();
         let post = |_u: &str, _b: &Value| -> CoreResult<Value> {
-            panic!("7 天内不该联网校验");
+            panic!("6 小时内不该联网校验");
         };
         let out = verify_with(&s, &path, post, 1_000_001).unwrap();
         assert_eq!(out, VerifyOutcome::Skipped);
@@ -933,6 +1716,54 @@ mod tests {
             state_at(&path).unwrap().last_verified_at_ms,
             Some(now),
             "回写必须落盘"
+        );
+    }
+
+    /// 滚动续期：服务端回新令牌 → 本地**验签后**换掉（旧令牌到期也不会把人锁在外面）。
+    #[test]
+    fn verify_ok_rotates_the_token() {
+        install_test_key();
+        let path = tmp_path("verify-rotate");
+        let hash = "a".repeat(64);
+        let mut s = sample("ABCDEFGH");
+        let now = now_ms();
+        s.last_verified_at_ms = Some(now.saturating_sub(VERIFY_INTERVAL_MS));
+        save_at(&path, &s).unwrap();
+        // 新令牌：晚 60 秒签发（`exp` 也向后滑）
+        let iat = now_secs() + 1;
+        let fresh = mint_with("ABCDEFGH", &hash, iat, iat + 2_592_000, TOKEN_KID_K1);
+        let post = {
+            let fresh = fresh.clone();
+            move |_u: &str, _b: &Value| Ok(json!({ "ok": true, "status": "active", "token": fresh }))
+        };
+        let out = verify_with(&s, &path, post, now).unwrap();
+        let VerifyOutcome::Ok(next) = out else {
+            panic!("必须是 Ok");
+        };
+        assert_eq!(next.token, fresh, "新令牌要落盘");
+        assert!(active_at(&path));
+    }
+
+    /// 服务端回了**验不过的**令牌 → 报错且**不**刷新时间戳（下次还会重试）。
+    #[test]
+    fn verify_rejects_unverifiable_token() {
+        install_test_key();
+        let path = tmp_path("verify-badtoken");
+        let mut s = sample("ABCDEFGH");
+        let now = now_ms();
+        s.last_verified_at_ms = Some(now.saturating_sub(VERIFY_INTERVAL_MS));
+        save_at(&path, &s).unwrap();
+        // 令牌是给**另一个设备**签的
+        let other = mint("ABCDEFGH", &"b".repeat(64));
+        let post = move |_u: &str, _b: &Value| {
+            Ok(json!({ "ok": true, "status": "active", "token": other }))
+        };
+        let err = verify_with(&s, &path, post, now).unwrap_err();
+        assert_eq!(err.code, "LICENSE_BAD_RESPONSE");
+        assert_eq!(
+            state_at(&path).unwrap().last_verified_at_ms,
+            s.last_verified_at_ms,
+            "验不过就不该刷新时间戳"
         );
     }
 
@@ -979,5 +1810,428 @@ mod tests {
         };
         assert!(verify_with(&s, &path, post, 1_000_000 + VERIFY_INTERVAL_MS).is_err());
         assert!(active_at(&path), "断网不能把已激活的人锁在门外");
+    }
+
+    // ── 授权令牌（ablt1）：验签、字段、边界 ──
+
+    /// 把令牌拆成三段（测试辅助；生产代码里没有「拆完再拼」的写法）。
+    fn split3(token: &str) -> (String, String, String) {
+        let parts: Vec<&str> = token.split('.').collect();
+        assert_eq!(parts.len(), 3, "令牌必须是三段：{token}");
+        (parts[0].to_string(), parts[1].to_string(), parts[2].to_string())
+    }
+
+    #[test]
+    fn token_prefix_and_builtin_pubkey_are_stable() {
+        assert_eq!(TOKEN_PREFIX, "ablt1");
+        assert_eq!(TOKEN_VERSION, 1);
+        // 公钥是 b64url 原始 32 字节（不是 PEM、不是 hex）
+        let bytes = b64url_decode(TOKEN_PUBKEY_K1.trim()).expect("公钥必须能 b64url 解码");
+        assert_eq!(bytes.len(), 32, "公钥必须是 32 字节 Ed25519 原始公钥");
+        // `kid → 公钥` 表能扩展：只为 `k1` 兜底
+        assert_eq!(TOKEN_KID_K1, "k1");
+        assert_eq!(MAX_IAT_SKEW_SECS, 86_400);
+        assert_eq!(EXPIRES_SOON_SECS, 5 * 24 * 60 * 60);
+    }
+
+    #[test]
+    fn verify_token_accepts_a_fresh_token() {
+        install_test_key();
+        let hash = "a".repeat(64);
+        let token = mint("ABCDEFGH", &hash);
+        let payload = verify_token(&token, &hash).expect("现签的令牌必须验过");
+        assert_eq!(payload.v, 1);
+        assert_eq!(payload.kid, TOKEN_KID_K1);
+        assert_eq!(payload.code, "ABCDEFGH");
+        assert_eq!(payload.device_hash, hash);
+        assert!(payload.exp > payload.iat);
+        // 带码的完整版同样通过
+        verify_token_for_code(&token, &hash, "ABCDEFGH").expect("码一致必须通过");
+        // 大小写宽容（服务端归一大写，本地也可能是小写输入）
+        verify_token_for_code(&token, &hash, "abcdefgh").expect("码大小写不该影响判定");
+    }
+
+    /// 改 payload 一个字节（保持合法 JSON）→ 签名对不上。
+    #[test]
+    fn verify_token_rejects_tampered_payload() {
+        install_test_key();
+        let hash = "a".repeat(64);
+        let token = mint("ABCDEFGH", &hash);
+        let (prefix, payload_b64, sig_b64) = split3(&token);
+        let json = String::from_utf8(b64url_decode(&payload_b64).unwrap()).unwrap();
+        // 只把码的最后一个字符换掉：JSON 依然合法，但字节变了
+        let tampered_json = json.replace("\"code\":\"ABCDEFGH\"", "\"code\":\"ABCDEFGJ\"");
+        assert_ne!(tampered_json, json, "改动必须真的落到 payload 上");
+        let tampered = format!("{prefix}.{}.{sig_b64}", b64url(tampered_json.as_bytes()));
+        assert_eq!(
+            verify_token(&tampered, &hash).unwrap_err(),
+            TokenError::BadSignature
+        );
+    }
+
+    /// 改签名一个字符 → 拒绝。
+    #[test]
+    fn verify_token_rejects_tampered_signature() {
+        install_test_key();
+        let hash = "a".repeat(64);
+        let token = mint("ABCDEFGH", &hash);
+        let (prefix, payload_b64, sig_b64) = split3(&token);
+        let mut chars: Vec<char> = sig_b64.chars().collect();
+        chars[0] = if chars[0] == 'A' { 'B' } else { 'A' };
+        let flipped: String = chars.into_iter().collect();
+        let tampered = format!("{prefix}.{payload_b64}.{flipped}");
+        assert_eq!(
+            verify_token(&tampered, &hash).unwrap_err(),
+            TokenError::BadSignature
+        );
+    }
+
+    /// 拷了别人的 `license.json`：`deviceHash` 不匹配 → 拒绝。
+    #[test]
+    fn verify_token_rejects_another_device() {
+        install_test_key();
+        let token = mint("ABCDEFGH", &"b".repeat(64));
+        assert_eq!(
+            verify_token(&token, &"a".repeat(64)).unwrap_err(),
+            TokenError::DeviceMismatch
+        );
+    }
+
+    /// 本地码与令牌里的码不一致（手改了 `license.json` 的 code）→ 拒绝。
+    #[test]
+    fn verify_token_rejects_code_mismatch() {
+        install_test_key();
+        let hash = "a".repeat(64);
+        let token = mint("ABCDEFGH", &hash);
+        assert_eq!(
+            verify_token_for_code(&token, &hash, "23456789").unwrap_err(),
+            TokenError::CodeMismatch
+        );
+    }
+
+    /// 过期令牌（离线 30 天）→ 拒绝，且**不 panic**。
+    #[test]
+    fn verify_token_rejects_expired() {
+        install_test_key();
+        let hash = "a".repeat(64);
+        let now = now_secs();
+        let token = mint_with("ABCDEFGH", &hash, now - 100, now - 1, TOKEN_KID_K1);
+        assert_eq!(
+            verify_token_ex(&token, &hash, Some("ABCDEFGH"), now).unwrap_err(),
+            TokenError::Expired
+        );
+    }
+
+    /// 未来票据（`iat` 超前 1 天以上）→ 拒绝（防「签一张 10 年后的票」）。
+    #[test]
+    fn verify_token_rejects_future_iat() {
+        install_test_key();
+        let hash = "a".repeat(64);
+        let now = now_secs();
+        let token = mint_with(
+            "ABCDEFGH",
+            &hash,
+            now + MAX_IAT_SKEW_SECS + 60,
+            now + 2_592_000,
+            TOKEN_KID_K1,
+        );
+        assert_eq!(
+            verify_token_ex(&token, &hash, Some("ABCDEFGH"), now).unwrap_err(),
+            TokenError::NotYetValid
+        );
+        // 只超前 1 小时（在允许的时钟偏差内）→ 通过
+        let ok = mint_with("ABCDEFGH", &hash, now + 3_600, now + 2_592_000, TOKEN_KID_K1);
+        verify_token_ex(&ok, &hash, Some("ABCDEFGH"), now).expect("1 小时偏差必须容忍");
+    }
+
+    /// 不认识的 `kid`（未来换了钥）→ 干净拒绝，不是「验签失败」。
+    #[test]
+    fn verify_token_rejects_unknown_kid() {
+        install_test_key();
+        let hash = "a".repeat(64);
+        let now = now_secs();
+        let token = mint_with("ABCDEFGH", &hash, now, now + 2_592_000, "k9");
+        assert_eq!(
+            verify_token_ex(&token, &hash, Some("ABCDEFGH"), now).unwrap_err(),
+            TokenError::UnknownKid
+        );
+    }
+
+    /// 结构不对（段数、前缀、空段）→ `Malformed`。
+    #[test]
+    fn verify_token_rejects_bad_structure() {
+        install_test_key();
+        let hash = "a".repeat(64);
+        let token = mint("ABCDEFGH", &hash);
+        let (_, payload_b64, sig_b64) = split3(&token);
+        for bad in [
+            String::new(),
+            "ablt1".to_string(),
+            format!("ablt1.{payload_b64}"),
+            format!("ablt1.{payload_b64}.{sig_b64}.extra"),
+            format!("ablt2.{payload_b64}.{sig_b64}"),
+            format!("ablt1..{sig_b64}"),
+            format!("ablt1.{payload_b64}."),
+            "not-a-token".to_string(),
+        ] {
+            assert_eq!(
+                verify_token(&bad, &hash).unwrap_err(),
+                TokenError::Malformed,
+                "结构非法必须 Malformed：{bad}"
+            );
+        }
+    }
+
+    /// 表外字符 / 长度模 4 余 1 → `Malformed`（不猜、不跳过）。
+    #[test]
+    fn verify_token_rejects_invalid_b64url() {
+        install_test_key();
+        let hash = "a".repeat(64);
+        let token = mint("ABCDEFGH", &hash);
+        let (prefix, payload_b64, sig_b64) = split3(&token);
+        for bad in [
+            format!("{prefix}.{payload_b64}!.{sig_b64}"),
+            format!("{prefix}.{payload_b64}.{sig_b64}+"),
+            format!("{prefix}.A.{sig_b64}"),
+        ] {
+            assert_eq!(
+                verify_token(&bad, &hash).unwrap_err(),
+                TokenError::Malformed,
+                "非法 base64url 必须 Malformed：{bad}"
+            );
+        }
+    }
+
+    /// 尾部 padding（粘贴场景）→ 容忍：签名段不影响被签名字节。
+    #[test]
+    fn verify_token_tolerates_trailing_padding() {
+        install_test_key();
+        let hash = "a".repeat(64);
+        let token = mint("ABCDEFGH", &hash);
+        let (prefix, payload_b64, sig_b64) = split3(&token);
+        let padded = format!("{prefix}.{payload_b64}.{sig_b64}==");
+        assert!(verify_token(&padded, &hash).is_ok(), "尾部 = 必须能解析");
+    }
+
+    #[test]
+    fn token_expires_soon_window_is_five_days() {
+        let now = 1_800_000_000u64;
+        let mut p = TokenPayload {
+            v: 1,
+            kid: TOKEN_KID_K1.to_string(),
+            code: "ABCDEFGH".to_string(),
+            device_hash: "a".repeat(64),
+            iat: now,
+            exp: now + EXPIRES_SOON_SECS,
+        };
+        assert!(!p.expires_soon(now), "正好 5 天不提示");
+        p.exp = now + EXPIRES_SOON_SECS - 1;
+        assert!(p.expires_soon(now), "少于 5 天必须提示");
+        assert_eq!(p.expires_at_ms(), p.exp * 1000);
+    }
+
+    // ── 拿令牌落盘（线上购买完成路径）──
+
+    #[test]
+    fn adopt_token_writes_v2_state() {
+        install_test_key();
+        let path = tmp_path("adopt");
+        let device = DeviceId::hardware("uuid-adopt");
+        let token = mint("ABCDEFGH", &device.hash);
+        let s = adopt_token_with("abcdefgh", &token, &device, &path).unwrap();
+        assert_eq!(s.v, STATE_VERSION);
+        assert_eq!(s.code, "ABCDEFGH");
+        assert_eq!(s.token, token);
+        assert_eq!(s.device_hash, device.hash);
+        assert!(s.obtained_at > 0);
+        assert!(active_at(&path), "验得过的令牌 = 已激活");
+
+        // 令牌与码不符（把别人的码填进来）→ 不落盘
+        let path2 = tmp_path("adopt-badcode");
+        let err = adopt_token_with("23456789", &token, &device, &path2).unwrap_err();
+        assert_eq!(err.code, "LICENSE_BAD_TOKEN");
+        assert!(!active_at(&path2), "验不过绝不能落盘");
+    }
+
+    // ── v1 → v2 静默迁移 ──
+
+    #[test]
+    fn migrate_v1_rewrites_legacy_file() {
+        install_test_key();
+        let path = tmp_path("migrate");
+        let hash = "a".repeat(64);
+        // v1 形状：有码、有指纹、没有令牌
+        std::fs::write(
+            &path,
+            format!(
+                r#"{{"code":"ABCDEFGH","deviceHash":"{hash}","activatedAt":1700000000000}}"#
+            ),
+        )
+        .unwrap();
+        assert!(!active_at(&path), "v1 一律视为未激活");
+        let token = mint("ABCDEFGH", &hash);
+        let post = move |url: &str, body: &Value| {
+            assert_eq!(url, RESTORE_URL);
+            assert_eq!(body["deviceHash"], hash);
+            Ok(json!({ "ok": true, "code": "ABCDEFGH", "activatedAt": 1_700_000_000_002u64, "token": token }))
+        };
+        let migrated = migrate_v1_at(&path, post).unwrap().expect("必须迁移成功");
+        assert_eq!(migrated.v, STATE_VERSION);
+        assert!(migrated.token.starts_with("ablt1."));
+        assert!(active_at(&path), "迁移后 = 已激活");
+        // 再跑一次：已经是 v2，不再动
+        assert!(migrate_v1_at(&path, |_u, _b| {
+            panic!("v2 文件不该再迁移")
+        })
+        .unwrap()
+        .is_none());
+    }
+
+    #[test]
+    fn migrate_v1_is_silent_when_server_says_no() {
+        let path = tmp_path("migrate-fail");
+        let hash = "a".repeat(64);
+        std::fs::write(
+            &path,
+            format!(r#"{{"code":"ABCDEFGH","deviceHash":"{hash}","activatedAt":1}}"#),
+        )
+        .unwrap();
+        let post = |_u: &str, _b: &Value| Ok(json!({ "ok": false, "reason": "not-bound" }));
+        assert!(migrate_v1_at(&path, post).unwrap().is_none());
+        // 文件不动（不偷偷删用户的记录），但仍然未激活
+        assert!(!active_at(&path));
+        assert!(std::fs::read_to_string(&path).unwrap().contains("ABCDEFGH"));
+        // 不是 v1 形状 → 什么都不做
+        let path2 = tmp_path("migrate-broken");
+        std::fs::write(&path2, "{").unwrap();
+        assert!(migrate_v1_at(&path2, |_u, _b| Ok(json!({ "ok": true })))
+            .unwrap()
+            .is_none());
+    }
+
+    // ── 线上购买（aipay.im；注入假 HTTP）──
+
+    #[test]
+    fn purchase_config_reads_public_status() {
+        let cfg = purchase_config_with(|url: &str| {
+            assert_eq!(url, CONFIG_STATUS_URL);
+            Ok(json!({ "ok": true, "enabled": true, "amount": "12.50", "asset": "USDT", "chainKey": "bsc" }))
+        })
+        .unwrap();
+        assert!(cfg.enabled);
+        assert_eq!(cfg.amount, "12.50");
+        assert_eq!(cfg.asset, "USDT");
+        assert_eq!(cfg.chain_key, "bsc");
+
+        // 未开放：ok:true + enabled:false —— 这不是错误，界面据此禁用按钮
+        let off = purchase_config_with(|_u: &str| Ok(json!({ "ok": true, "enabled": false }))).unwrap();
+        assert!(!off.enabled);
+        assert_eq!(off.amount, "");
+
+        // 服务端不 ok → 机器码
+        let err = purchase_config_with(|_u: &str| Ok(json!({ "ok": false, "reason": "unavailable" })))
+            .unwrap_err();
+        assert_eq!(err.code, "LICENSE_UNAVAILABLE");
+    }
+
+    #[test]
+    fn purchase_start_sends_device_and_requires_checkout_url() {
+        let device = DeviceId::hardware("uuid-buy");
+        let hash = device.hash.clone();
+        let order = purchase_start_with("macos", "0.1.60", &device, |url: &str, body: &Value| {
+            assert_eq!(url, PURCHASE_URL);
+            assert_eq!(body["deviceHash"], hash);
+            assert_eq!(body["os"], "macos");
+            assert_eq!(body["appVersion"], "0.1.60");
+            Ok(json!({
+                "ok": true,
+                "reference": "ord_123abc",
+                "checkoutUrl": "https://pay.aipay.im/c/abc",
+                "amount": "12.50",
+                "asset": "USDT",
+                "chainKey": "bsc",
+                "expiresAt": 1_800_000_000_000u64,
+            }))
+        })
+        .unwrap();
+        assert_eq!(order.reference, "ord_123abc");
+        assert_eq!(order.checkout_url, "https://pay.aipay.im/c/abc");
+        assert_eq!(order.expires_at, Some(1_800_000_000_000));
+
+        // 没 checkoutUrl / 不是 https → 契约破了，明确报错
+        for broken in [
+            json!({ "ok": true, "reference": "ord_1" }),
+            json!({ "ok": true, "reference": "ord_1", "checkoutUrl": "http://insecure.example/x" }),
+            json!({ "ok": true, "reference": "has space", "checkoutUrl": "https://pay.example/x" }),
+        ] {
+            let device2 = DeviceId::hardware("uuid-buy");
+            let shown = broken.to_string();
+            let err = purchase_start_with("macos", "0.1.60", &device2, move |_u, _b| {
+                Ok(broken.clone())
+            })
+            .unwrap_err();
+            assert_eq!(err.code, "LICENSE_BAD_RESPONSE", "{shown} 必须被拒");
+        }
+    }
+
+    #[test]
+    fn purchase_start_maps_reasons_to_machine_codes() {
+        let device = DeviceId::hardware("uuid-buy2");
+        for (reason, code) in [
+            ("already-active", "LICENSE_DEVICE_ALREADY_ACTIVE"),
+            ("rate-limited", "LICENSE_RATE_LIMITED"),
+            ("unavailable", "LICENSE_UNAVAILABLE"),
+        ] {
+            let r = reason.to_string();
+            let err = purchase_start_with("macos", "0.1.60", &device, move |_u, _b| {
+                Ok(json!({ "ok": false, "reason": r }))
+            })
+            .unwrap_err();
+            assert_eq!(err.code, code, "{reason} 必须映射成 {code}");
+        }
+    }
+
+    #[test]
+    fn order_status_polls_by_reference_and_device() {
+        let device = DeviceId::hardware("uuid-order");
+        let hash = device.hash.clone();
+        let pending = order_status_with("ord_123abc", &device, |url: &str| {
+            assert!(url.starts_with(ORDER_URL), "必须打查单接口：{url}");
+            assert!(url.contains("reference=ord_123abc"), "带上单号：{url}");
+            assert!(url.contains(&format!("deviceHash={hash}")), "带上设备指纹：{url}");
+            Ok(json!({ "ok": true, "status": "pending" }))
+        })
+        .unwrap();
+        assert_eq!(pending.status, "pending");
+        assert!(!pending.is_paid());
+        assert!(!pending.is_terminal());
+
+        let paid = order_status_with("ord_123abc", &device, |_u: &str| {
+            Ok(json!({ "ok": true, "status": "paid", "code": "abcdefgh" }))
+        })
+        .unwrap();
+        assert!(paid.is_paid());
+        assert!(paid.is_terminal());
+        assert_eq!(paid.code.as_deref(), Some("ABCDEFGH"), "码要归一大写");
+        assert!(paid.token.is_none());
+
+        // 认不得的状态 = 契约变了：报错，不猜「付了」也不猜「过期了」
+        let err = order_status_with("ord_123abc", &device, |_u: &str| {
+            Ok(json!({ "ok": true, "status": "refunded" }))
+        })
+        .unwrap_err();
+        assert_eq!(err.code, "LICENSE_BAD_RESPONSE");
+
+        // 单号非法（注入）→ 本地就先拒，不发请求
+        let err = order_status_with("../../etc/passwd", &device, |_u: &str| {
+            panic!("非法单号不该发请求")
+        })
+        .unwrap_err();
+        assert_eq!(err.code, "LICENSE_BAD_REQUEST");
+        let err = order_status_with("", &device, |_u: &str| {
+            panic!("空单号不该发请求")
+        })
+        .unwrap_err();
+        assert_eq!(err.code, "LICENSE_BAD_REQUEST");
     }
 }

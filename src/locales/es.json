@@ -900,6 +900,24 @@
     "errMismatch": "Este código está vinculado a otro dispositivo.",
     "errUnavailable": "No se pudo contactar con el servicio de activación. Revisa la conexión y vuelve a intentarlo.",
     "errRequired": "Esta acción requiere activación primero.",
-    "errFailed": "La activación falló. Inténtalo más tarde."
+    "errFailed": "La activación falló. Inténtalo más tarde.",
+    "purchase": "Comprar un código de invitación en línea",
+    "purchaseUnavailable": "La compra en línea aún no está disponible. Usa la página de comentarios de abajo para obtener un código de invitación.",
+    "purchasePrice": "Precio: {{amount}} {{asset}}",
+    "purchaseBusy": "Creando tu pedido…",
+    "purchaseQrAlt": "Código QR de la página de pago",
+    "purchaseQrHint": "Este código QR abre la página de pago — no es una dirección de monedero. Tras el pago, tu código de invitación aparece aquí y puedes guardarlo.",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "openBrowser": "Abrir en el navegador",
+    "waiting": "Esperando el pago… ({{n}} comprobaciones)",
+    "cancel": "Cancelar",
+    "paidHint": "Pago recibido. Este dispositivo está activado: guarda el código de abajo por si lo necesitas otra vez.",
+    "saveToFile": "Guardar en archivo",
+    "expired": "La ventana de pago ha caducado. Crea un pedido nuevo para intentarlo de nuevo.",
+    "cancelled": "Compra cancelada. El enlace del pedido sigue siendo válido.",
+    "timeout": "No se ha visto ningún pago en 30 minutos. Crea un pedido nuevo cuando quieras.",
+    "expiresSoon": "Tu licencia caduca pronto. Conéctate para ampliarla o la app volverá al modo de solo lectura.",
+    "errToken": "Este token de activación no corresponde a este dispositivo. Vuelve a activar con tu código de invitación."
   }
 }

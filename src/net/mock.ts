@@ -38,6 +38,7 @@ import type {
   SelfUpdateNotice,
 } from "./client";
 import type { LicenseView } from "../state/license";
+import type { OrderStatusView, PurchaseConfigView, PurchaseOrderView } from "../state/purchase";
 import { diffAppUpdates } from "../state/appUpdates";
 
 export type MockScenario =
@@ -840,6 +841,60 @@ export function mockLicenseActivate(code: string): LicenseView {
 export function mockLicenseRestore(): LicenseView {
   if (mockLicenseCode) return mockLicenseState();
   throw { code: "LICENSE_NOT_BOUND", human: "This device has no activation on record" };
+}
+
+/* ── 线上购买（mock：内存单号；`MOCK_PAID_AFTER_POLLS` 次轮询后假装付款成功）── */
+
+/** mock 收银台链接（**不是**真实可付地址；只用于把 UI 走通）。 */
+const MOCK_CHECKOUT_URL = "https://pay.aipay.im/checkout/mock-aibox-order";
+/** 轮询几次之后算「付了」（开发/单测不用真付钱）。 */
+const MOCK_PAID_AFTER_POLLS = 2;
+
+let mockOrderPolls = 0;
+let mockOrderReference: string | null = null;
+
+/** mock 配置：默认**未开放**（线上真实开关后才可见主按钮）。 */
+export function mockLicensePurchaseConfig(): PurchaseConfigView {
+  return { enabled: false, amount: "12.50", asset: "USDT", chainKey: "bsc" };
+}
+
+/** mock 建单：已激活 → `already-active`（与服务端同口径）。 */
+export function mockLicensePurchaseStart(_os: string, _appVersion: string): PurchaseOrderView {
+  if (mockLicenseCode) {
+    throw { code: "LICENSE_DEVICE_ALREADY_ACTIVE", human: "This device is already activated" };
+  }
+  mockOrderPolls = 0;
+  mockOrderReference = `ord_mock_${Date.now()}`;
+  return {
+    reference: mockOrderReference,
+    checkoutUrl: MOCK_CHECKOUT_URL,
+    amount: "12.50",
+    asset: "USDT",
+    chainKey: "bsc",
+    expiresAt: Date.now() + 30 * 60 * 1000,
+  };
+}
+
+/** mock 查单：前几次 `pending`，之后 `paid` + 演示码（`ABCD2345`）。 */
+export function mockLicenseOrderStatus(reference: string): OrderStatusView {
+  if (!mockOrderReference || reference !== mockOrderReference) {
+    throw { code: "LICENSE_BAD_REQUEST", human: "Unknown order reference" };
+  }
+  mockOrderPolls += 1;
+  if (mockOrderPolls > MOCK_PAID_AFTER_POLLS) {
+    return { status: "paid", code: "ABCD2345", token: "ablt1.mock.payload" };
+  }
+  return { status: "pending" };
+}
+
+/** mock 落令牌：验不过就按服务端同口径报错（演示码的令牌是假的）。 */
+export function mockLicenseAdoptToken(code: string, token: string): LicenseView {
+  const normalized = code.toUpperCase().replace(/[\s\-_]/g, "");
+  if (!token.startsWith("ablt1.")) {
+    throw { code: "LICENSE_BAD_TOKEN", human: "License token rejected: malformed" };
+  }
+  mockLicenseCode = normalized;
+  return mockLicenseState();
 }
 
 const localesCache: Record<string, Record<string, string>> = {

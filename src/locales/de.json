@@ -871,6 +871,24 @@
     "errMismatch": "Dieser Code ist an ein anderes Gerät gebunden.",
     "errUnavailable": "Der Aktivierungsdienst ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.",
     "errRequired": "Diese Aktion erfordert zuerst eine Aktivierung.",
-    "errFailed": "Aktivierung fehlgeschlagen. Bitte später erneut versuchen."
+    "errFailed": "Aktivierung fehlgeschlagen. Bitte später erneut versuchen.",
+    "purchase": "Einladungscode online kaufen",
+    "purchaseUnavailable": "Der Online-Kauf ist noch nicht freigeschaltet. Den Einladungscode erhalten Sie über die Feedback-Seite unten.",
+    "purchasePrice": "Preis: {{amount}} {{asset}}",
+    "purchaseBusy": "Bestellung wird erstellt…",
+    "purchaseQrAlt": "QR-Code der Zahlungsseite",
+    "purchaseQrHint": "Dieser QR-Code öffnet die Zahlungsseite — er ist keine Wallet-Adresse. Nach der Zahlung erscheint Ihr Einladungscode hier und kann gespeichert werden.",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "openBrowser": "Im Browser öffnen",
+    "waiting": "Warten auf Zahlung… ({{n}} Prüfungen)",
+    "cancel": "Abbrechen",
+    "paidHint": "Zahlung erhalten. Dieses Gerät ist aktiviert — speichern Sie den Code unten für später.",
+    "saveToFile": "In Datei speichern",
+    "expired": "Das Zahlungsfenster ist abgelaufen. Erstellen Sie eine neue Bestellung.",
+    "cancelled": "Kauf abgebrochen. Der Bestelllink bleibt gültig.",
+    "timeout": "Seit 30 Minuten keine Zahlung. Erstellen Sie bei Bedarf eine neue Bestellung.",
+    "expiresSoon": "Ihre Lizenz läuft bald ab. Gehen Sie online, um sie zu verlängern, sonst fällt die App auf Nur-Lesen zurück.",
+    "errToken": "Dieses Aktivierungstoken gehört nicht zu diesem Gerät. Bitte mit Ihrem Einladungscode erneut aktivieren."
   }
 }

@@ -871,6 +871,24 @@
     "errMismatch": "Bu kod başka bir cihaza bağlı.",
     "errUnavailable": "Etkinleştirme sunucusuna ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
     "errRequired": "Bu işlem için önce etkinleştirme gerekir.",
-    "errFailed": "Etkinleştirme başarısız. Lütfen sonra tekrar deneyin."
+    "errFailed": "Etkinleştirme başarısız. Lütfen sonra tekrar deneyin.",
+    "purchase": "Çevrimiçi davet kodu satın al",
+    "purchaseUnavailable": "Çevrimiçi satın alma henüz açık değil. Davet kodunu aşağıdaki geri bildirim sayfasından alabilirsiniz.",
+    "purchasePrice": "Fiyat: {{amount}} {{asset}}",
+    "purchaseBusy": "Siparişiniz oluşturuluyor…",
+    "purchaseQrAlt": "Ödeme sayfası QR kodu",
+    "purchaseQrHint": "Bu QR kod ödeme sayfasını açar — cüzdan adresi değildir. Ödeme tamamlandığında davet kodunuz burada görünür ve kaydedilebilir.",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı",
+    "openBrowser": "Tarayıcıda aç",
+    "waiting": "Ödeme bekleniyor… ({{n}} kez kontrol edildi)",
+    "cancel": "İptal",
+    "paidHint": "Ödeme alındı. Bu cihaz etkinleştirildi — tekrar gerekirse diye aşağıdaki kodu kaydedin.",
+    "saveToFile": "Dosyaya kaydet",
+    "expired": "Ödeme süresi doldu. Yeniden denemek için yeni sipariş oluşturun.",
+    "cancelled": "Satın alma iptal edildi. Sipariş bağlantısı geçerli kalır.",
+    "timeout": "30 dakikadır ödeme görünmüyor. Hazır olduğunuzda yeni sipariş oluşturun.",
+    "expiresSoon": "Lisansınızın süresi yakında doluyor. Uzatmak için çevrimiçi olun, aksi halde salt okunur moda geçer.",
+    "errToken": "Bu lisans anahtarı bu cihaza ait değil. Lütfen davet kodunuzla yeniden etkinleştirin."
   }
 }

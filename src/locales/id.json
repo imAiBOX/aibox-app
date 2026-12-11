@@ -842,6 +842,24 @@
     "errMismatch": "Kode ini terikat ke perangkat lain.",
     "errUnavailable": "Tidak dapat menghubungi layanan aktivasi. Periksa koneksi lalu coba lagi.",
     "errRequired": "Tindakan ini perlu aktivasi lebih dulu.",
-    "errFailed": "Aktivasi gagal. Coba lagi nanti."
+    "errFailed": "Aktivasi gagal. Coba lagi nanti.",
+    "purchase": "Beli kode undangan secara online",
+    "purchaseUnavailable": "Pembelian online belum dibuka. Gunakan halaman umpan balik di bawah untuk mendapatkan kode undangan.",
+    "purchasePrice": "Harga: {{amount}} {{asset}}",
+    "purchaseBusy": "Membuat pesanan…",
+    "purchaseQrAlt": "Kode QR halaman pembayaran",
+    "purchaseQrHint": "Kode QR ini membuka halaman pembayaran — bukan alamat dompet. Setelah dibayar, kode undangan muncul di sini dan bisa disimpan.",
+    "copy": "Salin",
+    "copied": "Tersalin",
+    "openBrowser": "Buka di browser",
+    "waiting": "Menunggu pembayaran… ({{n}} kali diperiksa)",
+    "cancel": "Batal",
+    "paidHint": "Pembayaran diterima. Perangkat ini sudah diaktifkan — simpan kode di bawah untuk dipakai lagi nanti.",
+    "saveToFile": "Simpan ke file",
+    "expired": "Jendela pembayaran kedaluwarsa. Buat pesanan baru untuk mencoba lagi.",
+    "cancelled": "Pembelian dibatalkan. Tautan pesanan tetap berlaku.",
+    "timeout": "Tidak ada pembayaran dalam 30 menit. Buat pesanan baru saat siap.",
+    "expiresSoon": "Lisensi Anda akan segera berakhir. Sambungkan internet untuk memperpanjang, jika tidak akan menjadi hanya-baca.",
+    "errToken": "Token aktivasi ini bukan untuk perangkat ini. Silakan aktifkan lagi dengan kode undangan Anda."
   }
 }

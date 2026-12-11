@@ -32,8 +32,14 @@ export const LICENSE_REQUIRED = "LICENSE_REQUIRED";
  */
 export const GET_CODE_URL = "https://aibox.im/feedback";
 
-/** 静默校验间隔（只在界面上做「多久没校验过」的说明，判定在 Rust）。 */
-export const VERIFY_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+/** 静默校验间隔（6 小时；判定在 Rust，这里只做「多久没校验过」的说明）。
+ *
+ * 为什么不更密：令牌 30 天滚动续期，6 小时已足够在到期前续上；更密只是白烧额度。
+ */
+export const VERIFY_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+/** 到期提醒窗口（`exp - now < 5 天` → 提示「請聯網以延長授權」）。 */
+export const EXPIRES_SOON_MS = 5 * 24 * 60 * 60 * 1000;
 
 /** `license_state` / `license_activate` / `license_restore` 的返回体（Rust `LicenseView`）。 */
 export interface LicenseView {
@@ -49,6 +55,10 @@ export interface LicenseView {
   weakFingerprint: boolean;
   /** 最近一次静默校验成功时间（epoch ms） */
   lastVerifiedAtMs?: number;
+  /** 令牌快到期（`exp - now < 5 天`）→ 提示「請聯網以延長授權」 */
+  expiresSoon?: boolean;
+  /** 令牌过期时间（epoch ms；只在已激活时给） */
+  expiresAt?: number;
 }
 
 /**
@@ -73,6 +83,8 @@ export const LICENSE_ERROR_KEYS: Record<string, string> = {
   LICENSE_UNAVAILABLE: "license.errUnavailable",
   LICENSE_HTTP_ERROR: "license.errUnavailable",
   LICENSE_BAD_RESPONSE: "license.errFailed",
+  // 令牌验不过（伪造 / 拷了别人的票据 / 过期）
+  LICENSE_BAD_TOKEN: "license.errToken",
   LICENSE_FAILED: "license.errFailed",
   // 闸门本身（写操作被拦下时）
   [LICENSE_REQUIRED]: "license.errRequired",
@@ -140,4 +152,14 @@ export function activatedText(ms: number | undefined, lang: string): string {
  */
 export function showWeakFingerprintHint(view: LicenseView | null | undefined): boolean {
   return view != null && view.active && view.weakFingerprint;
+}
+
+/**
+ * 界面上要不要提示「請聯網以延長授權」。
+ *
+ * 只在**已激活且快到期**时说：这是 30 天滚动令牌只剩 5 天的唯一提示，
+ * 断网太久就会降级为未激活（那不是惩罚，是「票据确实过期了」）。
+ */
+export function showExpiresSoonHint(view: LicenseView | null | undefined): boolean {
+  return view != null && view.active && view.expiresSoon === true;
 }

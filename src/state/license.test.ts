@@ -12,7 +12,10 @@ import {
   isLicenseRequired,
   licenseErrorKey,
   sanitizeCodeInput,
+  showExpiresSoonHint,
   showWeakFingerprintHint,
+  VERIFY_INTERVAL_MS,
+  EXPIRES_SOON_MS,
   type LicenseView,
 } from "./license";
 import { messageKeyForCode } from "./orchestrate";
@@ -94,6 +97,8 @@ describe("错误码 → 人话（绝不显示原始码）", () => {
     expect(licenseErrorKey("SOMETHING_ELSE")).toBe("license.errFailed");
     expect(licenseErrorKey(undefined)).toBe("license.errFailed");
     expect(licenseErrorKey(null)).toBe("license.errFailed");
+    // 令牌验不过（伪造 / 拷来的 / 过期）也要有人话
+    expect(licenseErrorKey("LICENSE_BAD_TOKEN")).toBe("license.errToken");
     // 所有映射值都必须是 license.* 前缀（check-i18n 才有得查）
     for (const key of Object.values(LICENSE_ERROR_KEYS)) {
       expect(key.startsWith("license.")).toBe(true);
@@ -137,6 +142,19 @@ describe("未啟用细条的渲染判定", () => {
     expect(showWeakFingerprintHint({ ...ACTIVE, weakFingerprint: true })).toBe(true);
     expect(showWeakFingerprintHint({ ...INACTIVE, weakFingerprint: true })).toBe(false);
     expect(showWeakFingerprintHint(null)).toBe(false);
+  });
+
+  it("6 小时静默校验 / 5 天到期提醒（与 Rust 同一组常量）", () => {
+    expect(VERIFY_INTERVAL_MS).toBe(6 * 60 * 60 * 1000);
+    expect(EXPIRES_SOON_MS).toBe(5 * 24 * 60 * 60 * 1000);
+  });
+
+  it("「請聯網以延長授權」只在已啟用且快到期时出现", () => {
+    expect(showExpiresSoonHint(ACTIVE)).toBe(false);
+    expect(showExpiresSoonHint({ ...ACTIVE, expiresSoon: true })).toBe(true);
+    // 未啟用的人不需要「续期」提示（他先要啟用）
+    expect(showExpiresSoonHint({ ...INACTIVE, expiresSoon: true })).toBe(false);
+    expect(showExpiresSoonHint(null)).toBe(false);
   });
 
   it("激活时间：坏值/缺失 → 空串，不抛异常", () => {
