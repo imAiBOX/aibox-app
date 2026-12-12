@@ -25,7 +25,8 @@
     "settings": "设置",
     "smartscreen": "SmartScreen 帮助",
     "gatekeeper": "Gatekeeper 帮助",
-    "manage": "管理已装"
+    "manage": "管理已装",
+    "notice": "消息"
   },
   "btn": {
     "startInstall": "开始安装",
@@ -781,7 +782,9 @@
     "quietTo": "到",
     "permissionDenied": "系统挡住了 AiBOX 的通知。请在系统设置里允许 AiBOX 发通知，下面的升级与上新提示才能送到你眼前。",
     "stagedTitle": "新版本已准备好",
-    "stagedBody": "版本 {{version}} 已下载并校验通过，现在放在 AiBOX 自己的文件夹里 —— 你这边还没有任何改动。"
+    "stagedBody": "版本 {{version}} 已下载并校验通过，现在放在 AiBOX 自己的文件夹里 —— 你这边还没有任何改动。",
+    "notice": "消息中心",
+    "noticeDesc": "后台公告与发给这台机器的消息。紧急公告始终会提醒。"
   },
   "first": {
     "title": "挑一个应用，剩下的交给我。",
@@ -863,6 +866,30 @@
     "expiresSoon": "授权即将到期，请联网以延长授权，否则会降为只读。",
     "errToken": "这张授权令牌不属于这台设备，请用邀请码重新激活。",
     "payloadLabel": "这组邀请码附赠内容",
-    "openLink": "打开链接"
+    "openLink": "打开链接",
+    "deviceIdLabel": "我的 ID",
+    "deviceIdHint": "把这串 ID 发给客服，我们就能远程帮你启用或发送消息。",
+    "validUntil": "有效期",
+    "unlimited": "不限期"
+  },
+  "notice": {
+    "title": "消息中心",
+    "detailTitle": "消息详情",
+    "markAllRead": "全部标为已读",
+    "close": "关闭",
+    "back": "返回",
+    "all": "全部",
+    "filter": "消息分类",
+    "empty": "暂时没有新消息",
+    "emptyHint": "新的公告与发给你的消息会出现在这里。",
+    "loading": "更新中…",
+    "urgent": "紧急",
+    "pinned": "置顶",
+    "personal": "发给你的",
+    "openLink": "打开链接",
+    "notifyTitle": "AiBOX 有新消息",
+    "catAnnouncement": "公告",
+    "catRelease": "版本",
+    "catPromo": "活动"
   }
 }

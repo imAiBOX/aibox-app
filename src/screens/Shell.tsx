@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { NAV_STEPS, navIndex, type Status } from "../state";
+import { badgeText } from "../state/notice";
 import { isMacPlatform } from "../platform";
 
 export interface BarAction {
@@ -33,6 +34,8 @@ export function LeftNav({
   onOpenSettings,
   onOpenSmartScreen,
   onOpenManage,
+  onOpenNotice,
+  noticeUnread = 0,
   navExtra,
 }: {
   status: Status;
@@ -40,6 +43,10 @@ export function LeftNav({
   onOpenSettings: () => void;
   onOpenSmartScreen: () => void;
   onOpenManage: () => void;
+  /** 消息中心（✉）——放在 ⚙ 之前：它是「产品对你说的话」，比设置更常被点 */
+  onOpenNotice?: () => void;
+  /** 未读数（>0 → 右上角红点；≥99 显示 `99+`） */
+  noticeUnread?: number;
   /** 导航栏最底部追加的东西（语言切换等）；放在栏内 = 永远不会盖住内容区的按钮 */
   navExtra?: ReactNode;
 }) {
@@ -90,6 +97,26 @@ export function LeftNav({
           className="flex h-8 w-8 items-center justify-center rounded-[4px] border border-aibox-line font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
         >
           ⊞
+        </button>
+        {/* 消息中心：未读时右上角小角标（不整块变红，不抢主视觉） */}
+        <button
+          type="button"
+          onClick={onOpenNotice}
+          title={t("nav.notice")}
+          aria-label={t("nav.notice")}
+          data-testid="nav-notice"
+          data-unread={noticeUnread > 0 ? "true" : "false"}
+          className="relative flex h-8 w-8 items-center justify-center rounded-[4px] border border-aibox-line font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
+        >
+          ✉
+          {noticeUnread > 0 ? (
+            <span
+              data-testid="nav-notice-badge"
+              className="absolute -right-1.5 -top-1.5 min-w-[14px] rounded-full bg-aibox-danger px-1 text-center font-mono text-[9px] leading-[14px] text-aibox-bg"
+            >
+              {badgeText(noticeUnread)}
+            </span>
+          ) : null}
         </button>
         <button
           type="button"
@@ -150,6 +177,8 @@ export function AppShell({
   onOpenSettings,
   onOpenSmartScreen,
   onOpenManage,
+  onOpenNotice,
+  noticeUnread,
   banner,
   navExtra,
   children,
@@ -160,6 +189,8 @@ export function AppShell({
   onOpenSettings: () => void;
   onOpenSmartScreen: () => void;
   onOpenManage: () => void;
+  onOpenNotice?: () => void;
+  noticeUnread?: number;
   banner?: ReactNode;
   navExtra?: ReactNode;
   children: ReactNode;
@@ -172,6 +203,8 @@ export function AppShell({
         onOpenSettings={onOpenSettings}
         onOpenSmartScreen={onOpenSmartScreen}
         onOpenManage={onOpenManage}
+        onOpenNotice={onOpenNotice}
+        noticeUnread={noticeUnread}
         navExtra={navExtra}
       />
       <div className="flex min-w-0 flex-1 flex-col">

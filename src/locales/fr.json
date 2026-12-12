@@ -25,7 +25,8 @@
     "settings": "Réglages",
     "smartscreen": "Aide SmartScreen",
     "gatekeeper": "Aide Gatekeeper",
-    "manage": "Gérer les installations"
+    "manage": "Gérer les installations",
+    "notice": "Messages"
   },
   "btn": {
     "startInstall": "Lancer l’installation",
@@ -837,7 +838,9 @@
     "quietTo": "À",
     "permissionDenied": "Votre système bloque les notifications d’AiBOX. Autorisez les notifications pour AiBOX dans les réglages de votre système, pour que les annonces de mise à niveau et de nouvelles applications ci-dessous puissent vous parvenir.",
     "stagedTitle": "Une nouvelle version est prête",
-    "stagedBody": "La version {{version}} a été téléchargée et vérifiée. Elle attend dans le dossier propre à AiBOX — rien n’a encore changé de votre côté."
+    "stagedBody": "La version {{version}} a été téléchargée et vérifiée. Elle attend dans le dossier propre à AiBOX — rien n’a encore changé de votre côté.",
+    "notice": "Centre de messages",
+    "noticeDesc": "Annonces et messages envoyés à cette machine. Les messages urgents s'affichent toujours."
   },
   "first": {
     "title": "Choisissez une application, je m’occupe du reste.",
@@ -921,6 +924,30 @@
     "expiresSoon": "Votre licence expire bientôt. Connectez-vous pour la prolonger, sinon l'application repassera en lecture seule.",
     "errToken": "Ce jeton d'activation ne correspond pas à cet appareil. Réactivez avec votre code d'invitation.",
     "payloadLabel": "Contenu inclus avec votre code",
-    "openLink": "Ouvrir le lien"
+    "openLink": "Ouvrir le lien",
+    "deviceIdLabel": "Mon ID",
+    "deviceIdHint": "Envoyez cet ID au support : nous pourrons activer cette machine ou vous envoyer un message à distance.",
+    "validUntil": "Valable jusqu'au",
+    "unlimited": "Sans limite"
+  },
+  "notice": {
+    "title": "Centre de messages",
+    "detailTitle": "Message",
+    "markAllRead": "Tout marquer comme lu",
+    "close": "Fermer",
+    "back": "Retour",
+    "all": "Tout",
+    "filter": "Catégories de messages",
+    "empty": "Aucun nouveau message",
+    "emptyHint": "Les annonces et les messages qui vous sont adressés apparaîtront ici.",
+    "loading": "Mise à jour…",
+    "urgent": "Urgent",
+    "pinned": "Épinglé",
+    "personal": "Qui vous est adressé",
+    "openLink": "Ouvrir le lien",
+    "notifyTitle": "AiBOX a un nouveau message",
+    "catAnnouncement": "Annonces",
+    "catRelease": "Versions",
+    "catPromo": "Offres"
   }
 }

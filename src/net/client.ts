@@ -825,6 +825,7 @@ function mockDispatch<T>(cmd: string, a?: unknown): T {
       return mockSelfUpdateSourceSet(String(args.source ?? "auto") as SelfUpdateSource) as T;
     case "license_state":
     case "license_refresh":
+    case "license_gate_refresh":
       return mockLicenseState() as T;
     case "license_activate":
       return mockLicenseActivate(String(args.code ?? "")) as T;
@@ -1001,6 +1002,14 @@ export const api = {
   licenseRestore: () => invoke<LicenseView>("license_restore"),
   /** 只读回读状态（**不发校验请求**：连点不该把服务端限速打满） */
   licenseRefresh: () => invoke<LicenseView>("license_refresh"),
+  /**
+   * 拉一次服务端总闸（「没有激活码就不能用」）并回读最新状态。
+   *
+   * 为什么单独一个命令：`license_state` 只读本地文件（不联网），总闸是**远程**开关，
+   * 必须由 Rust 侧拉一次 `/api/license/config-status` 再落盘。失败 → 用上次已知值
+   * （离线全新安装不该被锁死）。启动一次 + 每 6 小时一次，不用更密。
+   */
+  licenseGateRefresh: () => invoke<LicenseView>("license_gate_refresh"),
   /** 「线上购买开不开卖」（公开只读；未激活页据此决定按钮能不能点） */
   licensePurchaseConfig: () => invoke<PurchaseConfigView>("license_purchase_config"),
   /** 建一张支付单（返回**付款页面**链接，客户端渲染成二维码） */

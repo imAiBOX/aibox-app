@@ -25,7 +25,8 @@
     "settings": "設定",
     "smartscreen": "SmartScreen ヘルプ",
     "gatekeeper": "Gatekeeper ヘルプ",
-    "manage": "インストール済みを管理"
+    "manage": "インストール済みを管理",
+    "notice": "メッセージ"
   },
   "btn": {
     "startInstall": "インストール開始",
@@ -781,7 +782,9 @@
     "quietTo": "終了",
     "permissionDenied": "システムが AiBOX からの通知をブロックしています。システム設定で AiBOX の通知を許可すると、以下でアップグレードや新しいアプリのヒントを受け取れます。",
     "stagedTitle": "新しいバージョンの準備ができました",
-    "stagedBody": "バージョン {{version}} をダウンロードして検証しました。AiBOX 専用フォルダーで待機しており、あなたの環境はまだ何も変わっていません。"
+    "stagedBody": "バージョン {{version}} をダウンロードして検証しました。AiBOX 専用フォルダーで待機しており、あなたの環境はまだ何も変わっていません。",
+    "notice": "メッセージセンター",
+    "noticeDesc": "お知らせと、このマシン宛てのメッセージ。緊急のお知らせは必ず通知されます。"
   },
   "first": {
     "title": "アプリを選ぶだけで、あとはお任せ。",
@@ -863,6 +866,30 @@
     "expiresSoon": "ライセンスの有効期限が近づいています。オンラインで延長してください（期限切れは閲覧のみになります）。",
     "errToken": "このライセンストークンはこのデバイスのものではありません。招待コードで再度有効化してください。",
     "payloadLabel": "このコードの特典内容",
-    "openLink": "リンクを開く"
+    "openLink": "リンクを開く",
+    "deviceIdLabel": "マイ ID",
+    "deviceIdHint": "この ID をサポートに送ると、遠隔で有効化やメッセージ送信ができます。",
+    "validUntil": "有効期限",
+    "unlimited": "期限なし"
+  },
+  "notice": {
+    "title": "メッセージセンター",
+    "detailTitle": "メッセージ",
+    "markAllRead": "すべて既読にする",
+    "close": "閉じる",
+    "back": "戻る",
+    "all": "すべて",
+    "filter": "メッセージの分類",
+    "empty": "新しいメッセージはありません",
+    "emptyHint": "お知らせや、あなた宛てのメッセージがここに表示されます。",
+    "loading": "更新中…",
+    "urgent": "緊急",
+    "pinned": "固定",
+    "personal": "あなた宛て",
+    "openLink": "リンクを開く",
+    "notifyTitle": "AiBOX に新しいメッセージ",
+    "catAnnouncement": "お知らせ",
+    "catRelease": "リリース",
+    "catPromo": "キャンペーン"
   }
 }

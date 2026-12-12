@@ -818,9 +818,13 @@ export function mockLicenseState(): LicenseView {
     active: mockLicenseCode !== null,
     ...(mockLicenseCode ? { codeTail: mockLicenseCode.slice(-4) } : {}),
     deviceHashPrefix: "9f3b2c1a",
+    // 完整 ID（64 hex）：mock 用确定的假值，界面/复制按钮才有东西可显示
+    deviceId: "9f3b2c1a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8",
     ...(mockLicenseCode ? { activatedAt: 1_800_000_000_000 } : {}),
     weakFingerprint: false,
     ...(mockLicenseCode ? { lastVerifiedAtMs: 1_800_000_000_000 } : {}),
+    // mock 默认**关闸**（下载即用），细条不出现；要验闸门时改这里
+    gateRequired: false,
   };
 }
 

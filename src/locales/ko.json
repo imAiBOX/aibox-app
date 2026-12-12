@@ -25,7 +25,8 @@
     "settings": "설정",
     "smartscreen": "SmartScreen 도움말",
     "gatekeeper": "Gatekeeper 도움말",
-    "manage": "설치 관리"
+    "manage": "설치 관리",
+    "notice": "메시지"
   },
   "btn": {
     "startInstall": "설치 시작",
@@ -781,7 +782,9 @@
     "quietTo": "종료",
     "permissionDenied": "시스템이 AiBOX의 알림을 차단하고 있습니다. 시스템 설정에서 AiBOX 알림을 허용하면 아래의 업그레이드·신규 앱 안내가 도착합니다.",
     "stagedTitle": "새 버전이 준비되었습니다",
-    "stagedBody": "버전 {{version}}을(를) 내려받아 검증했습니다. AiBOX 전용 폴더에서 대기 중이며, 아직 사용자 쪽은 아무것도 바뀌지 않았습니다."
+    "stagedBody": "버전 {{version}}을(를) 내려받아 검증했습니다. AiBOX 전용 폴더에서 대기 중이며, 아직 사용자 쪽은 아무것도 바뀌지 않았습니다.",
+    "notice": "메시지 센터",
+    "noticeDesc": "공지와 이 컴퓨터로 온 메시지입니다. 긴급 공지는 항상 알림이 표시됩니다."
   },
   "first": {
     "title": "앱만 고르세요. 나머지는 제가 할게요.",
@@ -863,6 +866,30 @@
     "expiresSoon": "라이선스 만료가 가깝습니다. 온라인으로 연장하세요. 그렇지 않으면 읽기 전용으로 전환됩니다.",
     "errToken": "이 라이선스 토큰은 이 기기의 것이 아닙니다. 초대 코드로 다시 활성화하세요.",
     "payloadLabel": "코드에 포함된 내용",
-    "openLink": "링크 열기"
+    "openLink": "링크 열기",
+    "deviceIdLabel": "내 ID",
+    "deviceIdHint": "이 ID를 고객센터에 보내면 원격으로 활성화하거나 메시지를 보내 드릴 수 있습니다.",
+    "validUntil": "유효 기간",
+    "unlimited": "기간 제한 없음"
+  },
+  "notice": {
+    "title": "메시지 센터",
+    "detailTitle": "메시지",
+    "markAllRead": "모두 읽음으로 표시",
+    "close": "닫기",
+    "back": "뒤로",
+    "all": "전체",
+    "filter": "메시지 분류",
+    "empty": "새 메시지가 없습니다",
+    "emptyHint": "공지와 나에게 온 메시지가 여기에 표시됩니다.",
+    "loading": "업데이트 중…",
+    "urgent": "긴급",
+    "pinned": "고정",
+    "personal": "나에게 온 메시지",
+    "openLink": "링크 열기",
+    "notifyTitle": "AiBOX 새 메시지",
+    "catAnnouncement": "공지",
+    "catRelease": "릴리스",
+    "catPromo": "이벤트"
   }
 }

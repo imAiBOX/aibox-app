@@ -25,7 +25,8 @@
     "settings": "Configurações",
     "smartscreen": "Ajuda do SmartScreen",
     "gatekeeper": "Ajuda do Gatekeeper",
-    "manage": "Gerenciar instalados"
+    "manage": "Gerenciar instalados",
+    "notice": "Mensagens"
   },
   "btn": {
     "startInstall": "Começar a instalação",
@@ -837,7 +838,9 @@
     "quietTo": "Até",
     "permissionDenied": "Seu sistema está bloqueando as notificações do AiBOX. Permita notificações para o AiBOX nas configurações do sistema e os avisos de atualização e de apps novos desta tela vão poder chegar até você.",
     "stagedTitle": "Uma versão nova está pronta",
-    "stagedBody": "A versão {{version}} foi baixada e verificada. Ela espera na pasta do próprio AiBOX — nada do seu lado mudou ainda."
+    "stagedBody": "A versão {{version}} foi baixada e verificada. Ela espera na pasta do próprio AiBOX — nada do seu lado mudou ainda.",
+    "notice": "Central de mensagens",
+    "noticeDesc": "Avisos e mensagens enviadas para esta máquina. As urgentes sempre aparecem."
   },
   "first": {
     "title": "Escolha um app, o resto é comigo.",
@@ -921,6 +924,30 @@
     "expiresSoon": "Sua licença expira em breve. Fique online para renová-la, senão o app volta ao modo somente leitura.",
     "errToken": "Este token de ativação não pertence a este dispositivo. Ative novamente com seu código de convite.",
     "payloadLabel": "Conteúdo incluído no seu código",
-    "openLink": "Abrir link"
+    "openLink": "Abrir link",
+    "deviceIdLabel": "Meu ID",
+    "deviceIdHint": "Envie este ID ao suporte e podemos ativar esta máquina ou enviar mensagens remotamente.",
+    "validUntil": "Válido até",
+    "unlimited": "Sem prazo"
+  },
+  "notice": {
+    "title": "Central de mensagens",
+    "detailTitle": "Mensagem",
+    "markAllRead": "Marcar tudo como lido",
+    "close": "Fechar",
+    "back": "Voltar",
+    "all": "Todas",
+    "filter": "Categorias de mensagem",
+    "empty": "Nenhuma mensagem nova",
+    "emptyHint": "Avisos e mensagens enviadas para você aparecerão aqui.",
+    "loading": "Atualizando…",
+    "urgent": "Urgente",
+    "pinned": "Fixada",
+    "personal": "Enviada para você",
+    "openLink": "Abrir link",
+    "notifyTitle": "O AiBOX tem uma nova mensagem",
+    "catAnnouncement": "Avisos",
+    "catRelease": "Versões",
+    "catPromo": "Ofertas"
   }
 }

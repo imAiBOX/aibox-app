@@ -12,6 +12,7 @@
  */
 import { isMock } from "../net/client";
 import { createKv, isTauriEnv, tauriSqlDriver, type Kv } from "./persistence-sqlite";
+import { normalizeNoticeLocal, type NoticeLocal } from "./notice";
 
 export interface NotifyPrefs {
   /** 本体有新版本 → 通知 */
@@ -30,6 +31,14 @@ export interface NotifyPrefs {
   quietStart: number;
   /** 免打扰结束（0-23 小时） */
   quietEnd: number;
+  /**
+   * 消息中心（后台公告 / 定向消息）→ 系统通知。
+   *
+   * 为什么单开一项：公告是**运营发的**（不是产品自己的更新），有人只想收更新通知；
+   * 也有人只看「发给我的」不必弹系统通知 —— 但**紧急**公告无视这个开关
+   * （那是后台人工确认过的，少数派也不该错过）。
+   */
+  notice: boolean;
 }
 
 /**
@@ -74,6 +83,7 @@ export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = {
   quietEnabled: false,
   quietStart: 22,
   quietEnd: 8,
+  notice: true,
 };
 
 const KV_KEY = "notify.prefs";
@@ -90,6 +100,10 @@ export interface UpgradeBackupRecord {
   at: number;
 }
 
+/** 消息中心本地状态（已读/已弹/ETag/上报时间）的存储键 */
+const KV_NOTICE = "notice.local";
+const LS_NOTICE = "aibox.notice.local";
+
 export interface NotifyStore {
   loadPrefs(): Promise<NotifyPrefs>;
   savePrefs(p: NotifyPrefs): Promise<void>;
@@ -103,6 +117,14 @@ export interface NotifyStore {
   saveUpgradeBackup(r: UpgradeBackupRecord): Promise<void>;
   /** 读最近一次升级前备份（无 → null） */
   loadUpgradeBackup(): Promise<UpgradeBackupRecord | null>;
+  /**
+   * 消息中心本地状态（已读 / 已弹 / ETag / 上报时间）。
+   *
+   * 和通知偏好共用同一个 backend（真机 SQLite kv / 浏览器 localStorage / 测试内存）：
+   * 已读记录丢了 = 用户被已经看过的公告再打扰一次，不值得为它单开一套存储。
+   */
+  loadNotice(): Promise<NoticeLocal>;
+  saveNotice(l: NoticeLocal): Promise<void>;
 }
 
 export function createNotifyStore(kv?: Kv | null): NotifyStore {
@@ -220,6 +242,34 @@ export function createNotifyStore(kv?: Kv | null): NotifyStore {
         return (await this.loadSeen()).includes(key);
       } catch {
         return false;
+      }
+    },
+    async loadNotice() {
+      try {
+        const raw =
+          backend === "kv"
+            ? await resolveKv()?.get<NoticeLocal>(KV_NOTICE)
+            : lsGet(LS_NOTICE)
+              ? (JSON.parse(lsGet(LS_NOTICE) as string) as unknown)
+              : null;
+        // 任何脏形状 → 默认值（已读记录坏了最多是「再打扰一次」，不该阻塞消息中心）
+        return normalizeNoticeLocal(raw);
+      } catch {
+        return normalizeNoticeLocal(null);
+      }
+    },
+    async saveNotice(l) {
+      try {
+        if (backend === "kv") {
+          const k = resolveKv();
+          if (k) {
+            await k.set(KV_NOTICE, l);
+            return;
+          }
+        }
+        lsSet(LS_NOTICE, JSON.stringify(l));
+      } catch {
+        /* 尽力而为：写不下去也不影响本次会话 */
       }
     },
     async markSeen(key) {

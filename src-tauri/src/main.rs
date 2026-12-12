@@ -194,6 +194,7 @@ fn main() {
             commands::license_activate,
             commands::license_restore,
             commands::license_refresh,
+            commands::license_gate_refresh,
             // 线上购买（aipay.im；未激活页的第三条路）
             commands::license_purchase_config,
             commands::license_purchase_start,

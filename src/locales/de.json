@@ -25,7 +25,8 @@
     "settings": "Einstellungen",
     "smartscreen": "SmartScreen-Hilfe",
     "gatekeeper": "Gatekeeper-Hilfe",
-    "manage": "Installiertes verwalten"
+    "manage": "Installiertes verwalten",
+    "notice": "Nachrichten"
   },
   "btn": {
     "startInstall": "Installation starten",
@@ -809,7 +810,9 @@
     "quietTo": "Bis",
     "permissionDenied": "Ihr System blockiert Benachrichtigungen von AiBOX. Erlauben Sie Benachrichtigungen für AiBOX in Ihren Systemeinstellungen, dann erreichen Sie die Hinweise unten zu Aktualisierungen und neuen Apps.",
     "stagedTitle": "Eine neue Version ist bereit",
-    "stagedBody": "Version {{version}} wurde heruntergeladen und geprüft. Sie wartet im eigenen Ordner von AiBOX – bei Ihnen hat sich noch nichts verändert."
+    "stagedBody": "Version {{version}} wurde heruntergeladen und geprüft. Sie wartet im eigenen Ordner von AiBOX – bei Ihnen hat sich noch nichts verändert.",
+    "notice": "Nachrichtenzentrale",
+    "noticeDesc": "Ankündigungen und Nachrichten an dieses Gerät. Dringende werden immer angezeigt."
   },
   "first": {
     "title": "Wählen Sie eine App, den Rest übernehme ich.",
@@ -892,6 +895,30 @@
     "expiresSoon": "Ihre Lizenz läuft bald ab. Gehen Sie online, um sie zu verlängern, sonst fällt die App auf Nur-Lesen zurück.",
     "errToken": "Dieses Aktivierungstoken gehört nicht zu diesem Gerät. Bitte mit Ihrem Einladungscode erneut aktivieren.",
     "payloadLabel": "Inhalt zu Ihrem Code",
-    "openLink": "Link öffnen"
+    "openLink": "Link öffnen",
+    "deviceIdLabel": "Meine ID",
+    "deviceIdHint": "Sende diese ID an den Support – wir können das Gerät dann aus der Ferne aktivieren oder dir eine Nachricht schicken.",
+    "validUntil": "Gültig bis",
+    "unlimited": "Unbegrenzt"
+  },
+  "notice": {
+    "title": "Nachrichtenzentrale",
+    "detailTitle": "Nachricht",
+    "markAllRead": "Alle als gelesen markieren",
+    "close": "Schließen",
+    "back": "Zurück",
+    "all": "Alle",
+    "filter": "Nachrichtenkategorien",
+    "empty": "Keine neuen Nachrichten",
+    "emptyHint": "Ankündigungen und Nachrichten an dich erscheinen hier.",
+    "loading": "Wird aktualisiert…",
+    "urgent": "Dringend",
+    "pinned": "Angepinnt",
+    "personal": "An dich",
+    "openLink": "Link öffnen",
+    "notifyTitle": "Neue Nachricht in AiBOX",
+    "catAnnouncement": "Ankündigungen",
+    "catRelease": "Versionen",
+    "catPromo": "Angebote"
   }
 }

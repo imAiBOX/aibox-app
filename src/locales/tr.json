@@ -25,7 +25,8 @@
     "settings": "Ayarlar",
     "smartscreen": "SmartScreen yardımı",
     "gatekeeper": "Gatekeeper yardımı",
-    "manage": "Kurulanları yönet"
+    "manage": "Kurulanları yönet",
+    "notice": "Mesajlar"
   },
   "btn": {
     "startInstall": "Kurulumu başlat",
@@ -809,7 +810,9 @@
     "quietTo": "Bitiş",
     "permissionDenied": "Sisteminiz AiBOX'tan gelen bildirimleri engelliyor. Sistem ayarlarınızda AiBOX için bildirimlere izin verin, sonra aşağıdaki güncelleme ve yeni uygulama ipuçları size ulaşabilsin.",
     "stagedTitle": "Yeni bir sürüm hazır",
-    "stagedBody": "{{version}} sürümü indirildi ve doğrulandı. AiBOX'un kendi klasöründe bekliyor — sizin tarafınızda henüz hiçbir şey değişmedi."
+    "stagedBody": "{{version}} sürümü indirildi ve doğrulandı. AiBOX'un kendi klasöründe bekliyor — sizin tarafınızda henüz hiçbir şey değişmedi.",
+    "notice": "Mesaj merkezi",
+    "noticeDesc": "Duyurular ve bu makineye gönderilen mesajlar. Acil olanlar her zaman gösterilir."
   },
   "first": {
     "title": "Bir uygulama seçin, gerisi bende.",
@@ -892,6 +895,30 @@
     "expiresSoon": "Lisansınızın süresi yakında doluyor. Uzatmak için çevrimiçi olun, aksi halde salt okunur moda geçer.",
     "errToken": "Bu lisans anahtarı bu cihaza ait değil. Lütfen davet kodunuzla yeniden etkinleştirin.",
     "payloadLabel": "Kodunuzla gelen içerik",
-    "openLink": "Bağlantıyı aç"
+    "openLink": "Bağlantıyı aç",
+    "deviceIdLabel": "Kimliğim",
+    "deviceIdHint": "Bu kimliği desteğe gönderin; cihazınızı uzaktan etkinleştirebilir veya mesaj gönderebiliriz.",
+    "validUntil": "Geçerlilik",
+    "unlimited": "Süresiz"
+  },
+  "notice": {
+    "title": "Mesaj merkezi",
+    "detailTitle": "Mesaj",
+    "markAllRead": "Tümünü okundu işaretle",
+    "close": "Kapat",
+    "back": "Geri",
+    "all": "Tümü",
+    "filter": "Mesaj kategorileri",
+    "empty": "Yeni mesaj yok",
+    "emptyHint": "Duyurular ve size gönderilen mesajlar burada görünür.",
+    "loading": "Güncelleniyor…",
+    "urgent": "Acil",
+    "pinned": "Sabitlenmiş",
+    "personal": "Size gönderildi",
+    "openLink": "Bağlantıyı aç",
+    "notifyTitle": "AiBOX'ta yeni mesaj",
+    "catAnnouncement": "Duyurular",
+    "catRelease": "Sürümler",
+    "catPromo": "Kampanyalar"
   }
 }

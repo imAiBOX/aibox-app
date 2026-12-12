@@ -25,7 +25,8 @@
     "settings": "偏好設定",
     "smartscreen": "SmartScreen 說明",
     "gatekeeper": "Gatekeeper 說明",
-    "manage": "管理已安裝"
+    "manage": "管理已安裝",
+    "notice": "訊息"
   },
   "btn": {
     "startInstall": "開始安裝",
@@ -781,7 +782,9 @@
     "quietTo": "到",
     "permissionDenied": "系統擋住了 AiBOX 的通知。請在系統設定中允許 AiBOX 傳送通知，下面的更新與新上架提示才能送到你眼前。",
     "stagedTitle": "新版本已準備好",
-    "stagedBody": "版本 {{version}} 已下載並驗證通過，目前放在 AiBOX 自己的資料夾裡 —— 你這邊還沒有任何變動。"
+    "stagedBody": "版本 {{version}} 已下載並驗證通過，目前放在 AiBOX 自己的資料夾裡 —— 你這邊還沒有任何變動。",
+    "notice": "訊息中心",
+    "noticeDesc": "後台公告與發給這台機器的訊息。緊急公告一定會有提醒。"
   },
   "first": {
     "title": "挑一個應用程式，其餘交給我就好。",
@@ -863,6 +866,30 @@
     "expiresSoon": "授權即將到期，請聯網以延長授權，否則會降為只讀。",
     "errToken": "這張授權令牌不屬於這台裝置，請用邀請碼重新啟用。",
     "payloadLabel": "這組邀請碼附贈內容",
-    "openLink": "開啟連結"
+    "openLink": "開啟連結",
+    "deviceIdLabel": "我的 ID",
+    "deviceIdHint": "把這串 ID 發給客服，我們就能遠端幫你啟用或發送訊息。",
+    "validUntil": "有效期限",
+    "unlimited": "不限期"
+  },
+  "notice": {
+    "title": "訊息中心",
+    "detailTitle": "訊息詳情",
+    "markAllRead": "全部標為已讀",
+    "close": "關閉",
+    "back": "返回",
+    "all": "全部",
+    "filter": "訊息分類",
+    "empty": "暫時沒有新訊息",
+    "emptyHint": "新的公告與發給你的訊息會出現在這裡。",
+    "loading": "更新中…",
+    "urgent": "緊急",
+    "pinned": "置頂",
+    "personal": "發給你的",
+    "openLink": "開啟連結",
+    "notifyTitle": "AiBOX 有新訊息",
+    "catAnnouncement": "公告",
+    "catRelease": "版本",
+    "catPromo": "活動"
   }
 }

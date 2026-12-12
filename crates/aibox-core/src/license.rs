@@ -91,6 +91,72 @@ pub fn license_file() -> PathBuf {
     paths::aibox_root().join("license.json")
 }
 
+/// `~/.aibox/license-gate.json` —— 「要不要激活才能用」的服务端开关缓存。
+///
+/// 为什么缓存到本地：这是**产品总闸**，不是授权凭证。总闸默认关（下载即用），
+/// 但断网时也要能判断（否则离线用户会因为一次请求失败被锁在门外）。
+/// 语义与规格 `NOTICE-CENTER-AND-GATE` §1 一致：缺文件/损坏/从没拉到 → 按「不需要」。
+pub fn gate_file() -> PathBuf {
+    paths::aibox_root().join("license-gate.json")
+}
+
+/// 服务端总闸的本地视图。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct GateState {
+    /// 是否需要激活码才能安装/升级/启动
+    #[serde(default)]
+    pub required: bool,
+    /// 这次结论是什么时候拿到的（epoch ms；0 = 从没联网确认过）
+    #[serde(default)]
+    pub checked_at: u64,
+}
+
+/// 读总闸（可注入路径；缺文件/损坏 → `required=false`）。
+pub fn gate_at(path: &Path) -> GateState {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<GateState>(&t).ok())
+        .unwrap_or_default()
+}
+
+/// 写总闸（尽力而为：写不进去只是下次还得联网，不影响当前判断）。
+pub fn save_gate_at(path: &Path, gate: GateState) -> CoreResult<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| CoreError::new("LICENSE_IO", format!("create dir: {e}")))?;
+    }
+    let json = serde_json::to_string_pretty(&gate)
+        .map_err(|e| CoreError::new("LICENSE_IO", format!("serialize gate: {e}")))?;
+    std::fs::write(path, json).map_err(|e| CoreError::new("LICENSE_IO", format!("write gate: {e}")))
+}
+
+/// 真实路径的总闸（命令层闸门用它，**必须是纯本地读**，不能联网）。
+pub fn gate_required() -> bool {
+    gate_at(&gate_file()).required
+}
+
+/// 拉一次服务端开关并落盘；失败保持旧值（不把「问不到」当成「不需要」）。
+pub fn refresh_gate_with(get: impl Fn(&str) -> CoreResult<Value>, now_ms: u64) -> CoreResult<GateState> {
+    refresh_gate_with_at(get, &gate_file(), now_ms)
+}
+
+/// 同 [`refresh_gate_with`]，但落盘路径可注入（测试不能写用户真实目录）。
+pub fn refresh_gate_with_at(
+    get: impl Fn(&str) -> CoreResult<Value>,
+    path: &Path,
+    now_ms: u64,
+) -> CoreResult<GateState> {
+    let cfg = parse_purchase_config(&get(CONFIG_STATUS_URL)?)?;
+    let gate = GateState { required: cfg.required, checked_at: now_ms };
+    save_gate_at(path, gate)?;
+    Ok(gate)
+}
+
+/// 真实刷新（网络失败 → 返回错误，调用方保留旧缓存）。
+pub fn refresh_gate() -> CoreResult<GateState> {
+    refresh_gate_with(get_json, now_ms())
+}
+
 // ── 码归一化与格式校验（纯函数）─────────────────────────────────
 
 /// 归一化邀请码：`toUpperCase` + 去空白与连字符。
@@ -560,6 +626,13 @@ pub fn clean_payload(raw: &str) -> String {
 }
 
 /// 从响应里取附加文本；**字段缺失 = `None`**（老服务端/老接口，调用方保留原值）。
+/// 码的到期时间（服务端 `codeExpiresAt`；0/缺省 → None = 不限期）。
+fn code_expires_of(resp: &Value) -> Option<u64> {
+    resp.get("codeExpiresAt")
+        .and_then(Value::as_u64)
+        .filter(|n| *n > 0)
+}
+
 fn payload_of(resp: &Value) -> Option<String> {
     resp.get("payload").and_then(Value::as_str).map(clean_payload)
 }
@@ -587,7 +660,12 @@ pub struct LicenseState {
     /// 指纹是回落值（取不到硬件 UUID）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weak_fingerprint: Option<bool>,
-    /// 跟随这条码下发的附加文本（抽奖号之类，运营在后台按码填写；空串 = 没有内容）。
+    /// 码本身的有效期（epoch ms；None/0 = 不限期）。服务端说了算，本地只存来展示。
+    ///
+    /// 与令牌的 `exp` 是两件事：令牌 30 天滚动（联网就续），码的到期是运营定的终点。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_expires_at: Option<u64>,
+    /// 跟随这条码下发给用户看的文本（抽奖号之类，运营在后台按码填写；空串 = 没有内容）。
     ///
     /// **不进令牌**：令牌 30 天滚动，把可变内容签进去等于「运营改了字要等用户换票」。
     /// `#[serde(default)]` 让没有这个键的旧 v2 文件照样读得出来。
@@ -802,6 +880,7 @@ pub fn activate_with(
             .unwrap_or(at),
         last_verified_at_ms: Some(at),
         weak_fingerprint: Some(device.weak),
+        code_expires_at: code_expires_of(&resp),
         payload: payload_of(&resp).unwrap_or_default(),
     };
     save_at(path, &state)?;
@@ -849,6 +928,8 @@ pub fn adopt_token_with_payload(
         obtained_at: now_ms(),
         last_verified_at_ms: Some(now_ms()),
         weak_fingerprint: Some(device.weak),
+        // 查单/激活响应里带的到期时间由调用方随后 verify 刷新；这里不猜
+        code_expires_at: None,
         payload: clean_payload(payload),
     };
     save_at(path, &state)?;
@@ -896,6 +977,7 @@ pub fn restore_with(
             .unwrap_or(at),
         last_verified_at_ms: Some(at),
         weak_fingerprint: Some(device.weak),
+        code_expires_at: code_expires_of(&resp),
         payload: payload_of(&resp).unwrap_or_default(),
     };
     save_at(path, &state)?;
@@ -1022,12 +1104,19 @@ pub fn verify_with(
         if let Some(payload) = payload_of(&resp) {
             next.payload = payload;
         }
+        // 到期时间同样以服务端当前值为准（后台把 0 改成具体日期，下一次校验就生效）
+        if code_expires_of(&resp).is_some() {
+            next.code_expires_at = code_expires_of(&resp);
+        }
         next.last_verified_at_ms = Some(now_ms);
         save_at(path, &next)?;
         return Ok(VerifyOutcome::Ok(next));
     }
     let reason = reason_of(&resp);
-    if reason.trim().eq_ignore_ascii_case("revoked") {
+    // `expired` 与 `revoked` 同一个后果：本地票作废（后台给码设了到期时间，到点就该停）。
+    // 其它 reason（not-found / mismatch / unavailable）仍然保留本地票：那是服务端数据问题，
+    // 不该把用户锁在门外。
+    if reason.trim().eq_ignore_ascii_case("revoked") || reason.trim().eq_ignore_ascii_case("expired") {
         // **只有明确吊销才降级**：`not-found` / `mismatch` 也可能是服务端数据问题，
         // 拿它踢人 = 用户什么都没做就被锁在门外。
         clear_at(path)?;
@@ -1098,6 +1187,8 @@ pub struct PurchaseConfig {
     pub asset: String,
     /// 链（如 `bsc`）
     pub chain_key: String,
+    /// 是否需要激活码（产品总闸；缺省 false —— 老服务端没有这个字段时不能突然锁死所有人）
+    pub required: bool,
 }
 
 /// 建单成功后的收银台信息（**付款页面链接**，不是收款地址）。
@@ -1178,6 +1269,7 @@ fn parse_purchase_config(resp: &Value) -> CoreResult<PurchaseConfig> {
             .unwrap_or_default()
             .trim()
             .to_string(),
+        required: resp.get("required").and_then(Value::as_bool) == Some(true),
     })
 }
 
@@ -1379,8 +1471,65 @@ mod tests {
             obtained_at: 1_700_000_000_000,
             last_verified_at_ms: None,
             weak_fingerprint: Some(false),
+            code_expires_at: None,
             payload: String::new(),
         }
+    }
+
+    // ── 总闸（要不要激活才能用）──
+
+    fn gate_tmp() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "aibox-gate-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join("license-gate.json")
+    }
+
+    #[test]
+    fn gate_missing_file_means_not_required() {
+        // 从没联网确认过 → 不能把离线用户锁在门外
+        assert!(!gate_at(&gate_tmp()).required);
+    }
+
+    #[test]
+    fn gate_roundtrip_and_corrupt_falls_back_to_false() {
+        let path = gate_tmp();
+        save_gate_at(&path, GateState { required: true, checked_at: 42 }).unwrap();
+        let got = gate_at(&path);
+        assert!(got.required);
+        assert_eq!(got.checked_at, 42);
+
+        std::fs::write(&path, "{not json").unwrap();
+        assert!(!gate_at(&path).required, "损坏 → 按不需要，不猜");
+    }
+
+    #[test]
+    fn refresh_gate_reads_required_from_server_and_keeps_old_on_error() {
+        let path = gate_tmp();
+        // 先落一个「开」的旧值
+        save_gate_at(&path, GateState { required: true, checked_at: 1 }).unwrap();
+
+        // 服务端说 required=1 → 写 1
+        let gate = refresh_gate_with_at(
+            |_url| Ok(json!({ "ok": true, "required": true, "enabled": false })),
+            &path,
+            100,
+        )
+        .unwrap();
+        assert!(gate.required);
+        assert_eq!(gate_at(&path).checked_at, 100);
+
+        // 老服务端没有 required 字段 → 视为 false（不能因为缺字段就锁人）
+        let gate = refresh_gate_with_at(
+            |_url| Ok(json!({ "ok": true, "enabled": false })),
+            &path,
+            200,
+        )
+        .unwrap();
+        assert!(!gate.required);
     }
 
     // ── 码归一化 ──

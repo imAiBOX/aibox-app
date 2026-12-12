@@ -17,15 +17,18 @@
  * - 这里是提示层，真正的闸门在 Rust 命令层（令牌验签）：光改 UI 绕不过去。
  */
 import QRCode from "qrcode";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { openExternal } from "../lib/openExternal";
 import {
   GET_CODE_URL,
   LICENSE_CODE_LEN,
   activatedText,
+  codeExpiresAtMs,
+  codeExpiresText,
   codeIssue,
   codeTailText,
+  deviceIdText,
   payloadLink,
   sanitizeCodeInput,
   showExpiresSoonHint,
@@ -41,10 +44,16 @@ export default function SettingsLicense({ rt }: { rt: LicenseRuntime }) {
   const { t, i18n } = useTranslation();
   const [code, setCode] = useState("");
   const [copied, setCopied] = useState(false);
+  const [idCopied, setIdCopied] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
   const purchase = usePurchase(rt.refresh);
   const view = rt.state;
   const active = view?.active === true;
+  /** 我的 ID（完整 deviceHash）：**未激活也给**，那是求助时唯一能定位到这台机器的凭证 */
+  const deviceId = deviceIdText(view);
+  const idRef = useRef<HTMLParagraphElement | null>(null);
+  /** 码的有效期（`0` = 不限期） */
+  const expiresAt = codeExpiresAtMs(view);
   // 这条码的附赠内容（抽奖号之类）：运营在后台按码填，激活/校验时随令牌响应回来
   const gift = view?.payload?.trim() ?? "";
   const giftLink = payloadLink(gift);
@@ -96,6 +105,29 @@ export default function SettingsLicense({ rt }: { rt: LicenseRuntime }) {
     }
   }, []);
 
+  /**
+   * 复制「我的 ID」。
+   *
+   * 剪贴板不可用（非安全上下文 / 用户拒权限）时**回落选中**：用户自己 Cmd+C 就能取走 ——
+   * 这里没有「复制失败」这种结果，只有「你自己选一下」。
+   */
+  const copyDeviceId = useCallback(async () => {
+    if (!deviceId) return;
+    try {
+      await navigator.clipboard?.writeText(deviceId);
+      setIdCopied(true);
+      setTimeout(() => setIdCopied(false), 1500);
+    } catch {
+      const el = idRef.current;
+      if (!el || typeof window === "undefined" || typeof window.getSelection !== "function") return;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    }
+  }, [deviceId]);
+
   const saveCode = useCallback(
     (value: string | null | undefined) => {
       if (!value) return;
@@ -113,6 +145,39 @@ export default function SettingsLicense({ rt }: { rt: LicenseRuntime }) {
 
   return (
     <div className="flex flex-col gap-4" data-testid="settings-license">
+      {/*
+        我的 ID（deviceHash）——**未激活也显示**。
+        为什么放在最顶部：用户来求助时第一句话就是「我的激活码不行了」，
+        而客服能做的第一件事是拿到这串 ID 去后台查。藏到已激活区就没人看得到。
+      */}
+      <section className={cardClass} data-testid="license-device-id">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-sm font-semibold text-aibox-cream">
+            {t("license.deviceIdLabel")}
+          </h2>
+          <button
+            type="button"
+            data-testid="license-device-id-copy"
+            onClick={() => void copyDeviceId()}
+            disabled={!deviceId}
+            className="shrink-0 rounded-[4px] border border-aibox-line px-2.5 py-1 font-mono text-[11px] text-aibox-text2 hover:border-aibox-green hover:text-aibox-green disabled:opacity-40"
+          >
+            {idCopied ? t("license.copied") : t("license.copy")}
+          </button>
+        </div>
+        <p
+          ref={idRef}
+          data-testid="license-device-id-text"
+          // 小字 + 可换行：64 位 hex 在手窄的机器上不能把页面顶出横向滚动条
+          className="mt-2 select-all break-all font-mono text-[11px] leading-relaxed text-aibox-text1"
+        >
+          {deviceId || "—"}
+        </p>
+        <p className="mt-2 text-xs leading-relaxed text-aibox-text2">
+          {t("license.deviceIdHint")}
+        </p>
+      </section>
+
       {/* 当前状态 */}
       <section className={cardClass}>
         <div className="flex items-center justify-between gap-3">
@@ -143,6 +208,16 @@ export default function SettingsLicense({ rt }: { rt: LicenseRuntime }) {
                 {activatedText(view.activatedAt, i18n.resolvedLanguage ?? "en")}
               </p>
             ) : null}
+            {/* 码的有效期：后台设了才显示日期；没设就是「不限期」（产品默认） */}
+            <p
+              className="mt-1 font-mono text-[11px] text-aibox-text2"
+              data-testid="license-valid-until"
+            >
+              {t("license.validUntil")}:{" "}
+              {expiresAt
+                ? codeExpiresText(expiresAt, i18n.resolvedLanguage ?? "en")
+                : t("license.unlimited")}
+            </p>
             {/* 附赠内容：先在「已啟用」区显示，不放进一次性 toast —— 用户关掉就再也看不到了 */}
             {gift ? (
               <div

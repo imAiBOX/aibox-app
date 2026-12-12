@@ -25,7 +25,8 @@
     "settings": "Thiết lập",
     "smartscreen": "Trợ giúp SmartScreen",
     "gatekeeper": "Trợ giúp Gatekeeper",
-    "manage": "Quản lý đã cài"
+    "manage": "Quản lý đã cài",
+    "notice": "Tin nhắn"
   },
   "btn": {
     "startInstall": "Bắt đầu cài",
@@ -781,7 +782,9 @@
     "quietTo": "Đến",
     "permissionDenied": "Hệ thống của bạn đang chặn thông báo từ AiBOX. Hãy cho phép thông báo cho AiBOX trong phần cài đặt hệ thống, rồi các gợi ý về nâng cấp và ứng dụng mới bên dưới mới đến được với bạn.",
     "stagedTitle": "Đã có phiên bản mới",
-    "stagedBody": "Phiên bản {{version}} đã được tải về và xác minh. Nó chờ trong thư mục của AiBOX — phía bạn chưa có gì thay đổi."
+    "stagedBody": "Phiên bản {{version}} đã được tải về và xác minh. Nó chờ trong thư mục của AiBOX — phía bạn chưa có gì thay đổi.",
+    "notice": "Trung tâm tin nhắn",
+    "noticeDesc": "Thông báo và tin nhắn gửi đến máy này. Tin khẩn luôn được nhắc."
   },
   "first": {
     "title": "Chọn một ứng dụng, phần còn lại để tôi.",
@@ -863,6 +866,30 @@
     "expiresSoon": "Giấy phép sắp hết hạn. Hãy kết nối mạng để gia hạn, nếu không sẽ chuyển sang chế độ chỉ đọc.",
     "errToken": "Mã kích hoạt này không thuộc thiết bị này. Vui lòng kích hoạt lại bằng mã mời.",
     "payloadLabel": "Nội dung đi kèm mã của bạn",
-    "openLink": "Mở liên kết"
+    "openLink": "Mở liên kết",
+    "deviceIdLabel": "ID của tôi",
+    "deviceIdHint": "Gửi ID này cho bộ phận hỗ trợ, chúng tôi có thể kích hoạt hoặc gửi tin nhắn từ xa.",
+    "validUntil": "Hiệu lực đến",
+    "unlimited": "Không giới hạn"
+  },
+  "notice": {
+    "title": "Trung tâm tin nhắn",
+    "detailTitle": "Tin nhắn",
+    "markAllRead": "Đánh dấu tất cả đã đọc",
+    "close": "Đóng",
+    "back": "Quay lại",
+    "all": "Tất cả",
+    "filter": "Danh mục tin nhắn",
+    "empty": "Chưa có tin nhắn mới",
+    "emptyHint": "Thông báo và tin nhắn gửi cho bạn sẽ xuất hiện ở đây.",
+    "loading": "Đang cập nhật…",
+    "urgent": "Khẩn",
+    "pinned": "Ghim",
+    "personal": "Gửi cho bạn",
+    "openLink": "Mở liên kết",
+    "notifyTitle": "AiBOX có tin nhắn mới",
+    "catAnnouncement": "Thông báo",
+    "catRelease": "Bản phát hành",
+    "catPromo": "Ưu đãi"
   }
 }

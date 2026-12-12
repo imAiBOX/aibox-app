@@ -62,7 +62,9 @@ import { isBusyStatus, noticeTextKey, progressPercent } from "./state/selfUpdate
 import { useUpdateChecks } from "./hooks/useUpdateChecks";
 import { usePrefetch } from "./hooks/usePrefetch";
 import { useLicense } from "./hooks/useLicense";
-import { bannerVisible as licenseBannerVisible } from "./state/license";
+import { useNotice } from "./hooks/useNotice";
+import NoticePanel from "./components/NoticePanel";
+import { gateBannerVisible } from "./state/license";
 import { buildTrayLabels } from "./state/tray";
 import { logDrawer } from "./state/logDrawer";
 import { siteUrl } from "./lib/links";
@@ -86,7 +88,7 @@ import { runVerify } from "./config/flow";
 import { providerById } from "./config/providers";
 import type { ConfigCreds } from "./screens/S5Config";
 
-type Overlay = "none" | "settings" | "smartscreen" | "manage";
+type Overlay = "none" | "settings" | "smartscreen" | "manage" | "notice";
 
 export default function App() {
   const { t, i18n: i18next } = useTranslation();
@@ -158,6 +160,67 @@ export default function App() {
   const selfUpdate = useSelfUpdate(isBusyStatus(state.status));
   // 邀请码 / 激活码（本地闸门在 Rust 命令层；这里只负责「能啟用 + 知道为什么」）
   const license = useLicense();
+  /**
+   * 打开消息中心。`focusId` = 直接进哪一条详情（启动时的「紧急公告」强制弹层用）。
+   *
+   * `noticeSession` 是**重挂载扳手**：用户已经开着消息中心时再点 ✉，期望是「回到列表」，
+   * 而不是看着刚才那条详情 —— 同一组件不 remount 就改不了初始 state。
+   */
+  const [noticeFocus, setNoticeFocus] = useState<string | null>(null);
+  const [noticeSession, setNoticeSession] = useState(0);
+  const openNotice = useCallback((focusId: string | null) => {
+    setNoticeFocus(focusId);
+    setNoticeSession((n) => n + 1);
+    setOverlay("notice");
+  }, []);
+  /**
+   * 消息中心（公告 + 發給你的定點消息）。
+   *
+   * `deviceId` 为空（激活状态还没读出来）时 hook 内部不会发请求：
+   * 没有设备 ID 就收不到任何定点消息（包括「送你一个邀请码」），拉了也是白拉。
+   */
+  const notice = useNotice({
+    lang: currentLang,
+    deviceId: license.state?.deviceId ?? "",
+    active: license.state?.active === true,
+    prefs: notifyPrefs,
+    prefsLoaded: notifyPrefsLoaded,
+    store: notifyStoreRef.current,
+  });
+  /**
+   * 服务端**总闸**（「没有激活码就不能用」）：启动一次 + 每 6 小时一次。
+   *
+   * 为什么要刷新：总闸是后台一键开关，本地缓存（`~/.aibox/license-gate.json`）不主动拉
+   * 就会停在「下载即用」。启动即拉 = 后台打开总闸后，用户**下次启动**就生效；
+   * 6 小时 = 常驻托盘的机器不会一直用旧判定。失败忽略（离线不该被锁死）。
+   */
+  const gateRefresh = license.refresh;
+  useEffect(() => {
+    let alive = true;
+    const run = () => {
+      void api
+        .licenseGateRefresh()
+        .then(() => (alive ? gateRefresh() : undefined))
+        .catch(() => undefined);
+    };
+    run();
+    const id = setInterval(run, 6 * 60 * 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [gateRefresh]);
+  /**
+   * 启动后有未读的**紧急**公告 → 强制弹层（无论用户在哪个界面）。
+   *
+   * 弹过就清（`seen` 已在 hook 里记下）：同一条只弹一次。
+   * **不提供「以后不再提醒」**——紧急与否是后台决定的，不是本地能关的。
+   */
+  useEffect(() => {
+    if (!notice.urgent) return;
+    openNotice(notice.urgent.id);
+    notice.dismissUrgent();
+  }, [notice.urgent, notice.dismissUrgent, openNotice]);
   // 常驻托盘的用户可能几个月不点「退出」：闲下来时悄悄换成新版并静默重启（不出窗口）。
   // 判定住在 Rust（`src-tauri/src/idle.rs`）：WebView 的定时器在窗口藏进托盘后会被
   // 系统节流/冻结，真机实测（v0.1.52）前端这套计时器从来没跑到过。
@@ -1179,11 +1242,17 @@ export default function App() {
         }}
         onOpenSmartScreen={() => setOverlay("smartscreen")}
         onOpenManage={() => setOverlay("manage")}
+        onOpenNotice={() => {
+          // 从 ✉ 进来时看列表（不强制进详情）；紧急弹层走 `openNotice(id)`
+          openNotice(null);
+        }}
+        noticeUnread={notice.unread}
         navExtra={langSwitch}
         banner={
           // **未啟用细条最高优先**：它解释了下一次点击为什么会被拦（「目前只能查看」）。
           // 细条只说结论 + 一个直达按钮，不遮挡主操作（一层，不弹窗、不遮罩）。
-          licenseBannerVisible(license.state) ? (
+          // `gateRequired === false`（默认）时**不显示**：不强制激活还挂一条警告等于把人吓走。
+          gateBannerVisible(license.state) ? (
             <div
               className="flex items-center justify-between gap-3 border-b border-aibox-info/40 bg-aibox-info/10 px-5 py-1.5 text-xs text-aibox-text1"
               role="status"
@@ -1264,7 +1333,17 @@ export default function App() {
         }
       >
         {isOverlay ? (
-          overlay === "settings" ? (
+          overlay === "notice" ? (
+            <NoticePanel
+              key={noticeSession}
+              rt={notice}
+              focusId={noticeFocus}
+              onClose={() => {
+                setOverlay("none");
+                setNoticeFocus(null);
+              }}
+            />
+          ) : overlay === "settings" ? (
             <Settings
             onClose={() => {
               setOverlay("none");

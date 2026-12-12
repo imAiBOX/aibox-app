@@ -103,6 +103,13 @@ export default function SettingsNotify({ prefs, onChange, trayHint }: Props) {
         checked={p.newApps}
         onToggle={set("newApps")}
       />
+      {/* 消息中心（后台公告 / 發給你的定點消息）：紧急公告**无视**这个开关（那是人工确认过的） */}
+      <Row
+        title={t("notify.notice")}
+        desc={t("notify.noticeDesc")}
+        checked={p.notice !== false}
+        onToggle={set("notice")}
+      />
       {/* 免打扰时段：夜里不弹，醒来再提醒（不标记已通知 → 补发） */}
       <section className="rounded-[6px] border border-aibox-line bg-aibox-raised p-4">
         <div className="flex items-center justify-between">

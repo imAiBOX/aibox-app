@@ -61,6 +61,17 @@ export interface LicenseView {
   expiresAt?: number;
   /** 这条码的附加文本（抽奖号之类）。没有内容时后端不给字段 */
   payload?: string;
+  /**
+   * 这台机器的 ID（完整 deviceHash，SHA-256 小写 hex，64 位）。
+   *
+   * 为什么破例回全文（其余字段都只回片段）：这是用户求助时唯一的身份凭证 ——
+   * 只给前 8 位，客服就没法定位到具体那台机器、也就没法给它定点发码。
+   */
+  deviceId: string;
+  /** 码的有效期（epoch ms；0/缺省 = 不限期）。服务端说了算，客户端只展示 */
+  codeExpiresAt?: number;
+  /** 服务端总闸：现在是否「没有激活码就不能用」（默认 false = 下载即用） */
+  gateRequired: boolean;
 }
 
 /**
@@ -165,6 +176,49 @@ export function activatedText(ms: number | undefined, lang: string): string {
   } catch {
     return "";
   }
+}
+
+/**
+ * 码的有效期（epoch ms；`0` = 不限期）。
+ *
+ * 为什么单独一个函数：`0` 与「字段缺失」在产品上是同一件事（不限期），
+ * 但散落在界面上就会变成两种写法（`—` / 空 / 1970）。
+ */
+export function codeExpiresAtMs(view: LicenseView | null | undefined): number {
+  const ms = view?.codeExpiresAt;
+  return typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? ms : 0;
+}
+
+/** 有效期 → 本地化日期（**只到日**：码的有效期按天算；坏值 → 空串）。 */
+export function codeExpiresText(ms: number, lang: string): string {
+  if (!ms) return "";
+  try {
+    return new Date(ms).toLocaleDateString(lang);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * 「这台机器的 ID」——**未激活也要给**（未激活正是最需要把 ID 发给客服的时候）。
+ *
+ * 取不到完整 ID（老版本 Rust / 脏数据）时回落到前 8 位：让用户至少能念出来，
+ * 而不是显示一行空白。
+ */
+export function deviceIdText(view: LicenseView | null | undefined): string {
+  const full = view?.deviceId?.trim();
+  if (full) return full;
+  return view?.deviceHashPrefix?.trim() ?? "";
+}
+
+/**
+ * 「未啟用细条」该不该出现。
+ *
+ * `gateRequired === false` 时**不显示**：不强制激活还挂一条「目前只能查看」
+ * 等于把人吓走（真实状态是「下载即用」）。状态还没读出来（`view == null`）也不闪。
+ */
+export function gateBannerVisible(view: LicenseView | null | undefined): boolean {
+  return view != null && view.gateRequired === true && !view.active;
 }
 
 /**

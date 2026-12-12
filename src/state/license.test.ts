@@ -7,8 +7,12 @@ import {
   LICENSE_REQUIRED,
   activatedText,
   bannerVisible,
+  codeExpiresAtMs,
+  codeExpiresText,
   codeIssue,
   codeTailText,
+  deviceIdText,
+  gateBannerVisible,
   payloadLink,
   isLicenseRequired,
   licenseErrorKey,
@@ -25,16 +29,21 @@ import { isRetryable } from "./selectors";
 const INACTIVE: LicenseView = {
   active: false,
   deviceHashPrefix: "9f3b2c1a",
+  deviceId: "9f3b2c1a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8",
   weakFingerprint: false,
+  // 默认**关闸**（下载即用）：细条不出现——要验闸门时显式打开
+  gateRequired: false,
 };
 
 const ACTIVE: LicenseView = {
   active: true,
   codeTail: "EFGH",
   deviceHashPrefix: "9f3b2c1a",
+  deviceId: "9f3b2c1a4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8",
   activatedAt: 1_800_000_000_000,
   weakFingerprint: false,
   lastVerifiedAtMs: 1_800_000_000_000,
+  gateRequired: false,
 };
 
 describe("邀请码：输入归一化与格式判定", () => {
@@ -174,5 +183,52 @@ describe("未啟用细条的渲染判定", () => {
     expect(payloadLink("https://")).toBeNull();
     expect(payloadLink("")).toBeNull();
     expect(payloadLink(undefined)).toBeNull();
+  });
+});
+
+describe("设备 ID（我的 ID）", () => {
+  it("完整 ID 原样给出（求助时客服要靠它定位到具体机器）", () => {
+    expect(deviceIdText(ACTIVE)).toBe(ACTIVE.deviceId);
+    expect(deviceIdText(INACTIVE)).toHaveLength(64);
+  });
+
+  it("老版本 / 脏数据 → 回落前 8 位（至少能念出来，不是一行空白）", () => {
+    expect(deviceIdText({ ...INACTIVE, deviceId: "" })).toBe("9f3b2c1a");
+    expect(deviceIdText({ ...INACTIVE, deviceId: "   " })).toBe("9f3b2c1a");
+    expect(deviceIdText(null)).toBe("");
+    expect(deviceIdText(undefined)).toBe("");
+  });
+});
+
+describe("码有效期（默认不限期）", () => {
+  it("0 / 缺失 / 脏值 → 0（界面显示「不限期」）", () => {
+    expect(codeExpiresAtMs(ACTIVE)).toBe(0);
+    expect(codeExpiresAtMs({ ...ACTIVE, codeExpiresAt: 0 })).toBe(0);
+    expect(codeExpiresAtMs({ ...ACTIVE, codeExpiresAt: -1 })).toBe(0);
+    expect(codeExpiresAtMs({ ...ACTIVE, codeExpiresAt: Number.NaN })).toBe(0);
+    expect(codeExpiresAtMs(null)).toBe(0);
+  });
+
+  it("真的设了有效期 → 给出时间戳，并能格式化成日期", () => {
+    const view = { ...ACTIVE, codeExpiresAt: 1_800_000_000_000 };
+    expect(codeExpiresAtMs(view)).toBe(1_800_000_000_000);
+    expect(codeExpiresText(1_800_000_000_000, "en")).not.toBe("");
+    expect(codeExpiresText(0, "en")).toBe("");
+  });
+});
+
+describe("激活总闸（gateRequired）", () => {
+  it("总闸关（默认）→ 未啟用也不吓人：细条不显示", () => {
+    expect(gateBannerVisible(INACTIVE)).toBe(false);
+  });
+
+  it("总闸开 + 未啟用 → 显示；总闸开 + 已啟用 → 不显示", () => {
+    expect(gateBannerVisible({ ...INACTIVE, gateRequired: true })).toBe(true);
+    expect(gateBannerVisible({ ...ACTIVE, gateRequired: true })).toBe(false);
+  });
+
+  it("状态还没读出来（null）→ 不闪", () => {
+    expect(gateBannerVisible(null)).toBe(false);
+    expect(gateBannerVisible(undefined)).toBe(false);
   });
 });

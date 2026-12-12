@@ -25,7 +25,8 @@
     "settings": "Settings",
     "smartscreen": "SmartScreen help",
     "gatekeeper": "Gatekeeper help",
-    "manage": "Manage installed"
+    "manage": "Manage installed",
+    "notice": "Messages"
   },
   "btn": {
     "startInstall": "Start install",
@@ -809,7 +810,9 @@
     "quietTo": "Until",
     "permissionDenied": "Your system is blocking notifications from AiBOX. Allow notifications for AiBOX in your system settings, then the upgrade and new-app hints below can reach you.",
     "stagedTitle": "A new version is ready",
-    "stagedBody": "Version {{version}} has been downloaded and verified. It waits in AiBOX's own folder — nothing on your side has changed yet."
+    "stagedBody": "Version {{version}} has been downloaded and verified. It waits in AiBOX's own folder — nothing on your side has changed yet.",
+    "notice": "Message center",
+    "noticeDesc": "Announcements and messages sent to this machine. Urgent ones always show up."
   },
   "first": {
     "title": "Pick an app, the rest is on me.",
@@ -892,6 +895,30 @@
     "expiresSoon": "Your activation expires soon. Go online to extend it, or the app falls back to view-only.",
     "errToken": "This activation token does not match this device. Please activate again with your invite code.",
     "payloadLabel": "Included with your code",
-    "openLink": "Open link"
+    "openLink": "Open link",
+    "deviceIdLabel": "My ID",
+    "deviceIdHint": "Send this ID to support and we can activate this machine or send you a message remotely.",
+    "validUntil": "Valid until",
+    "unlimited": "No expiry"
+  },
+  "notice": {
+    "title": "Messages",
+    "detailTitle": "Message",
+    "markAllRead": "Mark all as read",
+    "close": "Close",
+    "back": "Back",
+    "all": "All",
+    "filter": "Message categories",
+    "empty": "No new messages",
+    "emptyHint": "Announcements and messages sent to you will appear here.",
+    "loading": "Updating…",
+    "urgent": "Urgent",
+    "pinned": "Pinned",
+    "personal": "Sent to you",
+    "openLink": "Open link",
+    "notifyTitle": "AiBOX has a new message",
+    "catAnnouncement": "Announcements",
+    "catRelease": "Releases",
+    "catPromo": "Offers"
   }
 }

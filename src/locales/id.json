@@ -25,7 +25,8 @@
     "settings": "Pengaturan",
     "smartscreen": "Bantuan SmartScreen",
     "gatekeeper": "Bantuan Gatekeeper",
-    "manage": "Kelola yang terpasang"
+    "manage": "Kelola yang terpasang",
+    "notice": "Pesan"
   },
   "btn": {
     "startInstall": "Mulai pasang",
@@ -781,7 +782,9 @@
     "quietTo": "Sampai",
     "permissionDenied": "Sistem Anda memblokir notifikasi dari AiBOX. Izinkan notifikasi untuk AiBOX di pengaturan sistem, supaya info pembaruan dan aplikasi baru di bawah bisa sampai ke Anda.",
     "stagedTitle": "Versi baru sudah siap",
-    "stagedBody": "Versi {{version}} sudah diunduh dan diverifikasi. Ia menunggu di folder milik AiBOX — belum ada yang berubah di sisi Anda."
+    "stagedBody": "Versi {{version}} sudah diunduh dan diverifikasi. Ia menunggu di folder milik AiBOX — belum ada yang berubah di sisi Anda.",
+    "notice": "Pusat pesan",
+    "noticeDesc": "Pengumuman dan pesan untuk perangkat ini. Pesan mendesak selalu ditampilkan."
   },
   "first": {
     "title": "Pilih aplikasi, sisanya kami urus.",
@@ -863,6 +866,30 @@
     "expiresSoon": "Lisensi Anda akan segera berakhir. Sambungkan internet untuk memperpanjang, jika tidak akan menjadi hanya-baca.",
     "errToken": "Token aktivasi ini bukan untuk perangkat ini. Silakan aktifkan lagi dengan kode undangan Anda.",
     "payloadLabel": "Konten yang menyertai kode Anda",
-    "openLink": "Buka tautan"
+    "openLink": "Buka tautan",
+    "deviceIdLabel": "ID saya",
+    "deviceIdHint": "Kirim ID ini ke dukungan, kami bisa mengaktifkan atau mengirim pesan dari jarak jauh.",
+    "validUntil": "Berlaku hingga",
+    "unlimited": "Tanpa batas"
+  },
+  "notice": {
+    "title": "Pusat pesan",
+    "detailTitle": "Pesan",
+    "markAllRead": "Tandai semua sudah dibaca",
+    "close": "Tutup",
+    "back": "Kembali",
+    "all": "Semua",
+    "filter": "Kategori pesan",
+    "empty": "Belum ada pesan baru",
+    "emptyHint": "Pengumuman dan pesan untuk Anda akan muncul di sini.",
+    "loading": "Memperbarui…",
+    "urgent": "Mendesak",
+    "pinned": "Disematkan",
+    "personal": "Untuk Anda",
+    "openLink": "Buka tautan",
+    "notifyTitle": "AiBOX punya pesan baru",
+    "catAnnouncement": "Pengumuman",
+    "catRelease": "Rilis",
+    "catPromo": "Promo"
   }
 }

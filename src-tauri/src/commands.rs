@@ -1891,6 +1891,11 @@ pub async fn telemetry_install_id_reset() -> Cmd<TelemetryState> {
 ///
 /// 注释里的这份清单就是**唯一真源**：加新命令时按「会写本机 or 拉起外部进程」这一条判断。
 fn require_license() -> CoreResult<()> {
+    // 总闸默认关（下载即用）。只有服务端明确要求激活时才拦——这是产品定位，
+    // 不是安全边界：真正的凭证校验在本地令牌验签（`license::active()`）。
+    if !license::gate_required() {
+        return Ok(());
+    }
     if license::active() {
         return Ok(());
     }
@@ -1931,6 +1936,17 @@ pub struct LicenseView {
     /// 这条码的附加文本（抽奖号之类；没有内容时不给字段，界面就不渲染那一块）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payload: Option<String>,
+    /// 这台机器的 ID（完整 deviceHash，64 位 hex）——**用户要把它复制给客服**。
+    ///
+    /// 为什么破例回全文（其余字段都只回片段）：这是用户求助时唯一的身份凭证，
+    /// 只给前 8 位，客服就没法定位到具体那台机器、也就没法给它定点发码。
+    /// 它是本地算出的哈希，不含原始硬件信息；能拿到它的人本来就能看到这台机器。
+    pub device_id: String,
+    /// 码的有效期（epoch ms；0/缺省 = 不限期）。服务端说了算，客户端只展示。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code_expires_at: Option<u64>,
+    /// 服务端总闸：现在是否「没有激活码就不能用」（默认 false = 下载即用）
+    pub gate_required: bool,
 }
 
 /// 读激活状态（**只读**；启动首屏与设置页都用它）。
@@ -1976,6 +1992,9 @@ fn license_view() -> CoreResult<LicenseView> {
             .filter(|_| active)
             .map(|s| s.payload.trim().to_string())
             .filter(|p| !p.is_empty()),
+        device_id: hash.clone(),
+        code_expires_at: state.as_ref().and_then(|s| s.code_expires_at).filter(|_| active),
+        gate_required: license::gate_required(),
     })
 }
 
@@ -2018,6 +2037,23 @@ pub async fn license_restore() -> Cmd<LicenseView> {
 #[tauri::command]
 pub async fn license_refresh() -> Cmd<LicenseView> {
     blocking(license_view).await
+}
+
+/// 拉一次「要不要激活才能用」的服务端总闸，落盘后回状态。
+///
+/// 为什么单独一个命令：这跟授权凭证无关（总闸默认关），但**必须每次启动都问一次**——
+/// 运营打开开关后，已经在用的老用户下一次启动就该被要求激活，不能等 6 小时的静默校验。
+/// 网络失败保留旧缓存（`LICENSE_GATE_OFFLINE`），界面照旧按缓存值走，不打扰用户。
+#[tauri::command]
+pub async fn license_gate_refresh() -> Cmd<LicenseView> {
+    blocking(|| {
+        if let Err(e) = license::refresh_gate() {
+            // 问不到 = 保持旧结论。这里只记日志，不弹窗：总闸关的时候用户不该看见任何错误。
+            eprintln!("[license] gate refresh failed [{}]: {}", e.code, e.human);
+        }
+        license_view()
+    })
+    .await
 }
 
 // ── 线上购买（aipay.im；未激活页的第三条路）──────────────────────────

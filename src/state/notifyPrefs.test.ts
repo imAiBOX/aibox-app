@@ -29,6 +29,36 @@ describe("通知偏好", () => {
     // 不同版本 → 视为新事件
     expect(await store.markSeen("upd:codex@1.1")).toBe(true);
   });
+
+  it("消息中心本地状态：保存后能读回（已读/已弹/ETag 都得跟着走）", async () => {
+    const store = createNotifyStore(null);
+    // 未存过 → 默认值（不是 null，调用方不需要写空分支）
+    expect(await store.loadNotice()).toEqual({
+      read: {},
+      seen: {},
+      lastReportAt: 0,
+      lastFetchAt: 0,
+      etag: "",
+    });
+    await store.saveNotice({
+      read: { a: 1 },
+      seen: { a: 2 },
+      lastReportAt: 3,
+      lastFetchAt: 4,
+      etag: '"n1-abc"',
+    });
+    expect(await store.loadNotice()).toEqual({
+      read: { a: 1 },
+      seen: { a: 2 },
+      lastReportAt: 3,
+      lastFetchAt: 4,
+      etag: '"n1-abc"',
+    });
+  });
+
+  it("通知偏好：消息中心默认开（紧急公告不受这个开关限制，在 hook 里）", () => {
+    expect(DEFAULT_NOTIFY_PREFS.notice).toBe(true);
+  });
 });
 
 describe("免打扰时段", () => {
