@@ -26,6 +26,7 @@ import {
   activatedText,
   codeIssue,
   codeTailText,
+  payloadLink,
   sanitizeCodeInput,
   showExpiresSoonHint,
   showWeakFingerprintHint,
@@ -44,6 +45,9 @@ export default function SettingsLicense({ rt }: { rt: LicenseRuntime }) {
   const purchase = usePurchase(rt.refresh);
   const view = rt.state;
   const active = view?.active === true;
+  // 这条码的附赠内容（抽奖号之类）：运营在后台按码填，激活/校验时随令牌响应回来
+  const gift = view?.payload?.trim() ?? "";
+  const giftLink = payloadLink(gift);
   const issue = codeIssue(code);
   const canSubmit = !rt.busy && issue === null;
   const shop = purchase.state;
@@ -138,6 +142,33 @@ export default function SettingsLicense({ rt }: { rt: LicenseRuntime }) {
               <p className="mt-1 font-mono text-[11px] text-aibox-text2">
                 {activatedText(view.activatedAt, i18n.resolvedLanguage ?? "en")}
               </p>
+            ) : null}
+            {/* 附赠内容：先在「已啟用」区显示，不放进一次性 toast —— 用户关掉就再也看不到了 */}
+            {gift ? (
+              <div
+                className="mt-3 rounded-[4px] border border-aibox-green/40 bg-aibox-green/5 px-3 py-2"
+                data-testid="license-payload"
+              >
+                <p className="font-mono text-[11px] uppercase tracking-wide text-aibox-text2">
+                  {t("license.payloadLabel")}
+                </p>
+                <p
+                  className="mt-1 whitespace-pre-wrap break-words font-mono text-sm leading-relaxed text-aibox-green"
+                  data-testid="license-payload-text"
+                >
+                  {gift}
+                </p>
+                {giftLink ? (
+                  <button
+                    type="button"
+                    data-testid="license-payload-link"
+                    className="mt-2 rounded-[4px] border border-aibox-green px-2.5 py-1 font-mono text-[11px] text-aibox-green hover:bg-aibox-green/10"
+                    onClick={() => void openExternal(giftLink)}
+                  >
+                    {t("license.openLink")}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
             {/* 「換機器要先在後台解綁」——不写清楚，用户换机时只会以为码坏了 */}
             <p className="mt-2 text-xs leading-relaxed text-aibox-text2">

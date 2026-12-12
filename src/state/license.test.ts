@@ -9,6 +9,7 @@ import {
   bannerVisible,
   codeIssue,
   codeTailText,
+  payloadLink,
   isLicenseRequired,
   licenseErrorKey,
   sanitizeCodeInput,
@@ -161,5 +162,17 @@ describe("未啟用细条的渲染判定", () => {
     expect(activatedText(undefined, "en")).toBe("");
     expect(activatedText(0, "en")).toBe("");
     expect(activatedText(1_800_000_000_000, "en")).not.toBe("");
+  });
+
+  it("payloadLink：只在整条是一个 http(s) 链接时才给按钮", () => {
+    expect(payloadLink("https://aibox.im/gift/0001")).toBe("https://aibox.im/gift/0001");
+    expect(payloadLink("  http://example.com/x?y=1  ")).toBe("http://example.com/x?y=1");
+    // 抽奖号、带空白的句子、非 http 协议、坏 URL → 都不点亮（防钓鱼链接藏在长文本里）
+    expect(payloadLink("抽奖号 0001")).toBeNull();
+    expect(payloadLink("兑奖见 https://aibox.im")).toBeNull();
+    expect(payloadLink("javascript:alert(1)")).toBeNull();
+    expect(payloadLink("https://")).toBeNull();
+    expect(payloadLink("")).toBeNull();
+    expect(payloadLink(undefined)).toBeNull();
   });
 });

@@ -538,6 +538,32 @@ pub fn device_id() -> CoreResult<DeviceId> {
 /// 本地票据文件格式版本（v1 = 无令牌，一律视为无效）。
 pub const STATE_VERSION: u64 = 2;
 
+/// 附加文本上限（与后台/站点同一口径：按 Unicode code point 200）。
+pub const PAYLOAD_MAX_CHARS: usize = 200;
+
+/// 清洗服务端下发的附加文本。
+///
+/// 三件事，都在客户端做一遍（服务端已经做过，但这里不能信**任何**进来的字符串）：
+/// 1. 去掉首尾空白；
+/// 2. 去掉控制字符（保留 `\n` 换行、`\t`、`\r`：表格/多行文本要靠它们排版）；
+/// 3. 超过 200 字符截断 —— 服务端超长是拒绝（不截断），客户端只能截断：
+///    宁可少显示一截，也不要让一块文本把消息区撑破。
+pub fn clean_payload(raw: &str) -> String {
+    let filtered: String = raw
+        .chars()
+        .filter(|c| {
+            let n = *c as u32;
+            !(n < 0x20 && n != 0x09 && n != 0x0A && n != 0x0D) && n != 0x7F
+        })
+        .collect();
+    filtered.trim().chars().take(PAYLOAD_MAX_CHARS).collect()
+}
+
+/// 从响应里取附加文本；**字段缺失 = `None`**（老服务端/老接口，调用方保留原值）。
+fn payload_of(resp: &Value) -> Option<String> {
+    resp.get("payload").and_then(Value::as_str).map(clean_payload)
+}
+
 /// 激活状态（落盘形状 = TS 侧 `LicenseView` 的上游：**只存服务端签名的令牌**）。
 ///
 /// v1（`{code, deviceHash, activatedAt, signature?}`）不再被接受：没有令牌就等于
@@ -561,6 +587,12 @@ pub struct LicenseState {
     /// 指纹是回落值（取不到硬件 UUID）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weak_fingerprint: Option<bool>,
+    /// 跟随这条码下发的附加文本（抽奖号之类，运营在后台按码填写；空串 = 没有内容）。
+    ///
+    /// **不进令牌**：令牌 30 天滚动，把可变内容签进去等于「运营改了字要等用户换票」。
+    /// `#[serde(default)]` 让没有这个键的旧 v2 文件照样读得出来。
+    #[serde(default)]
+    pub payload: String,
 }
 
 impl LicenseState {
@@ -770,6 +802,7 @@ pub fn activate_with(
             .unwrap_or(at),
         last_verified_at_ms: Some(at),
         weak_fingerprint: Some(device.weak),
+        payload: payload_of(&resp).unwrap_or_default(),
     };
     save_at(path, &state)?;
     Ok(state)
@@ -791,6 +824,20 @@ pub fn adopt_token_with(
     device: &DeviceId,
     path: &Path,
 ) -> CoreResult<LicenseState> {
+    adopt_token_with_payload(code, token, "", device, path)
+}
+
+/// 同 [`adopt_token_with`]，但把购买响应里的附加文本一起落盘。
+///
+/// 为什么单独开一个函数：查单接口的 `paid` 体里就带着 payload，白丢一次网络往返才拿得到的
+/// 内容没道理——用户付完钱第一眼就该看到自己那份（抽奖号）。
+pub fn adopt_token_with_payload(
+    code: &str,
+    token: &str,
+    payload: &str,
+    device: &DeviceId,
+    path: &Path,
+) -> CoreResult<LicenseState> {
     let normalized = normalize_code(code)?;
     verify_token_ex(token, &device.hash, Some(&normalized), now_secs())
         .map_err(|e| CoreError::new("LICENSE_BAD_TOKEN", format!("license token rejected: {e}")))?;
@@ -802,15 +849,16 @@ pub fn adopt_token_with(
         obtained_at: now_ms(),
         last_verified_at_ms: Some(now_ms()),
         weak_fingerprint: Some(device.weak),
+        payload: clean_payload(payload),
     };
     save_at(path, &state)?;
     Ok(state)
 }
 
 /// 真实「拿令牌落盘」（购买完成路径）。
-pub fn adopt_token(code: &str, token: &str) -> CoreResult<LicenseState> {
+pub fn adopt_token(code: &str, token: &str, payload: &str) -> CoreResult<LicenseState> {
     let device = device_id()?;
-    adopt_token_with(code, token, &device, &license_file())
+    adopt_token_with_payload(code, token, payload, &device, &license_file())
 }
 
 /// 恢复到本机已绑定过的码（可注入；重装免码的路径）。
@@ -848,6 +896,7 @@ pub fn restore_with(
             .unwrap_or(at),
         last_verified_at_ms: Some(at),
         weak_fingerprint: Some(device.weak),
+        payload: payload_of(&resp).unwrap_or_default(),
     };
     save_at(path, &state)?;
     Ok(state)
@@ -968,6 +1017,11 @@ pub fn verify_with(
                 })?;
             next.token = token.to_string();
         }
+        // 内容按服务端当前值刷新（运营后来改的文本，用户联网就能看到新版）；
+        // 服务端没回这个字段（老版本）→ 保留本地原值，不清空。
+        if let Some(payload) = payload_of(&resp) {
+            next.payload = payload;
+        }
         next.last_verified_at_ms = Some(now_ms);
         save_at(path, &next)?;
         return Ok(VerifyOutcome::Ok(next));
@@ -1077,6 +1131,9 @@ pub struct OrderStatus {
     /// 已付款时可选的授权令牌（服务端目前只回码，留给以后）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
+    /// 已付款时这条码的附加文本（抽奖号之类；服务端可能不回）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payload: Option<String>,
 }
 
 impl OrderStatus {
@@ -1214,6 +1271,8 @@ fn parse_order_status(resp: &Value) -> CoreResult<OrderStatus> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_string),
+        // 付完款第一眼就该看到它（抽奖号是购买后才知道的内容），别等 6 小时静默校验
+        payload: payload_of(resp).filter(|s| !s.is_empty()),
     })
 }
 
@@ -1320,6 +1379,7 @@ mod tests {
             obtained_at: 1_700_000_000_000,
             last_verified_at_ms: None,
             weak_fingerprint: Some(false),
+            payload: String::new(),
         }
     }
 
@@ -1548,6 +1608,86 @@ mod tests {
         assert!(s.last_verified_at_ms.is_some());
         assert!(active_at(&path), "验得过的令牌 = 已激活");
         assert_eq!(state_at(&path).as_ref(), Some(&s));
+    }
+
+    // ── 附加文本（payload）：抽奖号这类「跟着码走」的展示内容 ──
+
+    #[test]
+    fn clean_payload_strips_controls_and_caps() {
+        assert_eq!(clean_payload("  抽奖码 0001  "), "抽奖码 0001");
+        // 换行保留（多行内容会排版），其它控制字符去掉
+        assert_eq!(clean_payload("甲\n乙\u{0}丙\u{1b}"), "甲\n乙丙");
+        // 上限 200 个字符，多的截断（服务端是拒绝，客户端只能截断）
+        assert_eq!(clean_payload(&"字".repeat(300)).chars().count(), PAYLOAD_MAX_CHARS);
+    }
+
+    #[test]
+    fn activate_stores_payload_from_response() {
+        install_test_key();
+        let path = tmp_path("activate-payload");
+        let device = DeviceId::hardware("uuid-payload");
+        let hash = device.hash.clone();
+        let post = move |_u: &str, b: &Value| {
+            Ok(json!({
+                "ok": true,
+                "code": "ABCDEFGH",
+                "deviceHash": b["deviceHash"].clone(),
+                "token": mint("ABCDEFGH", &hash),
+                "payload": "  抽奖码 0001\n兑奖截止 12-31  ",
+            }))
+        };
+        let s = activate_with("ABCDEFGH", "macos", "0.1.60", &device, &path, post).unwrap();
+        assert_eq!(s.payload, "抽奖码 0001\n兑奖截止 12-31");
+        // 落盘后读回来一致（重装/重启要还能看到）
+        assert_eq!(state_at(&path).unwrap().payload, s.payload);
+    }
+
+    #[test]
+    fn activate_without_payload_field_stores_empty() {
+        install_test_key();
+        let path = tmp_path("activate-nopayload");
+        let device = DeviceId::hardware("uuid-nopayload");
+        let hash = device.hash.clone();
+        let post = move |_u: &str, b: &Value| {
+            Ok(json!({
+                "ok": true,
+                "code": "ABCDEFGH",
+                "deviceHash": b["deviceHash"].clone(),
+                "token": mint("ABCDEFGH", &hash),
+            }))
+        };
+        let s = activate_with("ABCDEFGH", "macos", "0.1.60", &device, &path, post).unwrap();
+        assert_eq!(s.payload, "");
+    }
+
+    /// 旧 v2 文件里没有 `payload` 键 → 照样读得出来（`#[serde(default)]`），不能因为升级就变未激活。
+    #[test]
+    fn old_state_without_payload_key_still_loads() {
+        install_test_key();
+        let path = tmp_path("state-no-payload");
+        let device = DeviceId::hardware("uuid-legacy");
+        let token = mint("ABCDEFGH", &device.hash);
+        let raw = json!({
+            "v": STATE_VERSION,
+            "code": "ABCDEFGH",
+            "deviceHash": device.hash,
+            "token": token,
+            "obtainedAt": 1_700_000_000_000u64,
+        });
+        std::fs::write(&path, raw.to_string()).unwrap();
+        let s = state_at(&path).expect("旧文件必须还能读");
+        assert_eq!(s.payload, "");
+        assert!(active_at(&path));
+    }
+
+    #[test]
+    fn adopt_token_with_payload_writes_content() {
+        install_test_key();
+        let path = tmp_path("adopt-payload");
+        let device = DeviceId::hardware("uuid-adopt-payload");
+        let token = mint("ABCDEFGH", &device.hash);
+        let s = adopt_token_with_payload("ABCDEFGH", &token, " 抽奖码 0009 ", &device, &path).unwrap();
+        assert_eq!(s.payload, "抽奖码 0009");
     }
 
     /// 服务端回 `ok:true` 但**没有令牌**（旧服务端 / 被篡改）→ 不能算激活，也不能落盘。

@@ -1928,6 +1928,9 @@ pub struct LicenseView {
     /// 令牌过期时间（epoch ms；只在已激活时给）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<u64>,
+    /// 这条码的附加文本（抽奖号之类；没有内容时不给字段，界面就不渲染那一块）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payload: Option<String>,
 }
 
 /// 读激活状态（**只读**；启动首屏与设置页都用它）。
@@ -1967,6 +1970,12 @@ fn license_view() -> CoreResult<LicenseView> {
             .filter(|_| active),
         expires_soon: payload.as_ref().map(|p| p.expires_soon(now_secs_u64())),
         expires_at: payload.as_ref().map(|p| p.expires_at_ms()),
+        // 未激活时不给内容（否则「已吊销但还显示抽奖号」会让人以为码还能用）
+        payload: state
+            .as_ref()
+            .filter(|_| active)
+            .map(|s| s.payload.trim().to_string())
+            .filter(|p| !p.is_empty()),
     })
 }
 
@@ -2038,9 +2047,15 @@ pub async fn license_order_status(reference: String) -> Cmd<license::OrderStatus
 
 /// 用服务端发的令牌完成本机启用（付完款后的最后一步；验签不过就报错）。
 #[tauri::command]
-pub async fn license_adopt_token(code: String, token: String) -> Cmd<LicenseView> {
+pub async fn license_adopt_token(
+    code: String,
+    token: String,
+    payload: Option<String>,
+) -> Cmd<LicenseView> {
+    // 上限在 core 里再清一次（前端/服务端都不可信）；这里只防一次超大字符串进内存
+    let payload = telemetry::sanitize_text(payload.as_deref().unwrap_or(""), 400);
     blocking(move || {
-        license::adopt_token(&code, &token)?;
+        license::adopt_token(&code, &token, &payload)?;
         license_view()
     })
     .await

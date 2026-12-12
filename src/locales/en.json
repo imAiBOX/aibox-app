@@ -890,6 +890,8 @@
     "cancelled": "Purchase cancelled. The order link stays valid if you want to pay later.",
     "timeout": "No payment seen in 30 minutes. Start a new order when you're ready.",
     "expiresSoon": "Your activation expires soon. Go online to extend it, or the app falls back to view-only.",
-    "errToken": "This activation token does not match this device. Please activate again with your invite code."
+    "errToken": "This activation token does not match this device. Please activate again with your invite code.",
+    "payloadLabel": "Included with your code",
+    "openLink": "Open link"
   }
 }

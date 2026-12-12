@@ -861,6 +861,8 @@
     "cancelled": "Đã huỷ giao dịch. Liên kết đơn vẫn còn hiệu lực.",
     "timeout": "Không thấy thanh toán trong 30 phút. Hãy tạo đơn mới khi bạn sẵn sàng.",
     "expiresSoon": "Giấy phép sắp hết hạn. Hãy kết nối mạng để gia hạn, nếu không sẽ chuyển sang chế độ chỉ đọc.",
-    "errToken": "Mã kích hoạt này không thuộc thiết bị này. Vui lòng kích hoạt lại bằng mã mời."
+    "errToken": "Mã kích hoạt này không thuộc thiết bị này. Vui lòng kích hoạt lại bằng mã mời.",
+    "payloadLabel": "Nội dung đi kèm mã của bạn",
+    "openLink": "Mở liên kết"
   }
 }

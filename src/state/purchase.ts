@@ -61,6 +61,8 @@ export interface OrderStatusView {
   status: "pending" | "paid" | "expired" | "cancelled";
   code?: string;
   token?: string;
+  /** 这条码的附加文本（抽奖号之类；付完款即可拿到） */
+  payload?: string;
 }
 
 /** 购买流程状态。 */
@@ -74,6 +76,8 @@ export interface PurchaseState {
   code: string | null;
   /** 已付款拿到的令牌（可选；没有就走 activate） */
   token: string | null;
+  /** 已付款拿到的附加文本（抽奖号之类；没有就是 null） */
+  payload: string | null;
   /** 最近一次问题的人话 i18n key（成功时清空） */
   errorKey: string | null;
   /** 最近一次问题的机器码（小字，便于反馈时定位） */
@@ -92,7 +96,7 @@ export type PurchaseEvent =
   | { type: "startFailed"; code?: string | null }
   | { type: "tick" }
   | { type: "pending" }
-  | { type: "paid"; code: string; token?: string }
+  | { type: "paid"; code: string; token?: string; payload?: string }
   | { type: "expired" }
   | { type: "cancelledOrder" }
   | { type: "pollFailed"; code?: string | null }
@@ -106,6 +110,7 @@ export const INITIAL_PURCHASE: PurchaseState = {
   order: null,
   code: null,
   token: null,
+  payload: null,
   errorKey: null,
   errorCode: null,
   polls: 0,
@@ -228,6 +233,7 @@ export function purchaseReducer(state: PurchaseState, event: PurchaseEvent): Pur
         phase: "paid",
         code,
         token: event.token?.trim() || null,
+        payload: event.payload?.trim() || null,
         errorKey: null,
         errorCode: null,
       };
@@ -274,7 +280,7 @@ export function orderStatusEvent(resp: OrderStatusView): PurchaseEvent | null {
   switch (resp.status) {
     case "paid": {
       const code = resp.code?.trim();
-      return code ? { type: "paid", code, token: resp.token } : null;
+      return code ? { type: "paid", code, token: resp.token, payload: resp.payload } : null;
     }
     case "pending":
       return { type: "pending" };

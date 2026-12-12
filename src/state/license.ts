@@ -59,6 +59,8 @@ export interface LicenseView {
   expiresSoon?: boolean;
   /** 令牌过期时间（epoch ms；只在已激活时给） */
   expiresAt?: number;
+  /** 这条码的附加文本（抽奖号之类）。没有内容时后端不给字段 */
+  payload?: string;
 }
 
 /**
@@ -127,6 +129,27 @@ export function codeIssue(raw: string): CodeIssue {
 /** 全局细条该不该出现（**未激活**才出现；状态还没读出来时不闪一下）。 */
 export function bannerVisible(view: LicenseView | null | undefined): boolean {
   return view != null && !view.active;
+}
+
+/**
+ * 附加文本整条就是一个 `http(s)` 链接时返回它，否则 `null`（决定要不要给「打开链接」按钮）。
+ *
+ * 刻意**不**做自动链接化：只在「整条就是一个 URL、且不含空白」时才点亮一个按钮。
+ * 长文本里藏一个链接让用户去点，是最常见的钓鱼形态，这条内容来自运营而不是用户信任的人，
+ * 更不该替它把 URL 变成可点的东西。
+ */
+export function payloadLink(text: string | null | undefined): string | null {
+  const raw = (text ?? "").trim();
+  // 上限定 500：URL 再长就不该在这里点开了（也防止把一大段东西塞进 <a>）
+  if (!raw || raw.length > 500 || /\s/.test(raw)) return null;
+  if (!/^https?:\/\//i.test(raw)) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return url.hostname ? raw : null;
+  } catch {
+    return null;
+  }
 }
 
 /** 「已啟用 · 尾碼 XXXX」的尾码（缺失 → 空串，调用方负责不显示括号）。 */

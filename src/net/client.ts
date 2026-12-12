@@ -1010,8 +1010,8 @@ export const api = {
   licenseOrderStatus: (reference: string) =>
     invoke<OrderStatusView>("license_order_status", { reference }),
   /** 用服务端发的令牌完成本机启用（付完款后的最后一步；验签不过就报错） */
-  licenseAdoptToken: (code: string, token: string) =>
-    invoke<LicenseView>("license_adopt_token", { code, token }),
+  licenseAdoptToken: (code: string, token: string, payload?: string) =>
+    invoke<LicenseView>("license_adopt_token", { code, token, payload }),
   localesLoad: (lang: string) => invoke<Record<string, string>>("locales_load", { lang }),
   /**
    * 读任务日志尾部（「查看日志」面板的数据源 = 磁盘 `~/.aibox/logs/<app>/…log`）。

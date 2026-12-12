@@ -861,6 +861,8 @@
     "cancelled": "Pembelian dibatalkan. Tautan pesanan tetap berlaku.",
     "timeout": "Tidak ada pembayaran dalam 30 menit. Buat pesanan baru saat siap.",
     "expiresSoon": "Lisensi Anda akan segera berakhir. Sambungkan internet untuk memperpanjang, jika tidak akan menjadi hanya-baca.",
-    "errToken": "Token aktivasi ini bukan untuk perangkat ini. Silakan aktifkan lagi dengan kode undangan Anda."
+    "errToken": "Token aktivasi ini bukan untuk perangkat ini. Silakan aktifkan lagi dengan kode undangan Anda.",
+    "payloadLabel": "Konten yang menyertai kode Anda",
+    "openLink": "Buka tautan"
   }
 }

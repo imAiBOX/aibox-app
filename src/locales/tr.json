@@ -890,6 +890,8 @@
     "cancelled": "Satın alma iptal edildi. Sipariş bağlantısı geçerli kalır.",
     "timeout": "30 dakikadır ödeme görünmüyor. Hazır olduğunuzda yeni sipariş oluşturun.",
     "expiresSoon": "Lisansınızın süresi yakında doluyor. Uzatmak için çevrimiçi olun, aksi halde salt okunur moda geçer.",
-    "errToken": "Bu lisans anahtarı bu cihaza ait değil. Lütfen davet kodunuzla yeniden etkinleştirin."
+    "errToken": "Bu lisans anahtarı bu cihaza ait değil. Lütfen davet kodunuzla yeniden etkinleştirin.",
+    "payloadLabel": "Kodunuzla gelen içerik",
+    "openLink": "Bağlantıyı aç"
   }
 }

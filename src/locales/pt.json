@@ -919,6 +919,8 @@
     "cancelled": "Compra cancelada. O link do pedido continua válido.",
     "timeout": "Nenhum pagamento em 30 minutos. Crie um novo pedido quando estiver pronto.",
     "expiresSoon": "Sua licença expira em breve. Fique online para renová-la, senão o app volta ao modo somente leitura.",
-    "errToken": "Este token de ativação não pertence a este dispositivo. Ative novamente com seu código de convite."
+    "errToken": "Este token de ativação não pertence a este dispositivo. Ative novamente com seu código de convite.",
+    "payloadLabel": "Conteúdo incluído no seu código",
+    "openLink": "Abrir link"
   }
 }

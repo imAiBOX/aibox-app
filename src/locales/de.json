@@ -890,6 +890,8 @@
     "cancelled": "Kauf abgebrochen. Der Bestelllink bleibt gültig.",
     "timeout": "Seit 30 Minuten keine Zahlung. Erstellen Sie bei Bedarf eine neue Bestellung.",
     "expiresSoon": "Ihre Lizenz läuft bald ab. Gehen Sie online, um sie zu verlängern, sonst fällt die App auf Nur-Lesen zurück.",
-    "errToken": "Dieses Aktivierungstoken gehört nicht zu diesem Gerät. Bitte mit Ihrem Einladungscode erneut aktivieren."
+    "errToken": "Dieses Aktivierungstoken gehört nicht zu diesem Gerät. Bitte mit Ihrem Einladungscode erneut aktivieren.",
+    "payloadLabel": "Inhalt zu Ihrem Code",
+    "openLink": "Link öffnen"
   }
 }

@@ -95,7 +95,8 @@ export function usePurchase(onActivated: () => void | Promise<void>): PurchaseRu
     if (!isCompleted(state) || !state.code) return false;
     try {
       if (state.token) {
-        await api.licenseAdoptToken(state.code, state.token);
+        // payload 一起落盘：抽奖号是付完款才知道的内容，别等 6 小时静默校验
+        await api.licenseAdoptToken(state.code, state.token, state.payload ?? undefined);
       } else {
         // 没令牌就走既有激活流程（服务端幂等，并会补发令牌）
         await api.licenseActivate(state.code, licensePlatform(), __APP_VERSION__);

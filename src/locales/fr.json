@@ -919,6 +919,8 @@
     "cancelled": "Achat annulé. Le lien de commande reste valable.",
     "timeout": "Aucun paiement en 30 minutes. Créez une nouvelle commande quand vous voulez.",
     "expiresSoon": "Votre licence expire bientôt. Connectez-vous pour la prolonger, sinon l'application repassera en lecture seule.",
-    "errToken": "Ce jeton d'activation ne correspond pas à cet appareil. Réactivez avec votre code d'invitation."
+    "errToken": "Ce jeton d'activation ne correspond pas à cet appareil. Réactivez avec votre code d'invitation.",
+    "payloadLabel": "Contenu inclus avec votre code",
+    "openLink": "Ouvrir le lien"
   }
 }
