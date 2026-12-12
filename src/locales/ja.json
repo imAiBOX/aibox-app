@@ -611,6 +611,7 @@
     "updatable": "更新 {{version}} が利用可能",
     "noUpdate": "最新です",
     "checkUpdate": "更新を確認",
+    "checking": "確認中…",
     "upgrade": "アップグレード",
     "uninstall": "アンインストール",
     "reinstall": "再インストール",

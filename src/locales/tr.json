@@ -627,6 +627,7 @@
     "updatable": "{{version}} güncellemesi var",
     "noUpdate": "güncel",
     "checkUpdate": "Güncellemeleri denetle",
+    "checking": "Denetleniyor…",
     "upgrade": "Yükselt",
     "uninstall": "Kaldır",
     "reinstall": "Yeniden kur",

@@ -627,6 +627,7 @@
     "updatable": "अपडेट {{version}} उपलब्ध",
     "noUpdate": "नवीनतम है",
     "checkUpdate": "अपडेट जाँचें",
+    "checking": "जाँच हो रही है…",
     "upgrade": "अपग्रेड करें",
     "uninstall": "अनइंस्टॉल करें",
     "reinstall": "दोबारा इंस्टॉल करें",

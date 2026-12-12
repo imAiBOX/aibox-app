@@ -611,6 +611,7 @@
     "updatable": "pembaruan {{version}} tersedia",
     "noUpdate": "sudah terbaru",
     "checkUpdate": "Periksa pembaruan",
+    "checking": "Memeriksa…",
     "upgrade": "Perbarui",
     "uninstall": "Hapus",
     "reinstall": "Pasang ulang",

@@ -611,6 +611,7 @@
     "updatable": "{{version}}(으)로 업데이트 가능",
     "noUpdate": "최신 상태",
     "checkUpdate": "업데이트 확인",
+    "checking": "확인 중…",
     "upgrade": "업그레이드",
     "uninstall": "제거",
     "reinstall": "다시 설치",

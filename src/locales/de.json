@@ -627,6 +627,7 @@
     "updatable": "Aktualisierung {{version}} verfügbar",
     "noUpdate": "aktuell",
     "checkUpdate": "Aktualisierungen prüfen",
+    "checking": "Prüfe…",
     "upgrade": "Aktualisieren",
     "uninstall": "Deinstallieren",
     "reinstall": "Neu installieren",

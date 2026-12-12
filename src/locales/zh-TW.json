@@ -611,6 +611,7 @@
     "updatable": "可更新至 {{version}}",
     "noUpdate": "已是最新",
     "checkUpdate": "檢查更新",
+    "checking": "檢查中…",
     "upgrade": "更新",
     "uninstall": "解除安裝",
     "reinstall": "重新安裝",

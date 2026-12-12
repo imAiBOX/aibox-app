@@ -643,6 +643,7 @@
     "updatable": "atualização {{version}} disponível",
     "noUpdate": "atualizado",
     "checkUpdate": "Verificar atualizações",
+    "checking": "Verificando…",
     "upgrade": "Atualizar",
     "uninstall": "Desinstalar",
     "reinstall": "Reinstalar",

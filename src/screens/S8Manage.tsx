@@ -48,8 +48,18 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
   const [globalStats, setGlobalStats] = useState<GlobalStats | null | undefined>(undefined);
   /** 待确认的升级（G1：脚本会重建用户目录时先说明，再动手）；确认后按 appIds 走单装/批量 */
   const [pendingUpgrade, setPendingUpgrade] = useState<{ entries: UpgradeConfirmEntry[]; appIds: string[] } | null>(null);
+  /**
+   * 「檢查更新」進行中。
+   *
+   * 為什麼要單獨一個狀態：reload 會把 `rows` 整批換掉，而按鈕的可用性依賴上一輪的
+   * `update.hasUpdate`——檢查期間那個值還是舊的，於是「更新」看起來可點，點下去
+   * 因為新一輪資料已經變了而沒有任何反應（真機復現 2 次，像按鈕壞了）。
+   * 檢查期間一律置忙：兩個按鈕都禁用、檢查按鈕自己顯示「檢查中…」。
+   */
+  const [checking, setChecking] = useState(false);
 
   const reload = useCallback(async () => {
+    setChecking(true);
     try {
       setGlobalStats(undefined);
       const [manifest, updates, stats] = await Promise.all([
@@ -84,6 +94,8 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
       setLoadErr(false);
     } catch {
       setLoadErr(true);
+    } finally {
+      setChecking(false);
     }
   }, [platform]);
 
@@ -231,14 +243,15 @@ export default function S8Manage({ onClose, onGotoInstall, platform, focus, onUp
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  disabled={checking}
                   onClick={() => void reload()}
-                  className="rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green"
+                  className="rounded-[4px] border border-aibox-line px-3 py-1.5 font-mono text-xs text-aibox-text2 hover:border-aibox-green hover:text-aibox-green disabled:opacity-40"
                 >
-                  {t("s8.checkUpdate")}
+                  {checking ? t("s8.checking") : t("s8.checkUpdate")}
                 </button>
                 <button
                   type="button"
-                  disabled={!update?.hasUpdate}
+                  disabled={checking || !update?.hasUpdate}
                   onClick={() => {
                     // 会重建用户目录 → 先说明（G1）；没有数据可丢的应用照旧一键升级
                     if (rebuildPaths.length > 0) {

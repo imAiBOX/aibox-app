@@ -611,6 +611,7 @@
     "updatable": "có bản cập nhật {{version}}",
     "noUpdate": "đã là mới nhất",
     "checkUpdate": "Kiểm tra cập nhật",
+    "checking": "Đang kiểm tra…",
     "upgrade": "Nâng cấp",
     "uninstall": "Gỡ cài đặt",
     "reinstall": "Cài lại",
