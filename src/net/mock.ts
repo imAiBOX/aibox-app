@@ -808,7 +808,7 @@ export function mockSelfUpdateNotice(): SelfUpdateNotice | null {
   return null;
 }
 
-/* ── 邀请码 / 激活码（mock：内存态；重开即未激活）── */
+/* ── 激活码（mock：内存态；重开即未激活）── */
 
 /** 开发态默认**未激活**：细条与「只能查看」的界面才看得见。 */
 let mockLicenseCode: string | null = null;
@@ -836,9 +836,9 @@ export function mockLicenseActivate(code: string): LicenseView {
     return mockLicenseState();
   }
   if (normalized.length !== 8) {
-    throw { code: "LICENSE_BAD_CODE", human: "Invite code must be 8 characters" };
+    throw { code: "LICENSE_BAD_CODE", human: "Activation code must be 8 characters" };
   }
-  throw { code: "LICENSE_INVALID_CODE", human: "This invite code does not exist" };
+  throw { code: "LICENSE_INVALID_CODE", human: "This activation code does not exist" };
 }
 
 /** mock 恢复：同一台机器只认「曾经激活过」。 */

@@ -62,7 +62,7 @@ const EXACT_CODES: Record<string, string> = {
   PROBE_WRONG_VERSION: "err.wrongVersion",
   PROBE_VERSION_UNCONFIRMED: "err.versionUnconfirmed",
   TASK_TARGET_MISSING: "err.targetMissing",
-  // 未啟用（命令层闸门）：必须指向「输入邀请码」而不是让用户猜
+  // 未啟用（命令层闸门）：必须指向「输入激活码」而不是让用户猜
   // （`state/license.ts` 的 `LICENSE_ERROR_KEYS` 是同一份映射的另一半）
   LICENSE_REQUIRED: "license.errRequired",
 };

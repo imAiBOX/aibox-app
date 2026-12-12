@@ -65,7 +65,7 @@ import type { LicenseView } from "../state/license";
 import type { OrderStatusView, PurchaseConfigView, PurchaseOrderView } from "../state/purchase";
 
 export type { ProviderId, ProviderMeta };
-/** 邀请码 / 激活码状态（`license_state` 等命令的返回体；契约在 `state/license.ts`） */
+/** 激活码状态（`license_state` 等命令的返回体；契约在 `state/license.ts`） */
 export type { LicenseView };
 /** mock 场景开关读取（App 的 EXECUTE 失败注入用；真分支不读） */
 export { getMockScenario };
@@ -991,11 +991,11 @@ export const api = {
   /** 取走「上次更新留下的提示」（回滚/替换失败）；读完即删 → 只能取一次 */
   selfUpdateNotice: () => invoke<SelfUpdateNotice | null>("selfupdate_notice"),
   /**
-   * 邀请码激活状态（只读）。**Rust 只回码末 4 位 + 指紋前 8 位**，
+   * 激活码激活状态（只读）。**Rust 只回码末 4 位 + 指紋前 8 位**，
    * 不回完整码、也不回完整设备指紋 —— 屏幕上没必要展示，也就不该传过来。
    */
   licenseState: () => invoke<LicenseView>("license_state"),
-  /** 用邀请码激活（必须联网成功一次；失败 → `LICENSE_*` 机器码） */
+  /** 用激活码激活（必须联网成功一次；失败 → `LICENSE_*` 机器码） */
   licenseActivate: (code: string, os: string, appVersion: string) =>
     invoke<LicenseView>("license_activate", { code, os, appVersion }),
   /** 「這台機器以前啟用過」：按设备指紋找回已绑定的码（重装免码） */
@@ -1015,7 +1015,7 @@ export const api = {
   /** 建一张支付单（返回**付款页面**链接，客户端渲染成二维码） */
   licensePurchaseStart: (os: string, appVersion: string) =>
     invoke<PurchaseOrderView>("license_purchase_start", { os, appVersion }),
-  /** 查单（界面每 3 秒轮一次；`paid` 时带回邀请码） */
+  /** 查单（界面每 3 秒轮一次；`paid` 时带回激活码） */
   licenseOrderStatus: (reference: string) =>
     invoke<OrderStatusView>("license_order_status", { reference }),
   /** 用服务端发的令牌完成本机启用（付完款后的最后一步；验签不过就报错） */

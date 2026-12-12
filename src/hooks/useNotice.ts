@@ -133,7 +133,7 @@ export function useNotice({
 
   const refresh = useCallback(
     async (force = false) => {
-      // 设备 ID 还没读出来 → 先不拉：没有它，定点消息（「送你一个邀请码」）一条都收不到
+      // 设备 ID 还没读出来 → 先不拉：没有它，定点消息（「送你一个激活码」）一条都收不到
       if (!deviceId) return;
       const loaded = loadedRef.current;
       // 本地状态还没读出来 → 这次算了（否则会拿空的已读记录覆盖磁盘上那份）

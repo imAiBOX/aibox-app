@@ -1,5 +1,5 @@
 /**
- * 线上购买邀请码：**纯逻辑层**（reducer + 纯函数，可单测，不碰 Tauri / DOM）。
+ * 线上购买激活码：**纯逻辑层**（reducer + 纯函数，可单测，不碰 Tauri / DOM）。
  *
  * 规格：`docs/internal/LICENSE-TOKEN-AND-PAYMENTS-20261212.md` §5。
  *
@@ -72,7 +72,7 @@ export interface PurchaseState {
   config: PurchaseConfigView | null;
   /** 建单结果（取消/失败后仍保留：链接还能复制，单还能付） */
   order: PurchaseOrderView | null;
-  /** 已付款拿到的邀请码（8 位大写） */
+  /** 已付款拿到的激活码（8 位大写） */
   code: string | null;
   /** 已付款拿到的令牌（可选；没有就走 activate） */
   token: string | null;

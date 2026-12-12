@@ -189,7 +189,7 @@ fn main() {
             commands::selfupdate_idle_apply,
             commands::selfupdate_notice,
             commands::selfupdate_source_set,
-            // 邀请码 / 激活码（本地闸门；写操作入口在 commands::require_license）
+            // 激活码（本地闸门；写操作入口在 commands::require_license）
             commands::license_state,
             commands::license_activate,
             commands::license_restore,
@@ -277,7 +277,7 @@ fn main() {
             aibox_core::telemetry::spawn_background();
             // 空闲静默升级看门狗（Rust 侧 30s 循环，不依赖 WebView 定时器）
             idle::spawn_watch(app.handle().clone());
-            // 邀请码静默校验：20s 后跑一次（最多 7 天一次），**绝不阻塞首屏**；
+            // 激活码静默校验：20s 后跑一次（最多 7 天一次），**绝不阻塞首屏**；
             // 断网/失败静默，只有服务端明确回 revoked 才降级为只读。
             aibox_core::license::spawn_verify();
             Ok(())

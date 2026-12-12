@@ -1,12 +1,12 @@
 /**
- * 设置-啟用：邀请码 / 激活码的**用户界面**。
+ * 设置-啟用：激活码的**用户界面**。
  *
  * 四条路（规格 §1「没领到码的人怎么办」+ §5「线上购买」）：
- * 1. 我有邀请码 → 输入框 + 啟用；
+ * 1. 我有激活码 → 输入框 + 啟用；
  * 2. 這台機器以前啟用過 → 一键恢复（按设备指紋找回，重装免码）；
- * 3. 線上購買邀請碼 → 服务端开关开着才可点：建单 → 二维码（**付款页面**，不是收款地址）
+ * 3. 線上購買激活碼 → 服务端开关开着才可点：建单 → 二维码（**付款页面**，不是收款地址）
  *    → 每 3 秒查单 → 付完显示大字码 + 保存到文件，并自动启用本机；
- * 4. 如何取得邀請碼 → 站点反馈页（线上购买未开放时的唯一真实通道）。
+ * 4. 如何取得激活碼 → 站点反馈页（线上购买未开放时的唯一真实通道）。
  *
  * 纪律：
  * - 失败只显示**人话**（`licenseErrorKey` / `purchaseErrorKey`），原始机器码放在小字里
@@ -131,12 +131,12 @@ export default function SettingsLicense({ rt }: { rt: LicenseRuntime }) {
   const saveCode = useCallback(
     (value: string | null | undefined) => {
       if (!value) return;
-      const text = `AiBOX invite code: ${value}\n`;
+      const text = `AiBOX activation code: ${value}\n`;
       const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `aibox-invite-${value}.txt`;
+      a.download = `aibox-activation-${value}.txt`;
       a.click();
       URL.revokeObjectURL(url);
     },

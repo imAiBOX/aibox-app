@@ -46,7 +46,7 @@ const ACTIVE: LicenseView = {
   gateRequired: false,
 };
 
-describe("邀请码：输入归一化与格式判定", () => {
+describe("激活码：输入归一化与格式判定", () => {
   it("只做大写与去分隔符，不删非法字符（用户得看见自己打的 O）", () => {
     expect(sanitizeCodeInput(" abcd-efgh ")).toBe("ABCDEFGH");
     // O 必须原样留着，否则用户永远不知道自己错在哪

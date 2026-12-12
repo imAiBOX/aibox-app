@@ -158,7 +158,7 @@ export default function App() {
   const [e1, rawE1] = useReducer(e1Reduce, createE1State());
   // 本体自动更新（阶段 1：60s 后首查 + 每 6h；装上应用时自动让路）
   const selfUpdate = useSelfUpdate(isBusyStatus(state.status));
-  // 邀请码 / 激活码（本地闸门在 Rust 命令层；这里只负责「能啟用 + 知道为什么」）
+  // 激活码（本地闸门在 Rust 命令层；这里只负责「能啟用 + 知道为什么」）
   const license = useLicense();
   /**
    * 打开消息中心。`focusId` = 直接进哪一条详情（启动时的「紧急公告」强制弹层用）。
@@ -177,7 +177,7 @@ export default function App() {
    * 消息中心（公告 + 發給你的定點消息）。
    *
    * `deviceId` 为空（激活状态还没读出来）时 hook 内部不会发请求：
-   * 没有设备 ID 就收不到任何定点消息（包括「送你一个邀请码」），拉了也是白拉。
+   * 没有设备 ID 就收不到任何定点消息（包括「送你一个激活码」），拉了也是白拉。
    */
   const notice = useNotice({
     lang: currentLang,

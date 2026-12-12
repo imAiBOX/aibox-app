@@ -1,5 +1,5 @@
 /**
- * 邀请码 / 激活码：状态 + 操作（UI 侧）。
+ * 激活码：状态 + 操作（UI 侧）。
  *
  * 纪律（与 `useSelfUpdate` 同一套习惯）：
  * - 挂载时读一次状态；**失败保留旧值**（读不出来不等于「未激活」，别把人误锁在门外）；
@@ -22,7 +22,7 @@ export interface LicenseRuntime {
   errorKey: string | null;
   /** 最近一次失败的机器码（小字，便于反馈时定位） */
   errorCode: string | null;
-  /** 用邀请码激活；返回是否成功 */
+  /** 用激活码激活；返回是否成功 */
   activate: (code: string) => Promise<boolean>;
   /** 「這台機器以前啟用過」：按设备指紋找回 */
   restore: () => Promise<boolean>;

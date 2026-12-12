@@ -60,7 +60,7 @@ export default function Settings({
   trayHint?: string;
   /** 本体自动更新状态/操作（设置-更新栏；缺省 → 该页签仍可打开，显示默认档位） */
   selfUpdate?: SelfUpdateRuntime;
-  /** 邀请码 / 激活码状态与操作（设置-啟用栏） */
+  /** 激活码状态与操作（设置-啟用栏） */
   license?: LicenseRuntime;
   /**
    * 打开时落在哪一栏。

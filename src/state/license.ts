@@ -1,5 +1,5 @@
 /**
- * 邀请码 / 激活码：前端**纯逻辑层**（可单测，不碰 Tauri）。
+ * 激活码：前端**纯逻辑层**（可单测，不碰 Tauri）。
  *
  * 规格：`docs/internal/LICENSE-INVITE-CODES-20261211.md`。
  *
@@ -25,7 +25,7 @@ export const LICENSE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const LICENSE_REQUIRED = "LICENSE_REQUIRED";
 
 /**
- * 「如何取得邀請碼」——指向站点的反馈/联系页（真的有人看的地方）。
+ * 「如何取得激活碼」——指向站点的反馈/联系页（真的有人看的地方）。
  *
  * 为什么不是专门的 `/get-code` 申请表页：申请表要后端收单 + 反滥用，属于支付那一批（P2）。
  * 现在链到一个不存在的页面 = 点了没反应，比没有链接更糟；反馈页是当前唯一真实的联系通道。

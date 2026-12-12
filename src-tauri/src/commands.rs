@@ -1855,7 +1855,7 @@ pub async fn telemetry_install_id_reset() -> Cmd<TelemetryState> {
     .await
 }
 
-// ── 激活闸门（邀请码 / 激活码；规格 docs/internal/LICENSE-INVITE-CODES-20261211.md §5）──
+// ── 激活闸门（激活码；规格 docs/internal/LICENSE-INVITE-CODES-20261211.md §5）──
 
 /// 写操作闸门：本机没有有效激活状态 → `LICENSE_REQUIRED`。
 ///
@@ -1880,7 +1880,7 @@ pub async fn telemetry_install_id_reset() -> Cmd<TelemetryState> {
 ///   （`probe_run` 只跑版本探测命令，属「自检」，不装不写）
 /// - 看更新状态：`update_check` / `check_app_updates` / `selfupdate_status` / `selfupdate_check` /
 ///   `selfupdate_notice`
-/// - 看邀请码状态与激活本身：`license_state` / `license_activate` / `license_restore` / `license_refresh`
+/// - 看激活码状态与激活本身：`license_state` / `license_activate` / `license_restore` / `license_refresh`
 /// - 用户偏好（**不是产品价值**，锁了只会让人连退路都没有）：
 ///   `ui_lang_*` / `net_region_set` / `net_use_system_proxy_set` / `autostart_*` /
 ///   `selfupdate_auto_set` / `selfupdate_source_set` / `prefetch_get` / `prefetch_set` /
@@ -1901,7 +1901,7 @@ fn require_license() -> CoreResult<()> {
     }
     Err(CoreError::new(
         license::LICENSE_REQUIRED,
-        "This action needs an activated invite code",
+        "This action needs an activation code",
     ))
 }
 
@@ -2011,7 +2011,7 @@ pub async fn license_state() -> Cmd<LicenseView> {
     blocking(license_view).await
 }
 
-/// 用邀请码激活（必须联网成功一次；失败 → `LICENSE_*` 机器码，TS 翻人话）。
+/// 用激活码激活（必须联网成功一次；失败 → `LICENSE_*` 机器码，TS 翻人话）。
 #[tauri::command]
 pub async fn license_activate(code: String, os: String, app_version: String) -> Cmd<LicenseView> {
     let os = telemetry::sanitize_text(&os, 32);
@@ -2075,7 +2075,7 @@ pub async fn license_purchase_start(os: String, app_version: String) -> Cmd<lice
     blocking(move || license::purchase_start(&os, &app_version)).await
 }
 
-/// 查单（界面每 3 秒轮一次；`paid` 时带回邀请码）。
+/// 查单（界面每 3 秒轮一次；`paid` 时带回激活码）。
 #[tauri::command]
 pub async fn license_order_status(reference: String) -> Cmd<license::OrderStatus> {
     blocking(move || license::order_status(&reference)).await

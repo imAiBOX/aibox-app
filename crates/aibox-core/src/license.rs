@@ -1,4 +1,4 @@
-//! 邀请码 / 激活码 —— **客户端本地闸门**（收费引导）。
+//! 激活码 —— **客户端本地闸门**（收费引导）。
 //!
 //! ## 诚实定位：这是「引导付费」，不是 DRM
 //! 本地 `~/.aibox/license.json` 里装的是**服务端 Ed25519 签名的令牌**（`ablt1.…`，见下）：
@@ -159,7 +159,7 @@ pub fn refresh_gate() -> CoreResult<GateState> {
 
 // ── 码归一化与格式校验（纯函数）─────────────────────────────────
 
-/// 归一化邀请码：`toUpperCase` + 去空白与连字符。
+/// 归一化激活码：`toUpperCase` + 去空白与连字符。
 ///
 /// **不猜**：`O` / `I` / `0` / `1` 是刻意排除的字符，用户抄错时直接明确报错
 /// （把它们「修正」成 `0`/`1` 只会让用户拿着一个错误的码反复失败）。
@@ -171,7 +171,7 @@ pub fn normalize_code(raw: &str) -> CoreResult<String> {
         .filter(|c| !c.is_whitespace() && *c != '-' && *c != '_')
         .collect();
     if cleaned.is_empty() {
-        return Err(CoreError::new("LICENSE_BAD_CODE", "Invite code is empty"));
+        return Err(CoreError::new("LICENSE_BAD_CODE", "Activation code is empty"));
     }
     if let Some(bad) = cleaned.chars().find(|c| !ALPHABET.contains(*c)) {
         let hint = match bad {
@@ -183,14 +183,14 @@ pub fn normalize_code(raw: &str) -> CoreResult<String> {
         };
         return Err(CoreError::new(
             "LICENSE_BAD_CODE",
-            format!("Invite code contains {hint}; codes never contain O, I, 0 or 1"),
+            format!("Activation code contains {hint}; codes never contain O, I, 0 or 1"),
         ));
     }
     let len = cleaned.chars().count();
     if len != CODE_LEN {
         return Err(CoreError::new(
             "LICENSE_BAD_CODE",
-            format!("Invite code must be {CODE_LEN} characters, got {len}"),
+            format!("Activation code must be {CODE_LEN} characters, got {len}"),
         ));
     }
     Ok(cleaned)
@@ -225,9 +225,9 @@ pub fn reason_code(reason: &str) -> &'static str {
 /// 服务端拒绝 → 结构化错误（`human` 是英文人话，本地化在 TS 侧）。
 fn fail(reason: &str) -> CoreError {
     let human = match reason.trim().to_ascii_lowercase().as_str() {
-        "invalid-code" => "This invite code does not exist",
-        "code-used" => "This invite code has already been used",
-        "revoked" => "This invite code has been revoked",
+        "invalid-code" => "This activation code does not exist",
+        "code-used" => "This activation code has already been used",
+        "revoked" => "This activation code has been revoked",
         "device-already-active" => "This device is already activated",
         "already-active" => "This device is already activated",
         "rate-limited" => "Too many attempts, please try again later",
@@ -646,7 +646,7 @@ fn payload_of(resp: &Value) -> Option<String> {
 pub struct LicenseState {
     /// 格式版本（必须 = [`STATE_VERSION`]）
     pub v: u64,
-    /// 8 位邀请码（大写）
+    /// 8 位激活码（大写）
     pub code: String,
     /// 设备指纹（SHA-256 十六进制；用于「一码一设备」的服务端校验）
     pub device_hash: String,
@@ -961,7 +961,7 @@ pub fn restore_with(
         .ok_or_else(|| {
             CoreError::new(
                 "LICENSE_BAD_RESPONSE",
-                "restore response has no invite code",
+                "restore response has no activation code",
             )
         })?;
     let (token, _payload) = take_token(&resp, &code, &device.hash)?;
@@ -1216,7 +1216,7 @@ pub struct PurchaseOrder {
 pub struct OrderStatus {
     /// 稳定状态串（认不得的一律当 `pending`，不抦测）
     pub status: String,
-    /// 已付款时的邀请码（8 位大写；未付不可得）
+    /// 已付款时的激活码（8 位大写；未付不可得）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
     /// 已付款时可选的授权令牌（服务端目前只回码，留给以后）
@@ -1607,7 +1607,7 @@ mod tests {
         assert_eq!(reason_code("who-knows"), "LICENSE_FAILED");
         // 大小写与空白宽容
         assert_eq!(reason_code("  Revoked "), "LICENSE_REVOKED");
-        assert_eq!(fail("revoked").human, "This invite code has been revoked");
+        assert_eq!(fail("revoked").human, "This activation code has been revoked");
     }
 
     // ── 设备指纹 ──

@@ -2,7 +2,7 @@
  * 线上购买：**接线层**（调 Tauri + 定时器；所有判定都在 `state/purchase.ts` 的纯 reducer 里）。
  *
  * 纪律（与 `useLicense` 同一套）：
- * - 配置读不出来 → 按钮不可用但**保留**「去反饋頁取得邀請碼」的旧路（断网不是「不支持」）；
+ * - 配置读不出来 → 按钮不可用但**保留**「去反饋頁取得激活碼」的旧路（断网不是「不支持」）；
  * - 轮询失败不清空单号、不假装成功 —— 单号还在，用户下一轮还能等到；
  * - 30 分钟超时用 `pollExpired` 判定（reducer 不管时间，只认事件）；
  * - 付完款后**自动**启用本机：有令牌走 `licenseAdoptToken`（不再打一次服务端），
@@ -26,7 +26,7 @@ export interface PurchaseRuntime {
   state: PurchaseState;
   /** 建单中（按钮忙态） */
   starting: boolean;
-  /** 建单（点「線上購買邀請碼」） */
+  /** 建单（点「線上購買激活碼」） */
   start: () => Promise<void>;
   /** 停止轮询（单号保留，链接还能复制/付款） */
   cancel: () => void;
